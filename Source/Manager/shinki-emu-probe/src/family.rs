@@ -48,6 +48,7 @@ pub enum FamilyExtension {
     InputPointerCancel,
     AndroidContext,
     FramePacing,
+    SessionPause,
     DynamicRenderExtent,
 }
 

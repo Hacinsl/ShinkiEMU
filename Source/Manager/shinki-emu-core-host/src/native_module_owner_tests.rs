@@ -273,6 +273,37 @@ fn close_error_still_releases_the_session_reference_before_owner_shutdown() {
 }
 
 #[test]
+fn pause_requires_opt_in_and_never_falls_back_to_control() {
+    for supported in [false, true] {
+        let mut fixture = Fixture::new("pause", "fixture", "fixture");
+        fixture.presentation_extensions = supported;
+        let calls = fixture.calls.clone();
+        let mut plugin = test_native::install(0, fixture);
+        assert_eq!(
+            plugin
+                .extensions()
+                .contains(&crate::FamilyExtension::SessionPause),
+            supported
+        );
+        let mut session = plugin.open(request()).unwrap();
+        for command in [
+            shinki_emu_abi::CONTROL_PAUSE,
+            shinki_emu_abi::CONTROL_RESUME,
+        ] {
+            assert_eq!(session.control(command).is_ok(), supported);
+        }
+        let calls = calls.lock();
+        assert!(!calls.iter().any(|call| call.name == "control"));
+        let values = calls
+            .iter()
+            .filter(|call| call.name == "session_pause")
+            .map(|call| call.key.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(values, if supported { vec!["1", "0"] } else { vec![] });
+    }
+}
+
+#[test]
 fn optional_presentation_requests_reach_supported_cores_and_skip_legacy_cores() {
     use crate::FamilyExtension;
 

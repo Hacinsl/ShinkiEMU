@@ -260,20 +260,27 @@ unsafe extern "C" fn input(
     })
 }
 
-unsafe extern "C" fn control(
+unsafe extern "C" fn control(_: abi::Session, _: u32, _: *mut abi::Error) -> abi::Status {
+    abi::UNSUPPORTED
+}
+
+unsafe extern "C" fn set_paused(
     handle: abi::Session,
-    code: u32,
+    paused: u32,
     error: *mut abi::Error,
 ) -> abi::Status {
     boundary(error, || {
-        let session = unsafe { session_ref(handle) }?;
-        match code {
-            abi::CONTROL_PAUSE => session.enqueue(Command::SetPaused(true)),
-            abi::CONTROL_RESUME => session.enqueue(Command::SetPaused(false)),
-            _ => Err(invalid(abi::UNSUPPORTED)),
+        if paused > 1 {
+            return Err(invalid(abi::INVALID_ARGUMENT));
         }
+        unsafe { session_ref(handle) }?.enqueue(Command::SetPaused(paused != 0))
     })
 }
+
+static PAUSE: abi::SessionPauseV1 = abi::SessionPauseV1 {
+    header: abi::SessionPauseV1::HEADER,
+    set_paused: Some(set_paused),
+};
 
 unsafe extern "C" fn state(
     handle: abi::Session,
@@ -321,10 +328,38 @@ unsafe extern "C" fn close(handle: abi::Session, error: *mut abi::Error) -> abi:
     })
 }
 
-unsafe extern "C" fn extension(_: abi::Bytes, _: u32, output: *mut *const c_void) -> abi::Status {
+unsafe extern "C" fn extension(
+    name: abi::Bytes,
+    version: u32,
+    output: *mut *const c_void,
+) -> abi::Status {
     if output.is_null() {
         return abi::INVALID_ARGUMENT;
     }
     unsafe { output.write(ptr::null()) };
+    if version == abi::SESSION_PAUSE_VERSION
+        && unsafe { name.as_slice(128) } == Ok(abi::SESSION_PAUSE_EXTENSION)
+    {
+        unsafe { output.write(ptr::from_ref(&PAUSE).cast()) };
+        return abi::OK;
+    }
     abi::UNSUPPORTED
+}
+
+#[test]
+fn pause_extension_is_versioned_and_rejects_invalid_flags() {
+    let mut table = ptr::null();
+    let name = abi::Bytes::new(abi::SESSION_PAUSE_EXTENSION);
+    unsafe {
+        assert_eq!(extension(name, 1, &mut table), abi::OK);
+        let pause = &*table.cast::<abi::SessionPauseV1>();
+        assert_eq!(pause.header.version, 1);
+        let mut error = abi::Error::default();
+        assert_eq!(
+            pause.set_paused.unwrap()(ptr::null_mut(), 2, &mut error),
+            abi::INVALID_ARGUMENT
+        );
+        assert_eq!(extension(name, 2, &mut table), abi::UNSUPPORTED);
+        assert!(table.is_null());
+    }
 }

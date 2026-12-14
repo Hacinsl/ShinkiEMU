@@ -1,8 +1,8 @@
 //! Native C-table fixture for host lifecycle and policy tests.
-use parking_lot::Mutex;
-use shinki_emu_abi as abi;
 #[cfg(test)]
 use crate::LoadedFamilyPlugin;
+use parking_lot::Mutex;
+use shinki_emu_abi as abi;
 use std::{
     cell::RefCell,
     sync::{
@@ -683,6 +683,10 @@ impl<const N: usize> PatchTable<N> {
 
 struct PresentationTables<const N: usize>;
 impl<const N: usize> PresentationTables<N> {
+    const PAUSE: abi::SessionPauseV1 = abi::SessionPauseV1 {
+        header: abi::SessionPauseV1::HEADER,
+        set_paused: Some(set_paused::<N>),
+    };
     const PACING: abi::FramePacingV1 = abi::FramePacingV1 {
         header: abi::FramePacingV1::HEADER,
         update: Some(update_frame_pacing::<N>),
@@ -691,6 +695,15 @@ impl<const N: usize> PresentationTables<N> {
         header: abi::DynamicRenderExtentV1::HEADER,
         request: Some(request_render_extent::<N>),
     };
+}
+
+unsafe extern "C" fn set_paused<const N: usize>(
+    _session: abi::Session,
+    paused: u32,
+    _: *mut abi::Error,
+) -> abi::Status {
+    fixture::<N, _>(|fixture| record(&fixture.calls, "session_pause", paused.to_string()));
+    abi::OK
 }
 
 unsafe extern "C" fn update_frame_pacing<const N: usize>(
@@ -734,6 +747,12 @@ unsafe extern "C" fn extension<const N: usize>(
         Err(_) => return abi::UNSUPPORTED,
     };
     if version == 1 && fixture::<N, _>(|value| value.presentation_extensions) {
+        if name == abi::SESSION_PAUSE_EXTENSION {
+            unsafe {
+                *out = (&PresentationTables::<N>::PAUSE as *const abi::SessionPauseV1).cast()
+            };
+            return abi::OK;
+        }
         if name == abi::FRAME_PACING_EXTENSION {
             unsafe {
                 *out = (&PresentationTables::<N>::PACING as *const abi::FramePacingV1).cast()

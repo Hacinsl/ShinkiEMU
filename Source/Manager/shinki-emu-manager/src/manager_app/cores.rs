@@ -375,6 +375,7 @@ fn extension_label(extension: FamilyExtension) -> &'static str {
         FamilyExtension::PatchTransform => tr!("离线补丁转换"),
         FamilyExtension::InputPointerCancel => tr!("指针取消输入"),
         FamilyExtension::AndroidContext => tr!("Android 上下文"),
+        FamilyExtension::SessionPause => tr!("会话暂停"),
         FamilyExtension::FramePacing => tr!("显示节拍"),
         FamilyExtension::DynamicRenderExtent => tr!("动态渲染分辨率"),
     }

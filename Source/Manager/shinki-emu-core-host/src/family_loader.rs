@@ -331,6 +331,7 @@ fn query_optional_table<T: Copy>(
 struct NativeModule {
     api: abi::CoreApi,
     pointer_cancel: bool,
+    pause: Option<abi::SessionPauseV1>,
     pacing: Option<abi::FramePacingV1>,
     dynamic_extent: Option<abi::DynamicRenderExtentV1>,
     resources: Option<crate::native_module_owner::ModuleResources>,
@@ -583,6 +584,11 @@ impl LoadedFamilyPlugin {
             }
             (menu, true)
         };
+        let pause = query_optional_table::<abi::SessionPauseV1>(
+            &api,
+            abi::SESSION_PAUSE_EXTENSION,
+            abi::SessionPauseV1::HEADER,
+        )?;
         let pacing = query_optional_table::<abi::FramePacingV1>(
             &api,
             abi::FRAME_PACING_EXTENSION,
@@ -593,13 +599,17 @@ impl LoadedFamilyPlugin {
             abi::DYNAMIC_RENDER_EXTENT_EXTENSION,
             abi::DynamicRenderExtentV1::HEADER,
         )?;
-        if pacing.is_some_and(|table| table.update.is_none())
+        if pause.is_some_and(|table| table.set_paused.is_none())
+            || pacing.is_some_and(|table| table.update.is_none())
             || dynamic_extent.is_some_and(|table| table.request.is_none())
         {
             return Err(FamilyLoadError::AbiLayout);
         }
 
         let mut extensions = Vec::new();
+        if pause.is_some() {
+            extensions.push(FamilyExtension::SessionPause);
+        }
         if pacing.is_some() {
             extensions.push(FamilyExtension::FramePacing);
         }
@@ -628,6 +638,7 @@ impl LoadedFamilyPlugin {
             inner: Rc::new(NativeModule {
                 api,
                 pointer_cancel,
+                pause,
                 pacing,
                 dynamic_extent,
                 resources,
@@ -1120,6 +1131,13 @@ impl NativeSession {
         Ok(state)
     }
     pub fn control(&mut self, control: u32) -> FamilyResult<()> {
+        if matches!(control, abi::CONTROL_PAUSE | abi::CONTROL_RESUME) {
+            let set = self.inner.as_ref().and_then(|m| m.pause?.set_paused);
+            return self.call("session_pause", |_, handle, error| match set {
+                Some(set) => unsafe { set(handle, u32::from(control == abi::CONTROL_PAUSE), error) },
+                None => abi::UNSUPPORTED,
+            });
+        }
         self.call("control", |api, handle, error| unsafe {
             api.control.unwrap()(handle, control, error)
         })

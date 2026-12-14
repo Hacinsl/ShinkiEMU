@@ -42,7 +42,7 @@ display_name = "siglus-rs"
 family_name = "SiglusEngine"
 license = "MPL-2.0"
 resources = []
-adapter_licenses = ["LICENSE-MPL-2.0", "shinki/THIRD_PARTY_NOTICES.md", "shinki/MODIFICATIONS.md", "vendor/kira/LICENSE-MIT", "vendor/kira/LICENSE-APACHE", "crates/siglus_scene_vm/assets/font-fallback/OFL-NotoSansSC.txt"]
+adapter_licenses = ["LICENSE-MPL-2.0", "shinki/THIRD_PARTY_NOTICES.md", "shinki/MODIFICATIONS.md", "shinki/licenses/kira/LICENSE-MIT", "shinki/licenses/kira/LICENSE-APACHE", "crates/siglus_scene_vm/assets/font-fallback/OFL-NotoSansSC.txt"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-linux-android", "x86_64-linux-android"]
 ios_framework = true
 android_dynamic = { minimum_release = 4, requires_context = true }
