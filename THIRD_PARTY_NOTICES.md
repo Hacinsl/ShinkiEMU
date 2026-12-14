@@ -10,11 +10,7 @@
 ## Slint 1.18.1
 
 - Copyright © SixtyFPS GmbH.
-- License mode: Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0.
-- License: <https://slint.dev/terms-and-conditions>
-- Full text in Manager packages: `licenses/slint/LicenseRef-Slint-Royalty-free-2.0.md`.
-- ShinkiEMU 在 设置→关于 中直接显示 Slint 官方 `AboutSlint` widget，该位置可从一级导航“设置”到达。不得从 shipping UI 删除它或把它放到无法从一级导航到达的位置。
-- Slint 同时提供其他许可证；RoukakuEngine workspace 不因本产品选择 Royalty-free 2.0 而改为 GPL。
+- Manager selects GPL-3.0-only for Slint 1.18.1. See `licenses/slint/GPL-3.0-only.txt` in the package.
 
 ## Material Components for Slint 1.1.0
 
@@ -116,8 +112,7 @@ FriBidi 以 `fribidi-0.dll` 动态链接，随使用字幕的 FVP 与 Musica 核
 ### rust-flash-lso
 
 - 上游：<https://github.com/ruffle-rs/rust-flash-lso>，固定基线 `61b717248aae853a4f5d8a103eba704268d286c8`，MIT 许可，原作者 CUB3D 及上游贡献者。
-- 兼容性 fork：<https://github.com/Project-Shinkirou/rust-flash-lso/tree/shinki>，提交 `5573168345ef2d92d01ee0766bab29acf89584c0`。仅将 flash-lso 0.6.0 的 `thiserror = "=2.0.18"` 放宽为 `thiserror = "2"`，以便 Ethornell 的原 Ruffle 实现与 Manager/RoukakuEngine 共同静态链接；解析和保存逻辑不变。
-- 主仓 `[patch]` 与 `Cargo.lock` 固定该来源。许可证见 Rust 依赖清单，精确 fork 源码地址随包列出。
+- The pinned Ethornell producer uses this upstream revision directly.
 
 ## ReMinori
 

@@ -10,7 +10,7 @@
 **One native home for your visual novel library — across desktop and mobile.**
 
 [![Release](https://img.shields.io/github/v/release/Project-Shinkirou/ShinkiEMU?include_prereleases&sort=date&label=release&color=0284c7)](https://github.com/Project-Shinkirou/ShinkiEMU/releases)
-[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0f244d)](LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-0f244d)](LICENSE-GPL-3.0)
 [![Discussions](https://img.shields.io/github/discussions/Project-Shinkirou/ShinkiEMU?color=d97706)](https://github.com/Project-Shinkirou/ShinkiEMU/discussions)
 
 English · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
@@ -209,6 +209,6 @@ local while redistribution permission is pending.
 
 ## License & Brand
 
-Project-owned code is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. External cores, dependencies, and assets keep their respective licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)). Distributors must meet applicable corresponding-source and relinking obligations. Brand assets and usage guidelines live in [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md).
+Manager as a whole is [GPL-3.0-only](LICENSE-GPL-3.0). Tools and examples follow their Cargo manifests. Earlier [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE) grants remain valid. External cores, dependencies, and assets keep their respective licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)). Distributors must meet applicable corresponding-source and relinking obligations. Brand assets and usage guidelines live in [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md).
 
 Shared runtime libraries come from our sister project, [RoukakuEngine](https://github.com/Project-Shinkirou/RoukakuEngine).

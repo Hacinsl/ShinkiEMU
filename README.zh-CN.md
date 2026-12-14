@@ -10,7 +10,7 @@
 **让每一部视觉小说，在今天的电脑与手机上原生重现。**
 
 [![Release](https://img.shields.io/github/v/release/Project-Shinkirou/ShinkiEMU?include_prereleases&sort=date&label=release&color=0284c7)](https://github.com/Project-Shinkirou/ShinkiEMU/releases)
-[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0f244d)](LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-0f244d)](LICENSE-GPL-3.0)
 [![Discussions](https://img.shields.io/github/discussions/Project-Shinkirou/ShinkiEMU?color=d97706)](https://github.com/Project-Shinkirou/ShinkiEMU/discussions)
 
 [English](README.md) · 简体中文 · [日本語](README.ja.md)
@@ -200,6 +200,6 @@ ShinkiEMU 的成长离不开社区支持——即使不写 Rust 或 C++，也有
 
 ## 许可与品牌
 
-项目自研代码采用 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双许可，可任选其一。外部核心、依赖与资源各自保留原有许可（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)）。再分发者须履行相应的对应源码与重链接义务。品牌视觉资产与使用规范见 [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md)。
+Manager 整体采用 [GPL-3.0-only](LICENSE-GPL-3.0)。工具与示例以各包的 Cargo 声明为准。既有的 [MIT](LICENSE-MIT) 和 [Apache-2.0](LICENSE-APACHE) 授权仍有效。外部核心、依赖与资源各自保留原有许可（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)）。再分发者须履行相应的对应源码与重链接义务。品牌视觉资产与使用规范见 [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md)。
 
 共享运行时底层库来自姊妹项目 [RoukakuEngine](https://github.com/Project-Shinkirou/RoukakuEngine)。

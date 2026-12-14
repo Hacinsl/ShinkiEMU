@@ -10,7 +10,7 @@
 **名作ビジュアルノベルを、いまの PC とスマートフォンでネイティブに。**
 
 [![Release](https://img.shields.io/github/v/release/Project-Shinkirou/ShinkiEMU?include_prereleases&sort=date&label=release&color=0284c7)](https://github.com/Project-Shinkirou/ShinkiEMU/releases)
-[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0f244d)](LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-0f244d)](LICENSE-GPL-3.0)
 [![Discussions](https://img.shields.io/github/discussions/Project-Shinkirou/ShinkiEMU?color=d97706)](https://github.com/Project-Shinkirou/ShinkiEMU/discussions)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · 日本語
@@ -200,6 +200,6 @@ flowchart LR
 
 ## ライセンスとブランド
 
-プロジェクト独自コードは [MIT](LICENSE-MIT) または [Apache-2.0](LICENSE-APACHE) のデュアルライセンスです。外部コア・依存ライブラリ・素材には元のライセンスが適用されます（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)）。配布時は対応ソースや再リンクに関するライセンス条件も満たす必要があります。ブランドアセットとガイドラインは [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md) をご覧ください。
+Manager 全体には [GPL-3.0-only](LICENSE-GPL-3.0) が適用されます。ツールとサンプルは各 Cargo マニフェストに従います。既存の [MIT](LICENSE-MIT) および [Apache-2.0](LICENSE-APACHE) の許諾は引き続き有効です。外部コア・依存ライブラリ・素材には元のライセンスが適用されます（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [ORIGINS.md](ORIGINS.md)）。配布時は対応ソースや再リンクに関するライセンス条件も満たす必要があります。ブランドアセットとガイドラインは [Assets/Branding/BRANDING.md](Assets/Branding/BRANDING.md) をご覧ください。
 
 共有ランタイムライブラリは姉妹プロジェクトの [RoukakuEngine](https://github.com/Project-Shinkirou/RoukakuEngine) から提供されています。

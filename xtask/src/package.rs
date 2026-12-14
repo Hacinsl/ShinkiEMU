@@ -346,8 +346,8 @@ pub(crate) fn licenses(
     result: &BuildArtifact,
     scratch: &Path,
 ) -> Result<Vec<(PathBuf, String)>> {
-    // cargo-about 0.9.3 drops matching LicenseRef clarifications from its report.
-    const SLINT_LICENSE: &str = "LicenseRef-Slint-Royalty-free-2.0.md";
+    // Include standalone license texts alongside the generated dependency report.
+    const SLINT_LICENSE: &str = "GPL-3.0-only.txt";
     let metadata = build::cargo_metadata(inv, &result.target)?;
     let mut slint = metadata["packages"]
         .as_array()
@@ -369,6 +369,18 @@ pub(crate) fn licenses(
         (
             slint_root.join("LICENSES").join(SLINT_LICENSE),
             format!("licenses/slint/{SLINT_LICENSE}"),
+        ),
+        (
+            inv.root.join("LICENSE-GPL-3.0"),
+            "licenses/manager/LICENSE-GPL-3.0".into(),
+        ),
+        (
+            inv.root.join("LICENSE-MIT"),
+            "licenses/manager/LICENSE-MIT".into(),
+        ),
+        (
+            inv.root.join("LICENSE-APACHE"),
+            "licenses/manager/LICENSE-APACHE".into(),
         ),
         (
             inv.root

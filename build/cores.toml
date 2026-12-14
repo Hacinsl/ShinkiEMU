@@ -95,9 +95,9 @@ id = "shinki.emu.musica"
 family_id = "musica"
 display_name = "Shinki Musica"
 family_name = "Musica"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-only"
 resources = []
-licenses = ["LICENSE-MIT", "LICENSE-APACHE", "Assets/Fonts/OFL-NotoSansJP.txt"]
+licenses = ["LICENSE-GPL-3.0", "LICENSE-MIT", "LICENSE-APACHE", "Assets/Fonts/OFL-NotoSansJP.txt"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin", "aarch64-linux-android", "x86_64-linux-android"]
 android_dynamic = { minimum_release = "0.1.0-beta.6", requires_context = true }
 ios_framework = true
@@ -208,9 +208,9 @@ id = "shinki.emu.adv32"
 family_id = "adv32"
 display_name = "Shinki ADV32"
 family_name = "ADV32"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-only"
 resources = []
-licenses = ["LICENSE-MIT", "LICENSE-APACHE", "docs/licenses/shinki-emu-adv32/GARbro.txt", "Assets/Fonts/OFL-NotoSansJP.txt", "Assets/Fonts/OFL-NotoSansSC.txt"]
+licenses = ["LICENSE-GPL-3.0", "LICENSE-MIT", "LICENSE-APACHE", "docs/licenses/shinki-emu-adv32/GARbro.txt", "Assets/Fonts/OFL-NotoSansJP.txt", "Assets/Fonts/OFL-NotoSansSC.txt"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin", "aarch64-linux-android"]
 android_dynamic = { minimum_release = "0.1.0", requires_context = true }
 ohos_hap = { library = "libshinki_emu_core_adv32.so", abis = ["arm64-v8a"] }
@@ -235,9 +235,9 @@ id = "shinki.emu.lucifen"
 family_id = "lucifen"
 display_name = "Shinki Lucifen"
 family_name = "Lucifen"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-only"
 resources = []
-licenses = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md", "Assets/Fonts/OFL-NotoSansJP.txt", "Assets/Fonts/OFL-NotoSansSC.txt"]
+licenses = ["LICENSE-GPL-3.0", "LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md", "Assets/Fonts/OFL-NotoSansJP.txt", "Assets/Fonts/OFL-NotoSansSC.txt"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin", "aarch64-linux-android", "x86_64-linux-android"]
 android_dynamic = { minimum_release = "0.1.0", requires_context = true }
 ohos_hap = { library = "libshinki_emu_core_lucifen.so", abis = ["arm64-v8a"] }
@@ -259,9 +259,9 @@ id = "shinki.emu.cmvs"
 family_id = "cmvs"
 display_name = "Shinki CMVS"
 family_name = "CMVS"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-only"
 resources = []
-licenses = ["LICENSE-MIT", "LICENSE-APACHE", "Assets/Fonts/OFL-NotoSansJP.txt"]
+licenses = ["LICENSE-GPL-3.0", "LICENSE-MIT", "LICENSE-APACHE", "Assets/Fonts/OFL-NotoSansJP.txt"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin", "aarch64-linux-android", "x86_64-linux-android"]
 android_dynamic = { minimum_release = "0.1.0-beta.5", requires_context = true }
 ios_framework = true
