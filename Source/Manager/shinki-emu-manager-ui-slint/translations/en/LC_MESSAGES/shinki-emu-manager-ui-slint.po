@@ -3603,3 +3603,61 @@ msgstr "Count levels from the library root. This setting applies to the next sca
 
 msgid "仅根目录"
 msgstr "Root directory only"
+
+msgid "确认对“{}”执行此操作？"
+msgstr "Apply this action to “{}”?"
+
+msgid "核心管理"
+msgstr "Manage cores"
+
+msgid "选择左侧的核心，查看支持的引擎、版本和默认设置。"
+msgstr "Select a core to see its supported engines, version and defaults."
+
+
+msgid "重新扫描游戏库"
+msgstr "Rescan library"
+
+msgid "管理器更新"
+msgstr "Manager updates"
+
+msgid "使用预设"
+msgstr "Use preset"
+
+msgid "结束游戏并返回"
+msgstr "End game and return"
+
+msgid "结束游戏并返回游戏库？"
+msgstr "End game and return to the library?"
+
+msgid "未保存的进度可能会丢失。"
+msgstr "Unsaved progress may be lost."
+
+msgid "上次扫描：识别 {found} 部，新增 {added} 部。"
+msgstr "Last scan: {found} detected, {added} added."
+
+msgid "部分目录未遍历，请检查扫描深度。"
+msgstr "Some folders were skipped. Check scan depth."
+
+msgid "跳过 {count} 个候选项。"
+msgstr "Skipped candidates: {count}."
+
+msgid "读取失败 {count} 项，请检查目录权限。"
+msgstr "Read errors: {count}. Check folder permissions."
+
+msgid "导入警告 {count} 条，请查看日志。"
+msgstr "Import warnings: {count}. See logs."
+
+msgid "新增 {added} 部作品，扫描有警告。请查看库目录。"
+msgstr "Added {added}. See Library folders for scan warnings."
+
+msgid "扫描有警告。请查看库目录。"
+msgstr "See Library folders for scan warnings."
+
+msgid "恢复上一版滤镜"
+msgstr "Restore previous filters"
+
+msgid "返回游戏详情"
+msgstr "Return to game details"
+
+msgid "方向键移动，底部按钮确认，右侧按钮返回。游戏中按未绑定的 R3 打开菜单。"
+msgstr "Move with the D-pad. The bottom face button confirms and the right one goes back. Press R3 in game to open the menu if unassigned."

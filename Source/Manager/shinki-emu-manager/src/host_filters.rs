@@ -78,6 +78,10 @@ pub(super) fn install<C: ManagerController, R: ShinkiUnderlayRenderer>(
             c.set_filter_preset(preset.as_str(), apply)
         });
     });
+    let restore = run.clone();
+    filters.on_restore(move || {
+        restore(None, &|c, apply| c.edit_filter_chain(FilterChainEdit::Restore, apply));
+    });
     let select = run.clone();
     filters.on_select_stage(move |index| {
         select(None, &|c, apply| {

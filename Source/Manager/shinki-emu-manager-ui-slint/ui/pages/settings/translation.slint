@@ -224,11 +224,10 @@ export component TranslationSection {
         title: @tr("实时翻译");
         show-title: root.show-title;
 
-        SettingGroup {
+        if root.has-providers : SettingGroup {
             SwitchRow {
                 label: @tr("启用实时翻译");
-                description: !root.has-providers ? @tr("需要先添加一个翻译服务商")
-                    : @tr("游戏运行时把对白发送到翻译服务，并显示译文。");
+                description: @tr("游戏运行时把对白发送到翻译服务，并显示译文。");
                 value: Settings.translation-enabled && root.has-providers;
                 enabled: root.has-providers;
                 toggled(on) => { Settings.set-translation-enabled(on); }

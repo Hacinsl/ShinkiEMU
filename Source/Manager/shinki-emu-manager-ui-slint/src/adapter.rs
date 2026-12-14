@@ -401,6 +401,7 @@ impl SlintManagerAdapter {
         library.set_active_filter_count(view.active_filter_count);
         self.library_engines.update(&view.engine_choices);
         library.set_prepare_state(view.prepare_state.as_str().into());
+        library.set_last_scan(view.last_scan.as_str().into());
         library.set_prepare_label(view.prepare_label.as_str().into());
         library.set_prepare_detail(view.prepare_detail.as_str().into());
         library.set_prepare_progress(view.prepare_progress.unwrap_or(-1.0));
@@ -606,6 +607,7 @@ impl SlintManagerAdapter {
     fn apply_filters(&self, model: &ManagerViewModel) {
         let filters = self.window.global::<Filters>();
         let view = &model.filters;
+        filters.set_can_restore(view.can_restore);
         filters.set_preset(view.preset.as_str().into());
         self.filter_stages.update(&view.stages);
         self.filter_choices.update(&view.choices);

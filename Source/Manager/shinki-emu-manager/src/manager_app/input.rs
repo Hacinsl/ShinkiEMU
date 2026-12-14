@@ -1,7 +1,27 @@
 use super::*;
 use shinki_emu_manager_ui_slint::tr;
 
+// An OS resume cannot override an open menu, and closing a menu cannot
+// revive a minimized window. Only send transitions to the core.
+fn suspension_change(old_os: bool, old_menu: bool, os: bool, menu: bool) -> Option<bool> {
+    let suspended = os || menu;
+    ((old_os || old_menu) != suspended).then_some(suspended)
+}
+
 impl ShinkiEmuManagerController {
+    // Keep platform lifecycle and menu ownership independent. Only their
+    // combined transition belongs on the core's input stream.
+    pub(super) fn set_menu_suspended(&mut self, open: bool) -> Result<(), String> {
+        let open = open && self.active.as_ref()
+            .is_some_and(|active| active.opened && active.closing.is_none());
+        let os = self.window_state.is_some_and(|state| state.suspended);
+        if let Some(suspended) = suspension_change(os, self.menu_suspended, os, open) {
+            self.handle_physical_event(FamilyEvent::WindowSuspended { suspended })?;
+        }
+        self.menu_suspended = open;
+        Ok(())
+    }
+
     pub(super) fn update_window_state(&mut self, mut state: WindowState) -> Result<(), String> {
         if state.width == 0 || state.height == 0 {
             // Keep the last drawable extent while the platform surface is
@@ -33,10 +53,10 @@ impl ShinkiEmuManagerController {
                     visible: state.visible,
                 })?;
             }
-            if previous.suspended != state.suspended {
-                self.handle_physical_event(FamilyEvent::WindowSuspended {
-                    suspended: state.suspended,
-                })?;
+            if let Some(suspended) = suspension_change(
+                previous.suspended, self.menu_suspended, state.suspended, self.menu_suspended,
+            ) {
+                self.handle_physical_event(FamilyEvent::WindowSuspended { suspended })?;
             }
             if (previous.width, previous.height) != (state.width, state.height) {
                 self.handle_physical_event(FamilyEvent::WindowResized {
@@ -499,4 +519,14 @@ fn pointer_button(control: &str) -> Option<shinki_emu_manager_core::model::Point
         "pointer.middle" => Some(PointerButton::Middle),
         _ => None,
     }
+}
+
+#[test]
+fn menu_and_platform_suspend_independently() {
+    assert_eq!(suspension_change(false, false, false, true), Some(true));
+    assert_eq!(suspension_change(false, true, true, true), None);
+    assert_eq!(suspension_change(true, true, true, false), None);
+    assert_eq!(suspension_change(true, true, false, true), None);
+    assert_eq!(suspension_change(false, true, false, false), Some(false));
+    assert_eq!(suspension_change(true, false, false, false), Some(false));
 }

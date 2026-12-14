@@ -41,6 +41,43 @@ fn same_scan_location(a: &str, b: &str) -> bool {
     a == b
 }
 
+#[derive(Default)]
+pub(super) struct ScanSummary {
+    found: usize,
+    added: usize,
+    skipped: usize,
+    io_errors: usize,
+    limited: bool,
+    warnings: usize,
+}
+
+impl ScanSummary {
+    fn incomplete(&self) -> bool {
+        self.limited || self.skipped != 0 || self.io_errors != 0 || self.warnings != 0
+    }
+
+    pub(super) fn summary(&self) -> String {
+        let mut lines = vec![tr!(
+            "上次扫描：识别 {found} 部，新增 {added} 部。",
+            found = self.found,
+            added = self.added
+        ).to_string()];
+        if self.limited {
+            lines.push(tr!("部分目录未遍历，请检查扫描深度。").to_string());
+        }
+        if self.skipped > 0 {
+            lines.push(tr!("跳过 {count} 个候选项。", count = self.skipped).to_string());
+        }
+        if self.io_errors > 0 {
+            lines.push(tr!("读取失败 {count} 项，请检查目录权限。", count = self.io_errors).to_string());
+        }
+        if self.warnings > 0 {
+            lines.push(tr!("导入警告 {count} 条，请查看日志。", count = self.warnings).to_string());
+        }
+        lines.join("\n")
+    }
+}
+
 pub(super) enum StartupState {
     Waiting,
     Loading,
@@ -661,8 +698,7 @@ impl ShinkiEmuManagerController {
                         Err(error) => self.request_scan_failed(scan, error),
                         Ok(report) => {
                             self.startup_state = StartupState::Ready;
-                            let traversal_limited = report.traversal_limited;
-                            let skipped_candidates = report.skipped_candidates;
+                            let automatic = kind == ScanKind::Import && self.patch_import.is_some();
                             let io_error = report.has_io_error();
                             match self.apply_scan_report(kind, report, scan.as_ref()) {
                                 Ok(added) => {
@@ -670,24 +706,26 @@ impl ShinkiEmuManagerController {
                                         scan,
                                         Some(LibraryScan::Refresh(LibraryRefresh::Manual))
                                     );
-                                    if scan.is_some() && traversal_limited && added > 0 {
+                                    let partial = !automatic && scan.is_some()
+                                        && self.last_scan.as_ref().is_some_and(ScanSummary::incomplete);
+                                    if partial && added > 0 {
                                         self.show_snackbar(
                                             tr!(
-                                                "已识别 {added} 部新作品；部分目录未扫描",
+                                                "新增 {added} 部作品，扫描有警告。请查看库目录。",
                                                 added = added
                                             ),
-                                            None,
+                                            Some(snackbar::SnackbarAction::LibraryRoots),
                                         );
                                     } else if added > 0 {
                                         self.show_snackbar(
                                             tr!("发现 {added} 部新作品", added = added),
                                             None,
                                         );
-                                    } else if scan.is_some()
-                                        && !io_error
-                                        && (traversal_limited || skipped_candidates > 0)
-                                    {
-                                        self.show_snackbar(tr!("部分目录未扫描"), None);
+                                    } else if partial {
+                                        self.show_snackbar(
+                                            tr!("扫描有警告。请查看库目录。"),
+                                            Some(snackbar::SnackbarAction::LibraryRoots),
+                                        );
                                     } else if refresh && !io_error {
                                         self.show_snackbar(tr!("资料库已是最新"), None);
                                     }
@@ -875,8 +913,14 @@ impl ShinkiEmuManagerController {
             traversal_limited = report.traversal_limited,
             cache_hits = report.cache_hits
         );
-        let incomplete =
-            report.traversal_limited || report.skipped_candidates != 0 || report.has_io_error();
+        let summary = ScanSummary {
+            found: report.games.len(),
+            skipped: report.skipped_candidates,
+            io_errors: report.skipped_io.max(usize::from(report.has_io_error())),
+            limited: report.traversal_limited,
+            ..Default::default()
+        };
+        let incomplete = summary.incomplete();
         if let Some(error) = report.cache_error {
             tracing::warn!(event = "shinki.emu.manager.probe_cache_failed", diagnostic_code = %error);
         }
@@ -991,6 +1035,9 @@ impl ShinkiEmuManagerController {
         }
         if self.selected_case_id.is_none() && automatic.is_none() {
             self.selected_case_id = self.first_visible_game()?;
+        }
+        if automatic.is_none() {
+            self.last_scan = Some(ScanSummary { added, warnings, ..summary });
         }
         Ok(added)
     }
@@ -1203,6 +1250,24 @@ mod scan_import_tests {
         app
     }
 
+    #[test]
+    fn partial_scans_report_each_reason_even_when_games_were_found() {
+        let summary = ScanSummary {
+            found: 17,
+            added: 11,
+            skipped: 3,
+            io_errors: 4,
+            limited: true,
+            warnings: 6,
+        };
+        let message = summary.summary();
+        assert_eq!(message.lines().count(), 5);
+        for count in ["17", "11", "3", "4", "6"] {
+            assert!(message.contains(count));
+        }
+        assert!(!ScanSummary::default().incomplete());
+    }
+
     fn profile(plugin: &str) -> OutputProfile {
         OutputProfile {
             plugin_id: plugin.into(),
@@ -1266,6 +1331,10 @@ mod scan_import_tests {
             app.apply_scan_report_inner(ScanKind::Import, report, None, None),
             Ok(3)
         );
+        let summary = app.last_scan.as_ref().unwrap();
+        assert_eq!((summary.found, summary.added), (5, 3));
+        assert!(summary.incomplete());
+        assert!(summary.warnings > 0);
         for id in [&valid_id, &fallback_id, &corrupt_id] {
             assert_eq!(app.saved_emulator(id).unwrap().as_deref(), Some(AVAILABLE));
             assert_eq!(app.game_detections(id).unwrap()[0].family_id, "siglus");

@@ -120,6 +120,7 @@ export global Library {
     in-out property <[Choice]> engine-choices;
     in-out property <string> prepare-state: "idle";
     in-out property <string> prepare-label;
+    in property <string> last-scan;
     in-out property <string> prepare-detail;
     in-out property <float> prepare-progress: -1;
     in-out property <bool> can-cancel-prepare;
@@ -762,7 +763,9 @@ export global Cores {
     callback reset-default-field(string);
     callback pick-default-path(string);
     callback set-default-render(string, int, int);
+    in-out property <string> return-page;
     public function open-for-engine(engine-id: string) {
+        root.return-page = App.page;
         root.engine-filter = engine-id;
         root.search-query = "";
         App.page = "cores";
@@ -821,6 +824,8 @@ export struct FilterStageItem {
 }
 
 export global Filters {
+    in property <bool> can-restore;
+    callback restore();
     in-out property <string> preset: "none";
     in-out property <[ConfigField]> fields;
     in-out property <[FilterStageItem]> stages;
@@ -886,6 +891,7 @@ export global Session {
     in-out property <float> pointer-width;
     in-out property <float> pointer-height;
     in-out property <bool> menu-open;
+    callback menu-changed();
     in-out property <string> menu-page: "main";
     in-out property <[EngineAction]> actions;
     in-out property <string> action-message;

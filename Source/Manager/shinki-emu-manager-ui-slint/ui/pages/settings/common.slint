@@ -5,6 +5,7 @@ import { RangeSlider } from "../../components/range-slider.slint";
 export component PageScroll {
     in property <string> title;
     in property <bool> show-title;
+    in property <length> gap: 24px;
     property <length> pad: root.width < 600px ? 16px : 24px;
 
     sv := ScrollView {
@@ -23,7 +24,7 @@ export component PageScroll {
             height: self.preferred-height;
             padding-top: root.pad;
             padding-bottom: 32px;
-            spacing: 24px;
+            spacing: root.gap;
             alignment: start;
 
             if root.show-title : MaterialText {

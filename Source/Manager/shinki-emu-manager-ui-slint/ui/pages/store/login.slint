@@ -232,13 +232,8 @@ export component StoreLogin {
                     text: Store.error;
                 }
 
-                if root.choosing && Store.can-credentials : LoginCard {
-                    title: @tr("账户密码登录");
-                    PasswordForm { }
-                }
-
                 if root.choosing && (Store.can-qr || Store.can-import-local) : LoginCard {
-                    title: @tr("其他登录方式");
+                    title: Store.provider-name;
                     VerticalLayout {
                         spacing: 8px;
                         if Store.can-qr : TonalButton {
@@ -252,6 +247,11 @@ export component StoreLogin {
                             clicked => { Store.import-local(); }
                         }
                     }
+                }
+
+                if root.choosing && Store.can-credentials : LoginCard {
+                    title: @tr("账户密码登录");
+                    PasswordForm { }
                 }
 
                 if root.choosing && Store.can-web : LoginCard {

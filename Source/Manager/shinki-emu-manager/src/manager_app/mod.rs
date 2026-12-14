@@ -135,6 +135,7 @@ struct ShinkiEmuManagerController {
     active_play_session: Option<String>,
     pending_events: Vec<FamilyEvent>,
     window_state: Option<WindowState>,
+    menu_suspended: bool,
     game_viewport: Option<(u32, u32)>,
     #[cfg(target_os = "android")]
     deferred_game_launch: Option<String>,
@@ -150,7 +151,9 @@ struct ShinkiEmuManagerController {
     metadata_sync: metadata_sync::SyncState,
     pinned_releases: BTreeMap<String, GameRelease>,
     filter_settings: shinki_emu_manager_core::FilterSettings,
+    last_scan: Option<background::ScanSummary>,
     filter_selected_stage: usize,
+    filter_previous: Option<(shinki_emu_manager_core::FilterSettings, usize)>,
     filter_rollback: Option<(shinki_emu_manager_core::FilterSettings, usize)>,
     input_mapping: shinki_emu_manager_core::InputMapping,
     appearance: shinki_emu_manager_core::AppearanceSettings,

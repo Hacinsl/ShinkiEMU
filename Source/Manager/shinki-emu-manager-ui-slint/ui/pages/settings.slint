@@ -240,7 +240,7 @@ export component SettingsPage {
         { id: "network", label: @tr("联网与资料"), icon: Icons.public },
         { id: "translation", label: @tr("实时翻译"), icon: Icons.translate },
         { id: "input", label: @tr("输入与手柄"), icon: Icons.sports-esports },
-        { id: "updates", label: @tr("更新"), icon: Icons.refresh },
+        { id: "updates", label: @tr("管理器更新"), icon: Icons.refresh },
         { id: "about", label: @tr("关于"), icon: Icons.info },
     ];
     property <bool> two-pane: root.width >= 760px && !AboutNav.is-subpage(App.settings-category);
@@ -255,7 +255,7 @@ export component SettingsPage {
             : id == "network" ? @tr("联网与资料")
             : id == "translation" ? @tr("实时翻译")
             : id == "input" ? @tr("输入与手柄")
-            : id == "updates" ? @tr("更新")
+            : id == "updates" ? @tr("管理器更新")
             : id == "about" ? @tr("关于")
             : id == "about-credits" ? @tr("致谢")
             : id == "about-licenses" || id == "about-license-text" ? @tr("第三方许可")

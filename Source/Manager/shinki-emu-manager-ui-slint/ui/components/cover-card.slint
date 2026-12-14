@@ -330,14 +330,19 @@ export component CoverCard {
             background: root.game.missing-core ? MaterialPalette.surface-container-highest
                 : @linear-gradient(160deg, MaterialPalette.primary-container 0%, MaterialPalette.surface-container-highest 100%);
 
-            Image {
-                x: (poster.width - self.width) / 2;
-                y: (poster.height - self.height) / 2;
-                width: 40px;
-                height: 40px;
-                source: Icons.image;
-                colorize: MaterialPalette.on-primary-container;
-                opacity: 0.4;
+            Text {
+                x: 12px;
+                width: max(0px, poster.width - 24px);
+                y: poster.height * 0.28;
+                height: poster.height * 0.48;
+                text: root.game.title;
+                font-size: min(20px, poster.width * 0.115);
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+                color: root.game.missing-core ? MaterialPalette.on-surface : MaterialPalette.on-primary-container;
             }
         }
 

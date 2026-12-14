@@ -1,3 +1,5 @@
+import { MaterialPalette } from "@material";
+import { Theme } from "../../theme.slint";
 import { App, Appearance } from "../../globals.slint";
 import { Segments } from "../../components/segments.slint";
 import { ChoiceSelect } from "../../components/select.slint";
@@ -90,6 +92,43 @@ export component CoverSizeChooser inherits FieldBlock {
     }
 }
 
+// A scaled layout sample. Use the same cover metrics and palette as the library.
+component LibrarySample inherits Rectangle {
+    property <bool> list: App.appearance.view-mode == "list";
+    property <length> gap: Theme.space-md * 0.6;
+    property <length> tile: root.list ? 21px : Theme.cover-width * 0.34;
+    property <length> stride: root.tile + root.gap;
+    property <int> count: root.list ? 2 : max(1, floor((root.width - 16px) / root.stride));
+    height: root.list ? 80px + root.gap : root.tile * 4 / 3 + 24px;
+    background: MaterialPalette.surface;
+    border-radius: 12px;
+    clip: true;
+    for n in root.count : Rectangle {
+        x: root.list ? 12px : (root.width - root.count * root.stride + root.gap) / 2 + n * root.stride;
+        y: 12px + (root.list ? n * (28px + root.gap) : 0px);
+        width: root.tile;
+        height: root.tile * 4 / 3;
+        border-radius: 4px;
+        background: mod(n, 2) == 0 ? MaterialPalette.primary-container : MaterialPalette.secondary-container;
+        if App.appearance.cover-badges : Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width * 0.35;
+            height: 5px;
+            border-radius: 3px;
+            background: MaterialPalette.primary;
+        }
+        if root.list : Rectangle {
+            x: root.tile + 10px;
+            y: 10px;
+            width: min(160px, root.width * 0.5);
+            height: 6px;
+            border-radius: 3px;
+            background: MaterialPalette.outline-variant;
+        }
+    }
+}
+
 export component AppearanceSection inherits PageScroll {
     title: @tr("外观");
 
@@ -97,6 +136,7 @@ export component AppearanceSection inherits PageScroll {
         title: @tr("显示");
 
         ThemeChooser { }
+        LibrarySample { }
 
         FieldBlock {
             label: @tr("密度");

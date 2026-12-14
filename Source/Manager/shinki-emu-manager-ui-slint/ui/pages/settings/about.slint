@@ -136,7 +136,11 @@ export component AboutSection inherits PageScroll {
                 else { App.open-path("third-party-notices"); }
             }
         }
-        HorizontalDivider { }
+    }
+
+    SettingGroup {
+        title: @tr("诊断");
+        flush: true;
         LinkRow {
             text: @tr("查看日志");
             icon: Icons.history;

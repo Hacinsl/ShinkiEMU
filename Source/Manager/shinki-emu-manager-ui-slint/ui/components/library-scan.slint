@@ -53,6 +53,15 @@ export component LibraryScanStatus {
 
     body := VerticalLayout {
         spacing: 4px;
+        if root.show-refresh && !root.busy && !root.failed && Library.last-scan != "" : MaterialText {
+            text: Library.last-scan;
+            style: MaterialTypography.body-medium;
+            color: MaterialPalette.on-surface-variant;
+            wrap: word-wrap;
+            overflow: clip;
+            accessible-role: AccessibleRole.text;
+            accessible-label: self.text;
+        }
         if root.busy || root.failed : MaterialText {
             text: root.failed ? (Library.can-refresh ? @tr("无法扫描游戏目录") : @tr("无法打开游戏库"))
                 : Library.prepare-detail != "" ? Library.prepare-detail
@@ -80,7 +89,7 @@ export component LibraryScanStatus {
                 clicked => { Library.cancel-prepare(); }
             }
             if root.show-refresh && !root.busy && Library.can-refresh : OutlineButton {
-                text: Library.prepare-label;
+                text: Library.prepare-label != "" ? Library.prepare-label : @tr("重新扫描游戏库");
                 icon: Icons.refresh;
                 clicked => { Library.prepare(); }
             }

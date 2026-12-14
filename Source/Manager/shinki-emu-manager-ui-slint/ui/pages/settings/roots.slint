@@ -143,11 +143,11 @@ export component RootsSection inherits PageScroll {
             ];
             selected(id) => { Settings.scan-depth-changed(id); }
         }
-    }
 
-    if Library.can-refresh || Library.prepare-state == "loading-cores"
-        || Library.prepare-state == "scanning" || Library.prepare-state == "failed" : SettingGroup {
-        LibraryScanStatus { show-refresh: true; }
+        if Library.can-refresh || Library.prepare-state == "loading-cores"
+            || Library.prepare-state == "scanning" || Library.prepare-state == "failed" : LibraryScanStatus {
+            show-refresh: true;
+        }
     }
 
     if Settings.android-storage-access-available : SharedStorageAccess { }

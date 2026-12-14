@@ -140,6 +140,7 @@ export component ManagerWindow inherits MaterialWindow {
     }
     property <bool> watch-menu-open: Session.menu-open;
     changed watch-menu-open => {
+        Session.menu-changed();
         MaterialWindowAdapter.clear-tooltip();
         Session.pointer-state-changed();
     }
@@ -221,6 +222,7 @@ export component ManagerWindow inherits MaterialWindow {
         }
         root.nav-driven = false;
         if App.page != "cores" {
+            Cores.return-page = "";
             Cores.detail-open = false;
             Cores.sources-open = false;
         }
@@ -320,10 +322,15 @@ export component ManagerWindow inherits MaterialWindow {
                 Store.detail-open = false;
                 return accept;
             }
+            if App.page == "cores" && Cores.return-page != "" && !Session.active {
+                App.page = Cores.return-page;
+                return accept;
+            }
             if event.text != Key.Back {
                 return reject;
             }
             if Session.active {
+                if !Session.menu-open { Session.menu-page = "main"; }
                 Session.menu-open = !Session.menu-open;
                 return accept;
             }

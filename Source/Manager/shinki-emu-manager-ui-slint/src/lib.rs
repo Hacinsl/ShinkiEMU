@@ -123,6 +123,7 @@ pub struct LibraryViewModel {
     pub prepare_state: String,
     pub prepare_label: String,
     pub prepare_detail: String,
+    pub last_scan: String,
     /// `None` means indeterminate progress.
     pub prepare_progress: Option<f32>,
     pub can_cancel_prepare: bool,
@@ -147,6 +148,7 @@ impl Default for LibraryViewModel {
             prepare_state: "idle".into(),
             prepare_label: String::new(),
             prepare_detail: String::new(),
+            last_scan: String::new(),
             prepare_progress: None,
             can_cancel_prepare: false,
             can_refresh: false,
@@ -697,6 +699,7 @@ pub struct FilterStageViewModel {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FiltersViewModel {
+    pub can_restore: bool,
     pub preset: String,
     pub fields: Vec<ConfigFieldViewModel>,
     pub stages: Vec<FilterStageViewModel>,
@@ -709,6 +712,7 @@ pub struct FiltersViewModel {
 impl Default for FiltersViewModel {
     fn default() -> Self {
         Self {
+            can_restore: false,
             preset: "none".into(),
             fields: Vec::new(),
             stages: Vec::new(),

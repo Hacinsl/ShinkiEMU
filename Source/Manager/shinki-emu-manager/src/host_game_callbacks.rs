@@ -224,6 +224,20 @@ pub(super) fn install<C: ManagerController, R: ShinkiUnderlayRenderer>(
         return;
     };
     let w = wiring.clone();
+    let menu = wiring.clone();
+    window.global::<Session>().on_menu_changed(move || {
+        // Slint may notify while applying a model. Read the latest state outside that borrow.
+        let menu = menu.clone();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(window) = menu.window.upgrade() else { return };
+            let session = window.global::<Session>();
+            let open = session.get_active() && session.get_menu_open();
+            let result = menu.controller.borrow_mut().set_menu_suspended(open);
+            if let Err(error) = result {
+                report_input_error(&window, &error);
+            }
+        });
+    });
     let retry_schedule = runtime_schedule.clone();
     window.global::<Dialogs>().on_retry(move || {
         let Some(window) = w.window.upgrade() else {

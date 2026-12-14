@@ -5,6 +5,7 @@ use shinki_emu_manager_ui_slint::tr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SnackbarAction {
+    LibraryRoots,
     Undo,
     Restart,
     AddUnrecognized(probe_worker::UnrecognizedRoot),
@@ -13,6 +14,7 @@ pub(super) enum SnackbarAction {
 impl SnackbarAction {
     fn label(&self) -> &'static str {
         match self {
+            Self::LibraryRoots => tr!("库目录"),
             Self::Undo => tr!("撤销"),
             Self::Restart => tr!("立即重启"),
             Self::AddUnrecognized(_) => tr!("作为游戏添加"),
@@ -63,6 +65,7 @@ impl ShinkiEmuManagerController {
 
     pub(super) fn snackbar_action(&mut self) -> Result<SnackbarOutcome, String> {
         match self.snackbar.action.take() {
+            Some(SnackbarAction::LibraryRoots) => Ok(SnackbarOutcome::LibraryRoots),
             Some(SnackbarAction::Undo) => self
                 .undo_remove()
                 .map(|model| SnackbarOutcome::Model(Box::new(model))),

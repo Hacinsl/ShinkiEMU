@@ -426,6 +426,7 @@ impl ShinkiEmuManagerController {
             active_play_session: None,
             pending_events: Vec::new(),
             window_state: None,
+            menu_suspended: false,
             game_viewport: None,
             #[cfg(target_os = "android")]
             deferred_game_launch: None,
@@ -445,6 +446,8 @@ impl ShinkiEmuManagerController {
             pinned_releases,
             filter_settings,
             filter_selected_stage: 0,
+            last_scan: None,
+            filter_previous: None,
             filter_rollback: None,
             input_mapping,
             appearance,

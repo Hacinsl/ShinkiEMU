@@ -59,6 +59,7 @@ impl ShinkiEmuManagerController {
             Vec::new()
         };
         Ok(FiltersViewModel {
+            can_restore: self.filter_previous.is_some() && self.filter_rollback.is_none(),
             preset: self.filter_preset_id().into(),
             fields,
             selected_stage: if stages.is_empty() {
@@ -101,7 +102,10 @@ impl ShinkiEmuManagerController {
             }
             let previous = std::mem::replace(&mut self.filter_settings, candidate);
             match state {
-                FilterApplyState::Applied => self.filter_rollback = None,
+                FilterApplyState::Applied => {
+                    self.filter_previous = self.filter_rollback.take()
+                        .or(Some((previous, self.filter_selected_stage)));
+                }
                 FilterApplyState::Deferred => {
                     self.filter_rollback
                         .get_or_insert((previous, self.filter_selected_stage));
@@ -120,7 +124,8 @@ impl ShinkiEmuManagerController {
             return Ok(None);
         };
         if accepted {
-            return Ok(None);
+            self.filter_previous = Some((previous, selected));
+            return self.model().map(Some);
         }
         self.filter_settings = previous;
         self.filter_selected_stage = selected;
@@ -159,6 +164,13 @@ impl ShinkiEmuManagerController {
         edit: FilterChainEdit<'_>,
         apply: FilterApply<'_>,
     ) -> Result<ManagerViewModel, String> {
+        // Restore through the normal validation, renderer and persistence path.
+        // Never present an unconfirmed GPU candidate as a successful edit.
+        let restore = if matches!(&edit, FilterChainEdit::Restore) && self.filter_rollback.is_none() {
+            self.filter_previous.clone()
+        } else {
+            None
+        };
         self.update_filter(
             |settings, selected| {
                 let checked = |index| {
@@ -168,6 +180,11 @@ impl ShinkiEmuManagerController {
                         .ok_or(INVALID_STAGE)
                 };
                 match edit {
+                    FilterChainEdit::Restore => {
+                        let (previous, index) = restore.ok_or(INVALID_STAGE)?;
+                        *settings = previous;
+                        *selected = index;
+                    }
                     FilterChainEdit::Select(index) => *selected = checked(index)?,
                     FilterChainEdit::Add(preset) => {
                         *selected = settings.stages.len();
@@ -643,5 +660,37 @@ fn stage_id(stage: &FilterStage) -> &'static str {
         FilterStage::Anime4kOriginalRestore => "anime4k_original_restore",
         FilterStage::Anime4kOriginalX2 => "anime4k_original_x2",
         FilterStage::Format4 { .. } => "external",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_uses_only_accepted_filters_and_preserves_selection() {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = ShinkiEmuManagerController::open_library(
+            root.path().join("manager"),
+            FrameMailbox::new(),
+            Vec::new(),
+        ).unwrap();
+        let mut apply = |_: &FilterSettings| Ok(FilterApplyState::Applied);
+        let mut defer = |_: &FilterSettings| Ok(FilterApplyState::Deferred);
+        app.set_filter_preset("scale", &mut apply).unwrap();
+        app.edit_filter_chain(FilterChainEdit::Add("sharpen"), &mut apply).unwrap();
+        let accepted = app.filter_settings.clone();
+        assert_eq!(app.filter_selected_stage, 1);
+        app.set_filter_preset("none", &mut defer).unwrap();
+        assert!(!app.filter_view().unwrap().can_restore);
+        app.finish_filter_activation(false).unwrap();
+        assert_eq!(app.filter_settings, accepted);
+        assert_eq!(app.filter_selected_stage, 1);
+        app.set_filter_preset("none", &mut defer).unwrap();
+        app.finish_filter_activation(true).unwrap();
+        assert!(app.filter_view().unwrap().can_restore);
+        app.edit_filter_chain(FilterChainEdit::Restore, &mut apply).unwrap();
+        assert_eq!(app.filter_settings, accepted);
+        assert_eq!(app.filter_selected_stage, 1);
     }
 }

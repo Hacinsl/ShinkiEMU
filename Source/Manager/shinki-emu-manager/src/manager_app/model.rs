@@ -391,6 +391,7 @@ impl ShinkiEmuManagerController {
                 prepare_state: prepare_state.into(),
                 prepare_label: prepare_label.into(),
                 prepare_detail: self.startup_status(),
+                last_scan: self.last_scan.as_ref().map(|s| s.summary()).unwrap_or_default(),
                 prepare_progress: None,
                 can_refresh: self.can_refresh_library(),
                 can_cancel_prepare,

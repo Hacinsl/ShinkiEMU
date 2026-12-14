@@ -738,13 +738,13 @@ export component PatchPage {
                 has-game: root.has-game;
                 has-script: root.has-script;
                 has-output: root.has-output;
-                show-label: !root.short;
+                show-label: !root.short && !root.narrow;
                 go(target) => { root.go(target); }
             }
         }
 
         if root.step == 1 : TextField {
-            label: @tr("搜索标题、开发商、引擎或 VNDB ID");
+            label: root.narrow ? @tr("搜索游戏") : @tr("搜索标题、开发商、引擎或 VNDB ID");
             leading-icon: Icons.search;
             trailing-icon: Patch.query != "" ? Icons.close : @image-url("");
             text <=> Patch.query;

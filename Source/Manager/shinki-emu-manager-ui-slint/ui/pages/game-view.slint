@@ -182,8 +182,7 @@ export component GameView inherits Rectangle {
     property <bool> opening: Session.phase == "opening";
     property <bool> input-blocked: root.opening || Session.menu-open || Dialogs.modal-active || Dialogs.fatal-active;
 
-    // Menu trigger: mouse movement, or a touch on the game once it lifts,
-    // reveals it; it fades out after 3 s without activity.
+    // Touch users need a visible target without first tapping through to the game.
     property <bool> pointer-recent: false;
     // Contact the game owns (touch finger id + 1, 0 for the mouse or none).
     // The trigger stays hidden while a game touch is down, so neither the
@@ -193,7 +192,7 @@ export component GameView inherits Rectangle {
     // tap overwrites it, and the trigger appears when that tap lifts.
     property <int> game-touch: 0;
     property <bool> trigger-shown: !root.opening && !Session.menu-open && root.game-touch == 0
-        && (root.pointer-recent || trigger-button.has-hover);
+        && (Theme.touch || root.pointer-recent || trigger-button.has-hover);
 
     // Keyboard focus inside the menu.
     property <int> action-count: Session.actions.length;
@@ -202,7 +201,9 @@ export component GameView inherits Rectangle {
     property <int> leave-index: root.action-count + 3;
     property <int> menu-count: root.action-count + 4;
     property <int> menu-focus: 0;
-    property <length> menu-w: min(360px, root.width);
+    property <bool> filter-sheet: Session.menu-page == "filters" && root.width < 600px && root.height >= 600px;
+    property <length> menu-w: root.filter-sheet ? root.width : min(360px, root.width);
+    property <int> exit-focus;
     property <bool> dense-menu: root.height < 720px;
 
     pure function inside-content(x: length, y: length) -> bool {
@@ -262,6 +263,7 @@ export component GameView inherits Rectangle {
     changed computed-pw => { root.push-pointer(); }
     changed computed-ph => { root.push-pointer(); }
     changed opening => {
+        if !root.opening && Session.menu-open { Session.menu-changed(); }
         if !root.opening && !Session.menu-open {
             game-focus.focus();
         }
@@ -386,7 +388,7 @@ export component GameView inherits Rectangle {
         width: Theme.control-height;
         height: Theme.control-height;
         visible: root.trigger-shown || self.opacity > 0;
-        opacity: root.trigger-shown ? 1 : 0;
+        opacity: !root.trigger-shown ? 0 : Theme.touch && !root.pointer-recent ? 0.68 : 1;
         animate opacity { duration: Theme.motion-medium; }
 
         Rectangle {
@@ -541,6 +543,7 @@ export component GameView inherits Rectangle {
         open: Session.menu-open;
         from-bottom: root.menu-w == root.width;
         surface-width: root.menu-w;
+        surface-height: root.filter-sheet ? min(root.height, max(440px, root.height * 0.58)) : root.height;
         dim: 0.32;
         dismiss => { root.close-menu(); }
 
@@ -550,7 +553,9 @@ export component GameView inherits Rectangle {
             enabled: Session.menu-open;
             key-pressed(event) => {
                 if event.text == Key.Escape || event.text == Key.Back {
-                    if Session.menu-page == "filters" {
+                    if Session.menu-page == "leave" {
+                        root.close-menu();
+                    } else if Session.menu-page == "filters" {
                         root.show-main();
                     } else {
                         root.close-menu();
@@ -574,7 +579,7 @@ export component GameView inherits Rectangle {
 
                 TouchArea { }
 
-                if Session.menu-page != "filters" : VerticalLayout {
+                if Session.menu-page == "main" : VerticalLayout {
                     x: 0px;
                     y: 0px;
                     width: panel.width;
@@ -621,7 +626,7 @@ export component GameView inherits Rectangle {
                                 dense: root.dense-menu;
                                 icon: Icons.play-arrow;
                                 label: @tr("继续游戏");
-                                wanted: Session.menu-open && root.menu-focus == 0;
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == 0;
                                 activated => { root.close-menu(); }
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
@@ -636,7 +641,7 @@ export component GameView inherits Rectangle {
                                 dense: root.dense-menu;
                                 icon: Icons.session-icon(action.icon);
                                 label: action.label;
-                                wanted: Session.menu-open && root.menu-focus == index + 1;
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == index + 1;
                                 activated => {
                                     Session.engine-action(action.control);
                                     root.close-menu();
@@ -654,7 +659,7 @@ export component GameView inherits Rectangle {
                                 dense: root.dense-menu;
                                 icon: Icons.filter-vintage;
                                 label: @tr("画面滤镜");
-                                wanted: Session.menu-open && root.menu-focus == root.filters-index;
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.filters-index;
                                 activated => { root.show-filters(); }
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
@@ -667,7 +672,7 @@ export component GameView inherits Rectangle {
                                 dense: root.dense-menu;
                                 icon: Session.fullscreen ? Icons.fullscreen-exit : Icons.fullscreen;
                                 label: Session.fullscreen ? @tr("退出全屏") : @tr("全屏");
-                                wanted: Session.menu-open && root.menu-focus == root.fullscreen-index;
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.fullscreen-index;
                                 activated => { Session.set-fullscreen(!Session.fullscreen); }
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
@@ -681,10 +686,10 @@ export component GameView inherits Rectangle {
                             MenuRow {
                                 dense: root.dense-menu;
                                 icon: Icons.arrow-back;
-                                label: @tr("返回游戏库");
+                                label: @tr("结束游戏并返回");
                                 danger: true;
-                                wanted: Session.menu-open && root.menu-focus == root.leave-index;
-                                activated => { Session.leave(); }
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.leave-index;
+                                activated => { Session.menu-page = "leave"; }
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
                                     root.menu-focus = root.leave-index;
@@ -701,6 +706,57 @@ export component GameView inherits Rectangle {
                         horizontal-alignment: center;
                         height: 28px;
                         vertical-alignment: bottom;
+                    }
+                }
+
+                if Session.menu-page == "leave" : VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: center;
+                    padding: 16px;
+                    spacing: 12px;
+                    init => { root.exit-focus = 0; }
+                    // A pointer release may still focus the outgoing menu row.
+                    // Hand off after it unmounts, without overriding a later choice.
+                    Timer {
+                        interval: 1ms;
+                        running: true;
+                        triggered => {
+                            self.running = false;
+                            if Session.menu-open && Session.menu-page == "leave" && root.exit-focus == 0
+                                && !Dialogs.modal-active && !Dialogs.fatal-active {
+                                resume-row.focus();
+                            }
+                        }
+                    }
+                    MaterialText {
+                        text: @tr("结束游戏并返回游戏库？");
+                        style: MaterialTypography.title-large;
+                        color: MaterialPalette.on-surface;
+                        wrap: word-wrap;
+                    }
+                    MaterialText {
+                        text: @tr("未保存的进度可能会丢失。");
+                        style: MaterialTypography.body-medium;
+                        color: MaterialPalette.on-surface-variant;
+                        wrap: word-wrap;
+                    }
+                    resume-row := MenuRow {
+                        icon: Icons.play-arrow;
+                        label: @tr("继续游戏");
+                        wanted: Session.menu-open && root.exit-focus == 0;
+                        step(delta) => { root.exit-focus = 1; }
+                        focused(top, size) => { root.exit-focus = 0; }
+                        activated => { root.close-menu(); }
+                    }
+                    MenuRow {
+                        icon: Icons.arrow-back;
+                        label: @tr("结束游戏并返回");
+                        danger: true;
+                        wanted: Session.menu-open && root.exit-focus == 1;
+                        step(delta) => { root.exit-focus = 0; }
+                        focused(top, size) => { root.exit-focus = 1; }
+                        activated => { Session.leave(); }
                     }
                 }
 

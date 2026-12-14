@@ -4,7 +4,7 @@ import { Icons } from "../../icons.slint";
 import { PageScroll, SettingGroup, SwitchRow, RowText, StatusChip } from "./common.slint";
 
 export component UpdatesSection inherits PageScroll {
-    title: @tr("更新");
+    title: @tr("管理器更新");
 
     property <bool> checking: SelfUpdate.status == "checking";
     property <bool> downloading: SelfUpdate.status == "downloading";

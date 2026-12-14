@@ -225,12 +225,21 @@ export component FilterChainScroll inherits ScrollView {
             }
             replace-toggle := FilterEntry {
                 horizontal-stretch: 1;
-                outlined: true;
-                label: @tr("替换滤镜链");
+                outlined: Filters.stages.length > 0;
+                label: Filters.stages.length == 0 ? @tr("使用预设") : @tr("替换滤镜链");
                 icon: root.expanded == "replace" ? Icons.expand-less : Icons.filter-vintage;
                 selected: root.expanded == "replace";
                 activated => { root.expanded = root.expanded == "replace" ? "" : "replace"; }
                 focused(top, size) => { root.reveal(top, size); }
+            }
+        }
+
+        if Filters.can-restore : HorizontalLayout {
+            alignment: start;
+            TextButton {
+                text: @tr("恢复上一版滤镜");
+                icon: Icons.history;
+                clicked => { root.close-options(); Filters.restore(); }
             }
         }
 

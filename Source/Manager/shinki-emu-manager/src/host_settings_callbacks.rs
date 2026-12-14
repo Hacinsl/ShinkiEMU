@@ -92,6 +92,13 @@ fn install_app<C: ManagerController>(
             match result {
                 Ok(SnackbarOutcome::Model(model)) => w.show(Ok(*model)),
                 Ok(SnackbarOutcome::Restart) => restart_app(),
+                Ok(SnackbarOutcome::LibraryRoots) => {
+                    if let Some(window) = w.window.upgrade() {
+                        let app = window.global::<App>();
+                        app.set_settings_category("library-roots".into());
+                        app.set_page("settings".into());
+                    }
+                }
                 Err(error) => w.show(Err(error)),
             }
         });

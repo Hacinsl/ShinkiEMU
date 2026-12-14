@@ -1,7 +1,7 @@
 import {
     MaterialPalette, MaterialText, MaterialTypography, MaterialWindowAdapter, ScrollView, IconButton, TextButton, TextField,
 } from "@material";
-import { App, GameCard, Library, Store } from "../globals.slint";
+import { App, GameCard, Library, Session, Store } from "../globals.slint";
 import { Icons } from "../icons.slint";
 import { Theme } from "../theme.slint";
 import { SlideLayer, OverlayMotion } from "../components/motion.slint";
@@ -193,6 +193,15 @@ export component LibraryPage {
         width: 100%;
         height: 100%;
         key-pressed(event) => {
+            // A cold library has no focused cover. Give the first direction
+            // to the grid; focused covers handle subsequent moves themselves.
+            if root.shown && !root.searching && !root.detail-shown && !root.import-dialog-shown
+                && !Session.active && Library.games.length > 0
+                && (event.text == Key.LeftArrow || event.text == Key.RightArrow
+                    || event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                root.focus-index = 0;
+                return accept;
+            }
             if event.text == Key.F5 && Library.can-refresh {
                 Library.prepare();
                 return accept;
@@ -254,7 +263,7 @@ export component LibraryPage {
                             height: parent.height;
                             visible: root.searching;
                             enabled: root.searching;
-                            label: @tr("搜索标题、开发商、引擎、目录或 VNDB ID");
+                            label: root.compact ? @tr("搜索游戏") : @tr("搜索标题、开发商、引擎、目录或 VNDB ID");
                             accessible-label: @tr("搜索标题、开发商、引擎、目录或 VNDB ID");
                             text <=> Library.query;
                             edited(text) => { Library.search(text); }
@@ -425,7 +434,7 @@ export component LibraryPage {
                                     height: root.card-width * 4 / 3 + 52px;
                                     game: game;
                                     selected: game.id == Library.selected-id;
-                                    focus-wanted: root.shown && root.grid-mode && index == root.focus-index;
+                                    focus-wanted: root.shown && !Session.active && !root.detail-shown && root.grid-mode && index == root.focus-index;
                                     cover-needed: root.shown && Library.cover-loading && root.grid-mode
                                         && self.y + self.height >= -grid.content-y - self.height
                                         && self.y <= -grid.content-y + grid.visible-height + self.height;
@@ -523,7 +532,7 @@ export component LibraryPage {
                                 compat-width: root.compat-col;
                                 time-width: root.time-col;
                                 last-width: root.last-col;
-                                focus-wanted: root.shown && !root.grid-mode && index == root.focus-index;
+                                focus-wanted: root.shown && !Session.active && !root.detail-shown && !root.grid-mode && index == root.focus-index;
                                 cover-needed: root.shown && Library.cover-loading && !root.grid-mode
                                     && self.y + self.height >= -list.content-y - self.height
                                     && self.y <= -list.content-y + list.visible-height + self.height;

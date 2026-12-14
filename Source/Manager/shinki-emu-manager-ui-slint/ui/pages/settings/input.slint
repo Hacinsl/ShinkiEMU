@@ -13,21 +13,9 @@ export component InputSection inherits PageScroll {
 
         SwitchRow {
             label: @tr("启用手柄");
-            description: @tr("把手柄按键映射为游戏的键盘输入。");
+            description: @tr("方向键移动，底部按钮确认，右侧按钮返回。游戏中按未绑定的 R3 打开菜单。");
             value: Settings.gamepad-enabled;
             toggled(on) => { Settings.set-gamepad-enabled(on); }
-        }
-
-        FieldBlock {
-            label: @tr("摇杆死区");
-            description: @tr("摇杆偏移小于死区时不产生输入；摇杆漂移明显时调高。");
-            enabled: Settings.gamepad-enabled;
-            Segments {
-                label: @tr("摇杆死区");
-                items: [@tr("低"), @tr("中"), @tr("高")];
-                index: Settings.deadzone == "low" ? 0 : Settings.deadzone == "high" ? 2 : 1;
-                selected(i) => { Settings.set-deadzone(i == 0 ? "low" : i == 2 ? "high" : "medium"); }
-            }
         }
 
         HorizontalLayout {
@@ -46,6 +34,18 @@ export component InputSection inherits PageScroll {
                 horizontal-stretch: 1;
                 label: @tr("手柄状态");
                 description: Settings.pad-state.length > 0 ? @tr("正在按下的按钮会在下方高亮") : @tr("按下手柄按钮即可在下方查看对应的按键");
+            }
+        }
+
+        FieldBlock {
+            label: @tr("摇杆死区");
+            description: @tr("摇杆偏移小于死区时不产生输入；摇杆漂移明显时调高。");
+            enabled: Settings.gamepad-enabled;
+            Segments {
+                label: @tr("摇杆死区");
+                items: [@tr("低"), @tr("中"), @tr("高")];
+                index: Settings.deadzone == "low" ? 0 : Settings.deadzone == "high" ? 2 : 1;
+                selected(i) => { Settings.set-deadzone(i == 0 ? "low" : i == 2 ? "high" : "medium"); }
             }
         }
     }

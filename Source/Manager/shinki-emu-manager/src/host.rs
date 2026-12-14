@@ -118,6 +118,7 @@ pub trait ManagerController: 'static {
     fn retry_native(&mut self) -> Result<(), String> {
         Err("SHINKI_EMU_CORE_RETRY_UNAVAILABLE".into())
     }
+    fn set_menu_suspended(&mut self, open: bool) -> Result<(), String>;
     fn set_window_state(
         &mut self,
         state: shinki_emu_manager_core::model::WindowState,
@@ -458,6 +459,7 @@ pub struct ConfigPathPick {
 }
 
 pub enum SnackbarOutcome {
+    LibraryRoots,
     Model(Box<ManagerViewModel>),
     Restart,
 }
@@ -491,6 +493,7 @@ pub fn close_requested<C: ManagerController>(controller: &mut C) -> CloseDecisio
 
 /// Zero-based indices in the user-visible chain, before backend expansion.
 pub enum FilterChainEdit<'a> {
+    Restore,
     Select(i32),
     Add(&'a str),
     Remove(i32),
@@ -911,6 +914,20 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
         let close_window = adapter.window().as_weak();
         let close_schedule = runtime_schedule.clone();
         adapter.window().window().on_close_requested(move || {
+            if let Some(window) = close_window.upgrade() {
+                let session = window.global::<Session>();
+                let dialogs = window.global::<Dialogs>();
+                if session.get_active()
+                    && session.get_phase().as_str() == "running"
+                    && !dialogs.get_fatal_active()
+                {
+                    if !dialogs.get_modal_active() {
+                        session.set_menu_page("leave".into());
+                        session.set_menu_open(true);
+                    }
+                    return slint::CloseRequestResponse::KeepWindowShown;
+                }
+            }
             let decision = close_requested(&mut *close_controller.borrow_mut());
             match decision {
                 CloseDecision::KeepWindow(result) => {
@@ -938,6 +955,8 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
         let runtime_schedule = runtime_schedule.clone();
         let pad_session = service_pad_session;
         let pad_pressed = std::cell::RefCell::new(Vec::<String>::new());
+        let pad_failed = Cell::new(false);
+        let pad_controls = std::cell::RefCell::new(std::collections::BTreeSet::<String>::new());
         std::rc::Rc::new(move || {
             let Some(window) = weak_window.upgrade() else {
                 return;
@@ -952,6 +971,7 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
             });
             if input_blocked {
                 let release = controller.borrow_mut().release_inputs();
+                pad_controls.borrow_mut().clear();
                 if let Err(error) = release {
                     terminate_game(&controller, &weak_adapter, &window, error);
                 }
@@ -989,6 +1009,11 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                 }
                 Err(error) => terminate_game(&controller, &weak_adapter, &window, error),
             }
+            // A stopped worker cannot recover by polling its disconnected channel.
+            // Keep the platform pump and non-gamepad inputs alive.
+            if pad_failed.get() {
+                return;
+            }
             let polled = gamepad.borrow_mut().poll();
             match polled {
                 Ok(events) => {
@@ -999,7 +1024,8 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                     {
                         adapter.set_pad_state(&pad_pressed.borrow());
                     }
-                    if session.get_active() && session.get_menu_open() {
+                    let shell = !session.get_active();
+                    if !events.is_empty() && (shell || session.get_menu_open()) && pad_navigation_enabled(&window) {
                         let keys: Vec<_> = events
                             .iter()
                             .filter_map(|event| {
@@ -1011,12 +1037,31 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                             let weak = window.as_weak();
                             slint::Timer::single_shot(std::time::Duration::ZERO, move || {
                                 if let Some(window) = weak.upgrade() {
-                                    dispatch_menu_keys(&window, &keys);
+                                    let session = window.global::<Session>();
+                                    if shell != session.get_active()
+                                        && (shell || session.get_menu_open())
+                                        && pad_navigation_enabled(&window)
+                                    {
+                                        dispatch_menu_keys(&window, &keys);
+                                    }
                                 }
                             });
                         }
                     } else if !input_blocked && session.get_active() {
-                        for event in events.into_iter().filter(|event| !event.control.is_empty()) {
+                        for event in events {
+                            if event.control.is_empty() {
+                                // Never steal an explicit game binding for the host shortcut.
+                                if event.pressed
+                                    && event.button == Some(shinki_emu_manager_core::GamepadInput::RightThumb)
+                                    && session.get_phase().as_str() == "running"
+                                    && pad_navigation_enabled(&window)
+                                {
+                                    session.set_menu_page("main".into());
+                                    session.set_menu_open(true);
+                                    break;
+                                }
+                                continue;
+                            }
                             let input = controller.borrow_mut().game_input(
                                 &event.control,
                                 event.pressed,
@@ -1026,15 +1071,29 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                                 report_input_error(&window, &error);
                                 break;
                             }
+                            if event.pressed {
+                                pad_controls.borrow_mut().insert(event.control);
+                            } else {
+                                pad_controls.borrow_mut().remove(&event.control);
+                            }
                         }
                     }
                 }
                 Err(error) => {
-                    if window.global::<Session>().get_active() {
-                        terminate_game(&controller, &weak_adapter, &window, error);
-                    } else {
-                        report_error(&window, &error);
+                    pad_failed.set(true);
+                    pad_pressed.borrow_mut().clear();
+                    if let Some(adapter) = weak_adapter.upgrade() {
+                        adapter.set_pad_state(&[]);
                     }
+                    if session_input_open(&window) {
+                        for control in std::mem::take(&mut *pad_controls.borrow_mut()) {
+                            let result = controller.borrow_mut().game_input(&control, false, 0.0);
+                            if let Err(release_error) = result {
+                                report_input_error(&window, &release_error);
+                            }
+                        }
+                    }
+                    report_input_error(&window, &error);
                 }
             }
         })
@@ -1633,15 +1692,26 @@ fn is_input_queue_full(error: &str) -> bool {
     error.starts_with("SHINKI_EMU_INPUT_QUEUE_FULL")
 }
 
+fn pad_navigation_enabled(window: &shinki_emu_manager_ui_slint::ManagerWindow) -> bool {
+    let settings = window.global::<Settings>();
+    settings.get_gamepad_enabled()
+        && settings.get_capture_button().is_empty()
+        && window.global::<GameSettings>().get_capture_button().is_empty()
+        && window_events::current_window_state(window.window())
+            .is_ok_and(|state| state.focused && state.visible && !state.suspended)
+}
+
 /// Session-menu navigation key for a gamepad button.
 fn menu_key(button: shinki_emu_manager_core::GamepadInput) -> Option<slint::platform::Key> {
     use shinki_emu_manager_core::GamepadInput as Pad;
     use slint::platform::Key;
     Some(match button {
-        Pad::DpadUp => Key::UpArrow,
-        Pad::DpadDown => Key::DownArrow,
-        Pad::DpadLeft => Key::LeftArrow,
-        Pad::DpadRight => Key::RightArrow,
+        Pad::DpadUp | Pad::LeftStickUp => Key::UpArrow,
+        Pad::DpadDown | Pad::LeftStickDown => Key::DownArrow,
+        Pad::DpadLeft | Pad::LeftStickLeft => Key::LeftArrow,
+        Pad::DpadRight | Pad::LeftStickRight => Key::RightArrow,
+        Pad::LeftShoulder => Key::Backtab,
+        Pad::RightShoulder => Key::Tab,
         Pad::South => Key::Return,
         Pad::East => Key::Escape,
         _ => return None,
@@ -1652,7 +1722,18 @@ fn dispatch_menu_keys(
     window: &shinki_emu_manager_ui_slint::ManagerWindow,
     keys: &[(slint::platform::Key, bool)],
 ) {
+    let session = window.global::<Session>();
+    let page = window.global::<App>().get_page();
+    let active = session.get_active();
+    let menu = session.get_menu_page();
     for &(key, pressed) in keys {
+        // Do not carry the tail of a polled batch across a launch or confirmation.
+        if session.get_active() != active
+            || (active && (!session.get_menu_open() || session.get_menu_page() != menu))
+            || window.global::<App>().get_page() != page
+        {
+            break;
+        }
         let text = slint::SharedString::from(key);
         window.window().dispatch_event(if pressed {
             slint::platform::WindowEvent::KeyPressed { text }

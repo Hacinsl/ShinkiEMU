@@ -75,10 +75,7 @@ export component EmulatorSection {
             }
         }
 
-        if GameSettings.configuration-state != "unrecognized" : Panel {
-            SectionTitle {
-                text: @tr("模拟器");
-            }
+        if GameSettings.configuration-state != "unrecognized" && GameSettings.configuration-state != "missing-core" : Panel {
             if GameSettings.emulator-choices.length > 0 : ChoiceSelect {
                 label: @tr("模拟器");
                 choices: GameSettings.emulator-choices;
@@ -86,11 +83,19 @@ export component EmulatorSection {
                 selected(id) => { GameSettings.set-emulator(id); }
             }
             if GameSettings.emulator-choices.length == 0 && GameSettings.configuration-state != "missing-core" : MaterialText {
-                text: @tr("没有可用的模拟器。请在“核心”页安装兼容核心。");
+                text: @tr("安装兼容核心后，就能加载配置。");
                 style: MaterialTypography.body-medium;
                 color: MaterialPalette.on-surface-variant;
                 wrap: word-wrap;
                 overflow: clip;
+            }
+            if GameSettings.emulator-choices.length == 0 : HorizontalLayout {
+                alignment: start;
+                TonalButton {
+                    text: @tr("前往核心");
+                    icon: Icons.memory;
+                    clicked => { Cores.open-for-engine(Selection.game.engine-id); }
+                }
             }
         }
 

@@ -94,6 +94,7 @@ impl ShinkiEmuManagerController {
             }
             return Ok(true);
         }
+        self.menu_suspended = false;
         let active = self.active.take().expect("active view checked above");
         #[cfg(any(
             windows,

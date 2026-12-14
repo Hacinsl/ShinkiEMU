@@ -102,7 +102,12 @@ component RootsStep {
                 padding-top: 8px;
                 padding-bottom: 8px;
                 alignment: start;
-                OutlineButton {
+                if Onboarding.roots.length == 0 : FilledButton {
+                    text: @tr("添加目录");
+                    icon: Icons.add;
+                    clicked => { Onboarding.add-root(); }
+                }
+                if Onboarding.roots.length > 0 : OutlineButton {
                     text: @tr("添加目录");
                     icon: Icons.add;
                     clicked => { Onboarding.add-root(); }

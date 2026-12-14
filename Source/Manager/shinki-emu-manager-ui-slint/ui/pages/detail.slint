@@ -66,6 +66,8 @@ export component DetailPanel {
     property <Accent> accent: Theme.accent(Selection.tint.alpha > 0 ? Selection.tint : MaterialPalette.primary, App.dark);
     in-out property <int> tab;
     property <length> pad: 20px;
+    property <bool> needs-core: !Selection.game.launchable && (Selection.game.missing-core
+        || (Selection.emulator-choices.length == 0 && Selection.game.engine-id != ""));
     property <bool> has-cover: Selection.cover.width > 0;
 
     function update-bangumi(status: string, rating: int, note: string) {
@@ -239,10 +241,16 @@ export component DetailPanel {
                             spacing: 8px;
                             FilledButton {
                                 horizontal-stretch: 1;
-                                icon: Icons.play-arrow;
-                                text: @tr("开始游戏");
-                                enabled: Selection.game.launchable;
-                                clicked => { Library.launch(Selection.game.id); }
+                                icon: root.needs-core ? Icons.memory : Icons.play-arrow;
+                                text: root.needs-core ? @tr("前往核心") : @tr("开始游戏");
+                                enabled: root.needs-core || Selection.game.launchable;
+                                clicked => {
+                                    if root.needs-core {
+                                        Cores.open-for-engine(Selection.game.engine-id);
+                                    } else {
+                                        Library.launch(Selection.game.id);
+                                    }
+                                }
                             }
                             // A phone sheet has no room for three labelled actions; 游戏设置 keeps its icon and tooltip.
                             if !root.sheet : TonalButton {
@@ -300,15 +308,6 @@ export component DetailPanel {
                                     color: MaterialPalette.on-surface-variant;
                                     wrap: word-wrap;
                                     overflow: clip;
-                                }
-                            }
-                            if Selection.game.missing-core || (Selection.emulator-choices.length == 0 && Selection.game.engine-id != "") : HorizontalLayout {
-                                alignment: start;
-                                padding-left: 26px;
-                                TextButton {
-                                    text: Cores.online-downloads ? @tr("安装核心") : @tr("前往核心");
-                                    icon: Icons.memory;
-                                    clicked => { Cores.open-for-engine(Selection.game.engine-id); }
                                 }
                             }
                         }
