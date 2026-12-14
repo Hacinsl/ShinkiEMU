@@ -127,9 +127,9 @@ adapter_licenses = ["LICENSE-MPL-2.0"]
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
 ios_framework = true
 [cores.attribution]
-adapter_branch = "shinki-save-policy"
-release_sequence = 1
-upstream_identity = { repo = "https://github.com/xmoezzz/sena-rs", ref_kind = "branch", ref_name = "main", commit = "7f633dbb89408297827d6c1857eb8e97dc363dff" }
+adapter_branch = "shinki"
+release_sequence = 3
+upstream_identity = { repo = "https://github.com/xmoezzz/sena-rs", ref_kind = "branch", ref_name = "main", commit = "5ea58b0a02bd591b0267c8b48b6969147c76ccd3" }
 [[cores.blocked]]
 target = "aarch64-linux-android"
 reason = "sena-rs adapter build script supports no Android target yet"
@@ -187,9 +187,9 @@ supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarc
 ios_framework = true
 android_dynamic = { minimum_release = 2, requires_context = true }
 [cores.attribution]
-adapter_branch = "shinki-upstream-3ee43dab"
-release_sequence = 2
-upstream_identity = { repo = "https://github.com/xmoezzz/ethornell-rs", ref_kind = "branch", ref_name = "main", commit = "3ee43dab43854e2f9c614dd1d26213e17911d877" }
+adapter_branch = "shinki"
+release_sequence = 9
+upstream_identity = { repo = "https://github.com/xmoezzz/ethornell-rs", ref_kind = "branch", ref_name = "main", commit = "b1d5f3a0038fdcb272d1b307db9c63a4a76fadfa" }
 [[cores.blocked]]
 target = "aarch64-apple-ios"
 reason = "Bundled as a signed iOS Manager framework; standalone core packages are not supported."
@@ -378,8 +378,8 @@ adapter_licenses = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.txt", 
 supported_targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]
 [cores.attribution]
 adapter_branch = "shinki"
-release_sequence = 1
-upstream_identity = { repo = "https://github.com/Shizuku-in/cmvs-rs", ref_kind = "branch", ref_name = "main", commit = "b9fed68ba05f80444338331bb3999f14c8f4f976" }
+release_sequence = 4
+upstream_identity = { repo = "https://github.com/Shizuku-in/cmvs-rs", ref_kind = "branch", ref_name = "main", commit = "7887d98425ad15e22f993111d293fbc7a41ab54c" }
 [[cores.blocked]]
 target = "aarch64-linux-android"
 reason = "The cmvs-desktop and cmvs-audio native backends lack Android Activity and audio lifecycle support."

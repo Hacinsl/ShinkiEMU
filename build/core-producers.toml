@@ -14,7 +14,7 @@ commit = "dc71c620de560a421919b53e5dca11b556b9a68a"
 
 [sena-rs]
 repo = "https://github.com/Project-Shinkirou/sena-rs"
-commit = "f12d5e798509bf478e6e3ae2e9672a006c3a2029"
+commit = "c49a8b202c753499d2f246781d6db92142a540f7"
 
 [kirikiroid2-web]
 repo = "https://github.com/Project-Shinkirou/kirikiroid2-web"
@@ -23,7 +23,7 @@ host_commit = "f5f70f1942928605cbaaf720bf36a2f88837cf58"
 
 [ethornell-rs]
 repo = "https://github.com/Project-Shinkirou/ethornell-rs"
-commit = "8e1556fc995343ab988ad1ef46e117b9d73c7e8d"
+commit = "e64c2b168f9bf06095dda915b3e9dc8b48b8f966"
 
 [ReMinori]
 repo = "https://github.com/Project-Shinkirou/ReMinori"
@@ -39,7 +39,7 @@ commit = "c5147f1f5f39285d9706c89b586acac672628ceb"
 
 [cmvs-rs]
 repo = "https://github.com/Project-Shinkirou/cmvs-rs"
-commit = "f55c229bcc2304de48366a0647f60ed55c59977c"
+commit = "88c62d6c45fc10c6a359f7f3a3c53d769a070162"
 
 [krkr2]
 repo = "https://github.com/Project-Shinkirou/krkr2"

@@ -13,7 +13,7 @@ ShinkiEMU starts a clean Git history. Its initial code and data were migrated fr
 | https://github.com/2018wzh/AstraEMU-metadata (`cores/renpy-20261023`) | `cdf46716b30d35c0ea1ec46b310dec48748e5c5d` | `Metadata/` (imported as a plain directory) |
 | AstraEngine `Examples/NativeVN/Assets/Fonts`, `Engine/Fixtures/PublicDomainFonts` | as above | `Assets/Fonts` (Noto Sans JP/SC, SIL OFL 1.1) |
 | https://github.com/Project-Shinkirou/Project-Shinkirou.github.io (`main`) | `59853af07f2a6ed32bc21b4ab6d014287f8f3814` | `docs/assets/readme-banner-{dark,light}.png`, rendered from the portal's `MirageScene.astro` night scene, `theme.css` tokens, and `LogoMark.astro` mark |
-| https://github.com/Shizuku-in/cmvs-rs (`main`) | `b9fed68ba05f80444338331bb3999f14c8f4f976` | External CMVS/CVNS core `cmvs-rs` alongside `shinki.emu.cmvs`; fork `Project-Shinkirou/cmvs-rs` (`shinki` branch, adapter pin `b8de741dca3737d03351a5a45531616dff7ea39a`). Copyright 2026 gkouen, MIT OR Apache-2.0; third-party MIT work attributed to X'moe in upstream notices. |
+| https://github.com/Shizuku-in/cmvs-rs (`main`) | `7887d98425ad15e22f993111d293fbc7a41ab54c` | External CMVS/CVNS core `cmvs-rs` alongside `shinki.emu.cmvs`; standalone adapter `Project-Shinkirou/cmvs-rs` (`shinki` branch, adapter pin `88c62d6c45fc10c6a359f7f3a3c53d769a070162`). Copyright 2026 gkouen, MIT OR Apache-2.0; third-party MIT work attributed to X'moe in upstream notices. |
 
 ## Core Repositories & Architecture Notes
 
