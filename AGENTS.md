@@ -5,3 +5,13 @@ Manager and the engine cores ship independently. Use the current producer pins i
 Choose validation for the affected component and its declared targets. Record unsupported or untested cases with their actual reason. Release acceptance requires real game opens and rendering evidence when a core can run them.
 
 Keep user saves and original game data intact. Coordinate ownership before publishing a release, moving distribution metadata, or writing to an organization fork.
+
+## GitHub Actions
+
+Minimize hosted CI across Manager, CoreKit, engine repositories, metadata and the portal. Run focused checks locally first, including actionlint for workflow changes. Batch related edits into one push per repository. Check existing runs for the commit before dispatching anything.
+
+Use one representative target for routine PR checks and cancel superseded PR runs. Keep upstream-only build matrices manual on forks. Avoid duplicate branch and tag builds. Reserve full matrices for reviewed release tags or an explicitly requested platform investigation. Preserve release checks, target coverage and immutable tags.
+
+Stagger releases across repositories. Start with non-Apple targets where possible and check runner availability before starting the next batch. Do not push retry tags to diagnose missing CI. For a failed run, inspect the failing job and rerun only failed jobs when the cause is transient. Stop dispatches on permission errors or abuse warnings. Respect GitHub retry intervals and avoid tight polling.
+
+Prefer event-driven updates. Keep scheduled fallback jobs infrequent and staggered. Verify workflow-only changes locally without creating test tags or dispatching a full matrix.
