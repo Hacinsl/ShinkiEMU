@@ -149,6 +149,10 @@ flowchart LR
 
 ## Community & How to Contribute
 
+Open the ShinkiEMU source folder in an AI coding tool that supports repository skills. Describe your goal in your own words. Wishes and bug reports require no build. Try this prompt:
+
+> I'd like to play Summer Pockets on Android. Check support and show me how to help if someone already requested it.
+
 ShinkiEMU grows with its community — and you do **not** need to write Rust or C++ to make a real impact:
 
 - **Report game compatibility** — Tested a title? Submit a [Compatibility Report](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) in `shinki-metadata` so other players know what works on each platform.
@@ -163,7 +167,7 @@ ShinkiEMU grows with its community — and you do **not** need to write Rust or 
 ### Reporting Issues
 
 - Check the [FAQ](https://project-shinkirou.github.io/en/shinkiemu/faq/) and [Troubleshooting](docs/en/troubleshooting.md) first.
-- [Bug Report](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [Compatibility Report (`shinki-metadata`)](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) · [Luau Patch Submission (`shinki-metadata`)](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) · [Feature / Engine Request](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
+- [Bug Report](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [Compatibility Report (`shinki-metadata`)](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) · [Luau Patch Submission (`shinki-metadata`)](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) · [Game, Engine or Feature Request](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
 - **Security vulnerabilities:** Report privately via [GitHub Security Advisories](https://github.com/Project-Shinkirou/ShinkiEMU/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ## Documentation

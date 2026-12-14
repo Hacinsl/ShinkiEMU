@@ -6,6 +6,12 @@ Choose validation for the affected component and its declared targets. Record un
 
 Keep user saves and original game data intact. Coordinate ownership before publishing a release, moving distribution metadata, or writing to an organization fork.
 
+## Community contributions
+
+Use shinkiemu-community for player requests, single-game testing and issue help, shinkiemu-compat-batch for libraries, and shinkiemu-upstream for third-party fixes and attribution. Combine relevant skills as needed.
+
+Route wishes and bugs to Project-Shinkirou/ShinkiEMU, verified compatibility reports and recipes to Project-Shinkirou/shinki-metadata. Prepare sanitized previews. Publish issues, comments, attachments or PRs only within explicit authorization already given for the destination and content. Otherwise leave a draft. Do not repeat an answered request for approval.
+
 ## GitHub Actions
 
 Minimize hosted CI across Manager, CoreKit, engine repositories, metadata and the portal. Run focused checks locally first, including actionlint for workflow changes. Batch related edits into one push per repository. Check existing runs for the commit before dispatching anything.

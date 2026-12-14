@@ -13,6 +13,7 @@ body:
     attributes:
       label: Component / 受影响组件 / 対象コンポーネント
       options:
+        - Unsure / 不确定 / 不明
         - Manager UI / Library
         - Store Download (Steam / DLsite / DMM)
         - Luau Patch Runner
@@ -20,7 +21,7 @@ body:
         - Headless Runner / Build & Packaging
         - Documentation / Portal
     validations:
-      required: true
+      required: false
   - type: input
     id: version
     attributes:
@@ -28,19 +29,19 @@ body:
       description: "Manager version (Settings → About) and core version if applicable / Manager 版本（设置 → 关于）及核心版本 / Manager（設定 → バージョン情報）とコアのバージョン"
       placeholder: "Manager 0.1.0-beta.8 / rfvp 0.7.0"
     validations:
-      required: true
+      required: false
   - type: input
     id: platform
     attributes:
       label: Platform & Architecture / 平台与架构 / プラットフォームとアーキテクチャ
       placeholder: "Windows 11 x86_64 / Ubuntu 24.04 x86_64 / Android 15 arm64-v8a / macOS 15 arm64"
     validations:
-      required: true
+      required: false
   - type: textarea
     id: reproduction
     attributes:
-      label: Reproduction Steps / 复现步骤 / 再現手順
-      description: "Step-by-step actions to reproduce the problem / 清晰列出触发问题的操作步骤 / 問題を再現するための手順"
+      label: What happened? / 遇到了什么问题？ / 何が起きましたか？
+      description: "Describe what you tried and saw. / 请描述你的操作和看到的现象。 / 操作と結果を教えてください。"
       placeholder: |
         1. Open Manager and select ...
         2. Click ...
@@ -57,8 +58,5 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Redacted Logs or Error Message / 脱敏日志或错误信息 / ログ・エラーメッセージ（機密除去済み）
-      description: "Optional. Remove any personal paths, cookies, or game text before pasting. / 可选，粘贴前请去除个人路径、凭据或游戏正文。"
-      render: text
-    validations:
-      required: false
+      label: Diagnostic summary / 诊断摘要 / 診断の要約
+      description: "Review AI-generated Markdown before pasting. Remove personal paths, secrets and game text. / 粘贴前检查 AI 整理的 Markdown，移除私人路径、凭据和游戏正文。 / AI が作成した Markdown を確認し、個人のパス、認証情報、ゲーム本文を除いてください。"

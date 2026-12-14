@@ -10,6 +10,20 @@ description: 互換性レポート、翻訳、Luau パッチから Manager・ネ
 > [!NOTE]
 > Project-Shinkirou では**金銭的な寄付を受け付けていません**。GitHub の Star、正確な互換性レポート、Discussions での助け合い、翻訳・パッチ・PR の投稿が最大の支援になります。
 
+## ゲーム・エンジン・機能の要望
+
+リポジトリのスキルに対応した AI 開発ツールで ShinkiEMU のソースフォルダーを開き、希望を普段の言葉で伝えてください。要望や不具合の報告にビルドは不要です。
+
+> Android で『Summer Pockets』を遊びたい。対応状況を調べて、既に要望があれば協力できることを教えて。
+
+- 「起動すると画面が真っ暗です。ローカルログを確認し、公開用の報告案を作って」
+- 「コードは書けません。手持ちのゲームで確認できる不具合を探して」
+- 「この Issue を修正し、修正前後の画面を比較して PR の下書きを作って」
+
+AI が必要に応じてツールを準備します。別の端末から書き出したログも使えます。投稿を許可する前に、作品の版、実際の動作、個人情報の削除を確認してください。
+
+[ゲーム・エンジン・機能の要望](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml) · [shinkiemu-community](../../.agents/skills/shinkiemu-community/SKILL.md)
+
 ## 4 段階の参加ステップ
 
 | ステップ | 対象 | 貢献できること |
@@ -25,9 +39,7 @@ description: 互換性レポート、翻訳、Luau パッチから Manager・ネ
 flowchart LR
   UI["Source/Manager<br/>Slint UI · ライブラリ · ストア · パッチ"] --> ABI["Source/FamilyApi<br/>C ABI v3 (shinki_emu.h)"]
   UI --> Prov["Source/Providers<br/>Bangumi · VNDB · Steam · DLsite"]
-  ABI --> InRepo["Source/Families<br/>独自コア (Musica / CMVS)"]
-  ABI --> Ext["Source/Cores + Cargo.lock<br/>外部コアアダプター"]
-  InRepo --> SDK["Source/SDK<br/>shinki-emu-sdk"]
+  ABI --> Producers["Independent core repositories"]
   Build["xtask + build/*.toml"] --> UI
   Build --> ABI
   Meta["shinki-metadata"] -. "スナップショット" .-> UI
@@ -40,7 +52,6 @@ flowchart LR
 ```sh
 cargo xtask matrix
 cargo check --locked -p shinki-emu-manager
-cargo check --locked -p shinki-emu-core-rfvp
 cargo test --locked -p xtask -p shinki-emu-build
 cargo xtask metadata validate
 ```
@@ -59,7 +70,9 @@ UI の原文は簡体字中国語（`msgid`）で、日本語と英語の翻訳�
 ## ブランチ・PR・外部コア規則
 
 - **メインリポジトリ**：`main` からトピックブランチを切り、変更理由・再現手順・実行済みテストを明記して PR を作成します。
-- **外部コア**：組織 fork の対象コアで、[`build/cores.toml`](../../build/cores.toml) に記載されたアダプターブランチへ PR を出します。マージ後はルートの [`Cargo.toml`](../../Cargo.toml) にコミットを固定し、更新した [`Cargo.lock`](../../Cargo.lock) もコミットします。
+- [shinkiemu-upstream](../../.agents/skills/shinkiemu-upstream/SKILL.md) · 汎用的なエンジン修正は上流へ、アダプターの変更は各コアのリポジトリへ、共通インターフェースは CoreKit へ送ります。各コアは独自のリポジトリでビルドし、配布物を Manager で検証します。公式ビルドに必要な場合に限り参照コミットを更新します。
+- **貢献者の表記**：本人による提出を優先し、希望に応じてメンテナーが代理提出します。原著者、署名、元の投稿へのリンクを保持し、テストと報告を区別します。上流の AI 利用規定に従い、スカッシュ前に著者情報を確認してください。
+- [build/core-producers.toml](../../build/core-producers.toml) · [CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit)
 - **新コア作成／移植**：リポジトリ内蔵ガイド [shinkiemu-new-core](../../.agents/skills/shinkiemu-new-core/SKILL.md)・[shinkiemu-integrate-existing-core](../../.agents/skills/shinkiemu-integrate-existing-core/SKILL.md) を参照してください。
 
 ## AI / エージェント支援による貢献

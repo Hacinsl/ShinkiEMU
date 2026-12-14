@@ -146,12 +146,16 @@ flowchart LR
 
 ## 社区参与与支持方式
 
+用支持仓库 Skill 的 AI 开发工具打开 ShinkiEMU 源码目录，直接说出你的需求。许愿和反馈无需先编译，也不用记命令。例如：
+
+> 我想在安卓上玩《夏日口袋》。帮我查一下支持情况，如果有人已经许愿，告诉我能怎么帮忙。
+
 ShinkiEMU 的成长离不开社区支持——即使不写 Rust 或 C++，也有多种低门槛参与方式：
 
-- **提交游戏兼容性报告** — 测过某部作品？填写[兼容性报告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=compatibility.yml)，帮其他玩家快速确认可玩状态。
+- **提交游戏兼容性报告** — 测过某部作品？填写[兼容性报告](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml)，帮其他玩家快速确认可玩状态。
 - **参与社区讨论** — 在 [GitHub Discussions](https://github.com/Project-Shinkirou/ShinkiEMU/discussions) 提问、交流游玩经验或讨论新想法。
 - **完善翻译与文档** — 协助润色简中、英文、日文三语文档或 Manager 界面翻译（`.po`）。
-- **贡献 Luau 补丁** — 编写并通过[补丁投稿表单](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=patch.yml)提交汉化/兼容补丁配方。
+- **贡献 Luau 补丁** — 编写并通过[补丁投稿表单](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml)提交汉化/兼容补丁配方。
 - **参与代码与核心开发** — 阅读 [CONTRIBUTING.md](CONTRIBUTING.md)、[核心 ABI 与 SDK](docs/zh-cn/core-abi.md) 及仓库内置的 [`.agents/skills/`](.agents/skills/) 开发工作流。
 
 > [!NOTE]
@@ -160,7 +164,7 @@ ShinkiEMU 的成长离不开社区支持——即使不写 Rust 或 C++，也有
 ### 问题反馈
 
 - 建议先查阅[常见问题（FAQ）](https://project-shinkirou.github.io/zh-cn/shinkiemu/faq/)与[故障排查](docs/zh-cn/troubleshooting.md)。
-- [Bug 报告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [兼容性报告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=compatibility.yml) · [Luau 补丁投稿](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=patch.yml) · [功能 / 引擎支持建议](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
+- [Bug 报告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [兼容性报告](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) · [Luau 补丁投稿](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) · [游戏许愿 / 引擎 / 功能建议](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
 - **安全漏洞**：请勿在公开 Issue 披露，通过 [GitHub Security Advisories](https://github.com/Project-Shinkirou/ShinkiEMU/security/advisories/new) 私密报告（详见 [SECURITY.md](SECURITY.md)）。
 
 ## 文档导航

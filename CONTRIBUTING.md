@@ -2,6 +2,15 @@
 
 **各语言完整指南 / Localized Guides:** [简体中文](docs/zh-cn/contributing.md) · [English](docs/en/contributing.md) · [日本語](docs/ja/contributing.md)
 
+
+**AI 辅助参与 / AI-assisted contributions / AI で参加** · [shinkiemu-community](.agents/skills/shinkiemu-community/SKILL.md) · [shinkiemu-upstream](.agents/skills/shinkiemu-upstream/SKILL.md)
+
+用支持仓库 Skill 的 AI 开发工具打开本仓库，试着说「我想玩这款游戏，帮我查支持情况」。许愿和反馈无需编译。
+
+Open this checkout in an AI coding tool with repository skills. Try “Check support for this game.” Wishes and reports need no build.
+
+リポジトリのスキルに対応した AI 開発ツールでこのフォルダーを開き、「このゲームの対応状況を調べて」と伝えてください。要望や報告にビルドは不要です。
+
 ---
 
 ## 仓库范围 / Repository Scope
@@ -79,7 +88,7 @@ cargo xtask release --component shinki-emu-manager --dry-run
 ## 4. 核心开发指引 / Core Development
 
 - **基于 SDK 开发新核心**：参阅 [shinkiemu-new-core](.agents/skills/shinkiemu-new-core/SKILL.md)。[`Source/Examples/shinki-emu-tilefix`](Source/Examples/shinki-emu-tilefix)（ID `shinki.example.tilefix`）使用自造数据演示 SDK API，可直接用 Cargo 构建测试，不纳入官方目录。
-- **移植现有第三方引擎**：参阅 [shinkiemu-integrate-existing-core](.agents/skills/shinkiemu-integrate-existing-core/SKILL.md)。先在个人 fork 开发并验证，向组织 fork 的 `shinki` 分支提交 PR；核心在所属仓库独立打包，本仓库在 `build/core-producers.toml` 固定来源提交并在 `build/cores.toml` 记录 `upstream_identity` 与 `release_sequence`。
+- **移植现有第三方引擎**：参阅 [shinkiemu-integrate-existing-core](.agents/skills/shinkiemu-integrate-existing-core/SKILL.md)。通用修复优先交给原项目，适配层改动交给对应核心仓库，按目标项目的贡献指南确认分支。优先由贡献者本人提交，委托代交时保留原作者署名和来源。核心独立打包后通过 Manager 验证。
 - **许可义务**：贡献者须确保有权按上游许可再分发代码与二进制，完整保留上游 `LICENSE`、署名与 notice，并在 fork 中维护 `MODIFICATIONS.md`。GPL/AGPL 核心默认以独立核心包分发。
 
 ---

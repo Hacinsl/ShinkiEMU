@@ -10,6 +10,20 @@ description: 从兼容性报告、翻译、Luau 补丁到核心开发，全面�
 > [!NOTE]
 > Project-Shinkirou **暂不接受资金捐赠**。点亮 Star、提交准确的实测兼容性报告、在 Discussions 帮助新人，以及贡献翻译、补丁或代码 PR，就是对项目最宝贵的支持。
 
+## 游戏许愿 / 引擎 / 功能建议
+
+用支持仓库 Skill 的 AI 开发工具打开 ShinkiEMU 源码目录，直接说出你的需求。许愿和反馈无需先编译，也不用记命令。例如：
+
+> 我想在安卓上玩《夏日口袋》。帮我查一下支持情况，如果有人已经许愿，告诉我能怎么帮忙。
+
+- 「这个游戏启动黑屏。帮我查看本地日志，整理一份可公开的报告。」
+- 「我不会编程，帮我找一个能用手头游戏验证的问题。」
+- 「帮我修复这个 Issue，对比修复前后的画面，准备 PR 草稿。」
+
+AI 会按需准备工具。请核对游戏版本、实际体验和脱敏后的内容，再决定是否授权投稿。其他设备的日志可以导出后提供。
+
+[游戏许愿 / 引擎 / 功能建议](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml) · [shinkiemu-community](../../.agents/skills/shinkiemu-community/SKILL.md)
+
 ## 四级贡献阶梯
 
 | 阶梯 | 适合人群 | 可以做什么 |
@@ -25,9 +39,7 @@ description: 从兼容性报告、翻译、Luau 补丁到核心开发，全面�
 flowchart LR
   UI["Source/Manager<br/>Slint 界面 · 游戏库 · 商店 · 补丁"] --> ABI["Source/FamilyApi<br/>C ABI v3 (shinki_emu.h)"]
   UI --> Prov["Source/Providers<br/>Bangumi · VNDB · Steam · DLsite"]
-  ABI --> InRepo["Source/Families<br/>自研核心 (Musica / CMVS)"]
-  ABI --> Ext["Source/Cores + Cargo.lock<br/>外部核心适配层"]
-  InRepo --> SDK["Source/SDK<br/>shinki-emu-sdk"]
+  ABI --> Producers["Independent core repositories"]
   Build["xtask + build/*.toml"] --> UI
   Build --> ABI
   Meta["shinki-metadata"] -. "快照同步" .-> UI
@@ -40,7 +52,6 @@ flowchart LR
 ```sh
 cargo xtask matrix
 cargo check --locked -p shinki-emu-manager
-cargo check --locked -p shinki-emu-core-rfvp
 cargo test --locked -p xtask -p shinki-emu-build
 cargo xtask metadata validate
 ```
@@ -59,7 +70,9 @@ Manager 以简体中文为源语言（Slint `@tr("…")` 与 Rust `tr!("…")` �
 ## 分支、PR 与外部核心规则
 
 - **主仓 PR**：从 `main` 切出聚焦的功能分支，说明改动动机、复现步骤与实际运行的验证命令；源码、行为回归测试与三语文档同步更新。
-- **外部核心 PR**：向组织 fork 中 [`build/cores.toml`](../../build/cores.toml) 为该核心指定的适配分支提交 PR。合并后在根目录 [`Cargo.toml`](../../Cargo.toml) 更新固定提交，刷新并提交 [`Cargo.lock`](../../Cargo.lock)。
+- [shinkiemu-upstream](../../.agents/skills/shinkiemu-upstream/SKILL.md) · 通用引擎修复优先提交原项目，宿主适配交给对应核心仓库，共用接口交给 CoreKit。独立核心在自己的仓库构建，通过 Manager 验证发行包。官方构建按需更新来源提交。
+- **贡献署名**：优先由贡献者本人提交，也可请维护者代交。保留原作者、有效署名和原始链接，区分实现、测试与报告。遵循上游 AI 政策，压缩合并前再次核对署名。
+- [build/core-producers.toml](../../build/core-producers.toml) · [CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit)
 - **开发新核心或接入外部引擎**：仓库内置了完整指导手册 [shinkiemu-new-core](../../.agents/skills/shinkiemu-new-core/SKILL.md) 与 [shinkiemu-integrate-existing-core](../../.agents/skills/shinkiemu-integrate-existing-core/SKILL.md)。
 
 ## AI / Agent 辅助贡献说明

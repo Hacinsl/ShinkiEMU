@@ -146,12 +146,16 @@ flowchart LR
 
 ## コミュニティと参加方法
 
+リポジトリのスキルに対応した AI 開発ツールで ShinkiEMU のソースフォルダーを開き、希望を普段の言葉で伝えてください。要望や不具合の報告にビルドは不要です。
+
+> Android で『Summer Pockets』を遊びたい。対応状況を調べて、既に要望があれば協力できることを教えて。
+
 コードを書かなくても ShinkiEMU に貢献できる方法が数多くあります：
 
-- **互換性レポートの投稿** — 動作確認した作品を[互換性レポートフォーム](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=compatibility.yml)から共有してください。
+- **互換性レポートの投稿** — 動作確認した作品を[互換性レポートフォーム](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml)から共有してください。
 - **ディスカッションへの参加** — 質問、Tips 共有、機能アイデアは [GitHub Discussions](https://github.com/Project-Shinkirou/ShinkiEMU/discussions) へどうぞ。
 - **翻訳・ドキュメント改善** — 日本語・英語・簡体字中国語のドキュメントや UI 翻訳（`.po`）の改善を歓迎します。
-- **Luau パッチの投稿** — 翻訳や互換パッチレシピを[パッチ投稿フォーム](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=patch.yml)から提出できます。
+- **Luau パッチの投稿** — 翻訳や互換パッチレシピを[パッチ投稿フォーム](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml)から提出できます。
 - **開発・コア移植** — [CONTRIBUTING.md](CONTRIBUTING.md)、[コア ABI と SDK](docs/ja/core-abi.md)、および内蔵エージェントガイド [`.agents/skills/`](.agents/skills/) をご覧ください。
 
 > [!NOTE]
@@ -160,7 +164,7 @@ flowchart LR
 ### 問題の報告
 
 - まず [FAQ](https://project-shinkirou.github.io/ja/shinkiemu/faq/) と[トラブルシューティング](docs/ja/troubleshooting.md)をご確認ください。
-- [バグ報告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [互換性レポート](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=compatibility.yml) · [Luau パッチ投稿](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=patch.yml) · [機能・エンジン要望](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
+- [バグ報告](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=bug.yml) · [互換性レポート](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) · [Luau パッチ投稿](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) · [ゲーム・エンジン・機能の要望](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml)
 - **セキュリティ脆弱性：** 公開 Issue ではなく [GitHub Security Advisories](https://github.com/Project-Shinkirou/ShinkiEMU/security/advisories/new) から非公開でご報告ください（[SECURITY.md](SECURITY.md)）。
 
 ## ドキュメント

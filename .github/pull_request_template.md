@@ -6,6 +6,10 @@
 
 <!-- Closes #... / Related to #... -->
 
+<!-- For forwarded work, link the original contribution and verify author credit before squash. Distinguish code, testing and reporting. Disclose AI assistance as required.
+代交时请关联原贡献，压缩合并前核对署名，区分开发、测试与反馈，并按要求披露 AI 协助。
+代理提出の場合は元の投稿をリンクし、スカッシュ前に著者を確認してください。実装・テスト・報告を区別し、規定に従い AI 利用を明記してください。 -->
+
 ## Verification / 验证记录
 
 <!-- Record the exact Manager build, packaging and test commands and their results. Core builds belong in the producer repositories. Use an x64 Visual Studio developer shell for Windows packaging. Do not commit logs, captures or build records.

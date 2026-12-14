@@ -10,6 +10,20 @@ Welcome to **Project-Shinkirou / ShinkiEMU**! Whether you are a player, translat
 > [!NOTE]
 > Project-Shinkirou does **not** accept financial donations. Starring the repository, submitting accurate compatibility reports, helping newcomers in Discussions, and contributing translations, patches, or pull requests are the best ways to support the project.
 
+## Game, Engine or Feature Request
+
+Open the ShinkiEMU source folder in an AI coding tool that supports repository skills. Describe your goal in your own words. Wishes and bug reports require no build. Try this prompt:
+
+> I'd like to play Summer Pockets on Android. Check support and show me how to help if someone already requested it.
+
+- “This game starts with a black screen. Check local logs and draft a report safe to share.”
+- “I don't code. Find a bug I can verify with a game I own.”
+- “Fix this issue, compare frames before and after, and draft a PR.”
+
+The assistant prepares tools as needed. You can supply exported logs from another device. Check the edition, observed behavior and redactions before authorizing publication.
+
+[Game, Engine or Feature Request](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml) · [shinkiemu-community](../../.agents/skills/shinkiemu-community/SKILL.md)
+
 ## Contribution Ladder
 
 | Level | Audience | How you can help |
@@ -17,7 +31,7 @@ Welcome to **Project-Shinkirou / ShinkiEMU**! Whether you are a player, translat
 | **Level 1 · No code** | Players & testers | Submit a [Compatibility Report](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) in `shinki-metadata`, help answer questions in [GitHub Discussions](https://github.com/Project-Shinkirou/ShinkiEMU/discussions), or file clear bug reports. |
 | **Level 2 · Docs & i18n** | Writers & translators | Improve trilingual documentation in `docs/{zh-cn,en,ja}/` or update Manager UI `.po` translations. |
 | **Level 3 · Patches** | Localization & script authors | Write sandboxed Luau patches bound to VNDB release fingerprints and submit via the [Patch Submission](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) form in `shinki-metadata`. |
-| **Level 4 · Code & Cores** | Rust / C++ / UI developers | Improve Slint UI, store/metadata providers, SDK utilities, external-core adapters, or in-repo cores. |
+| **Level 4 · Code & Cores** | Rust / C++ / UI developers | Improve Slint UI, store/metadata providers, SDK utilities, external-core adapters, or standalone cores. |
 
 ## Repository Architecture
 
@@ -25,9 +39,7 @@ Welcome to **Project-Shinkirou / ShinkiEMU**! Whether you are a player, translat
 flowchart LR
   UI["Source/Manager<br/>Slint UI · Library · Store · Patch Runner"] --> ABI["Source/FamilyApi<br/>C ABI v3 (shinki_emu.h)"]
   UI --> Prov["Source/Providers<br/>Bangumi · VNDB · Steam · DLsite"]
-  ABI --> InRepo["Source/Families<br/>In-repo Cores (Musica / CMVS)"]
-  ABI --> Ext["Source/Cores + Cargo.lock<br/>External Core Adapters"]
-  InRepo --> SDK["Source/SDK<br/>shinki-emu-sdk"]
+  ABI --> Producers["Independent core repositories"]
   Build["xtask + build/*.toml"] --> UI
   Build --> ABI
   Meta["shinki-metadata"] -. "Snapshot" .-> UI
@@ -40,7 +52,6 @@ Run these commands from the repository root. Select only the Manager or core you
 ```sh
 cargo xtask matrix
 cargo check --locked -p shinki-emu-manager
-cargo check --locked -p shinki-emu-core-rfvp
 cargo test --locked -p xtask -p shinki-emu-build
 cargo xtask metadata validate
 ```
@@ -59,7 +70,9 @@ Add every new or edited string to both `.po` files; missing or empty entries fai
 ## Branching, PRs & External Cores
 
 - **Main repository PRs**: Branch from `main`, open a focused PR describing behavior changes and exact checks run, and update regressions and trilingual docs together.
-- **External core PRs**: Target the adapter branch declared in [`build/cores.toml`](../../build/cores.toml) for the corresponding organization fork. Pin the merged commit in root [`Cargo.toml`](../../Cargo.toml), then refresh and commit [`Cargo.lock`](../../Cargo.lock).
+- [shinkiemu-upstream](../../.agents/skills/shinkiemu-upstream/SKILL.md) · Send portable engine fixes upstream, adapter changes to the producer and shared interfaces to CoreKit. Build standalone cores in their own repositories and verify the package through Manager. Update reviewed pins only when needed for official builds.
+- **Credit**: Prefer submitting your own PR or ask a maintainer to forward it. Keep authorship, valid trailers and origin links. Credit testing and reporting separately. Respect upstream AI rules and check credit before squashing.
+- [build/core-producers.toml](../../build/core-producers.toml) · [CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit)
 - **Writing or integrating a core**: Follow [shinkiemu-new-core](../../.agents/skills/shinkiemu-new-core/SKILL.md) and [shinkiemu-integrate-existing-core](../../.agents/skills/shinkiemu-integrate-existing-core/SKILL.md).
 
 ## AI / Agent-Assisted Contributions
