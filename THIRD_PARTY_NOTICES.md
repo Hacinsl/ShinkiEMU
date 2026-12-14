@@ -207,8 +207,8 @@ FVP 使用完整 RFVP fork 中的原生 `crates/na_wmv_player` 及原 Movie 路�
 ## 原生音频依赖
 
 - CPAL 0.18.2：<https://github.com/RustAudio/cpal/releases/tag/v0.18.2>，Apache-2.0，Musica 的原生设备 owner 使用该版本；Manager 不再拥有核心 PCM 输出。
-- CPAL 0.15.3：`Project-Shinkirou/cpal@ecfda841a9140d60bbec1630d47ca91f1a77b8f3`（`shinki` 分支），保留 WASAPI 关闭修复并将 ALSA 依赖对齐到 0.11。完整源码与 Apache-2.0 许可位于 `ThirdParty/cpal`。
-- 自有 Musica 使用 crates.io Kira 0.12.5，关闭默认 backend，由 SDK 的 CPU mixer 和 CPAL owner 输出。外部核心各自的精确依赖以 `Cargo.lock` 和各 fork 的 gitlink 为准。Siglus 的 Kira gitlink 是 [`2a2be6ed`](https://github.com/Project-Shinkirou/kira/tree/2a2be6edc23f04cbbb8ad32b6c7012e0bd855901)，保留 MIT/Apache-2.0 文本和修改说明。
+- CPAL 0.15.3：RFVP、Siglus、Ethornell、ReMinori 与 Artemis 的可选旧版桥使用 [crates.io 版本](https://crates.io/crates/cpal/0.15.3)，采用 Apache-2.0。Lucifen 与 Artemis 独立适配器使用 crates.io CPAL 0.18.2。
+- 自有 Musica 使用 crates.io Kira 0.12.5，关闭默认 backend，由 SDK 的 CPU mixer 和 CPAL owner 输出。外部核心各自的精确依赖以 `Cargo.lock` 和各 fork 的 gitlink 为准。Siglus 的 Kira gitlink 是 [`4c60abae`](https://github.com/Project-Shinkirou/kira/tree/4c60abaec5241988fa2f372ca7abfc96c17f8f88)，保留 MIT/Apache-2.0 文本和修改说明。
 
 ## 其他原生核心
 
