@@ -7,7 +7,7 @@ description: Formats, native behavior and limits of Siglus.
 
 `plugin_id: siglus_rs` · Engine family: SiglusEngine
 
-Upstream: [xmoezzz/siglus_rs](https://github.com/xmoezzz/siglus_rs). `Cargo.lock` pins the exact [ShinkiEMU adaptation](https://github.com/Project-Shinkirou/siglus_rs/tree/575075a678a17d4e21ac81c24adbef124ab2027e).
+[Upstream 04deac34](https://github.com/xmoezzz/siglus_rs/tree/04deac3433ded8b9847eb930cbdcf8249e2e39b5) · [Adapter 87be569a](https://github.com/Project-Shinkirou/siglus_rs/tree/87be569a42c08296c8ed1d8f551bbb10dc6d416e) · The Manager records the adapter revision in [build/core-producers.toml](../../../build/core-producers.toml).
 
 ## Formats
 

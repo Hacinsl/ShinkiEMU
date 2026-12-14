@@ -2,15 +2,15 @@
 # This file does not add any producer to the Manager Cargo graph.
 [rfvp]
 repo = "https://github.com/Project-Shinkirou/rfvp"
-commit = "30d4728d77170ed9876b384b23a9e1929b444186"
+commit = "bac0b9f63718e4830ca22ba128d49df4108ce439"
 
 [siglus_rs]
 repo = "https://github.com/Project-Shinkirou/siglus_rs"
-commit = "9eed2738d72a3ae6b2a85ecc9d62e821f4dda638"
+commit = "87be569a42c08296c8ed1d8f551bbb10dc6d416e"
 
 [art3m1s-core]
 repo = "https://github.com/Project-Shinkirou/art3m1s-core"
-commit = "dc71c620de560a421919b53e5dca11b556b9a68a"
+commit = "4fc7ce652cef11fabec965a2aea54252760ca6ef"
 
 [sena-rs]
 repo = "https://github.com/Project-Shinkirou/sena-rs"

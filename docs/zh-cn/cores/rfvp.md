@@ -7,7 +7,7 @@ description: RFVP 的格式、原生行为与限制。
 
 `plugin_id: rfvp` · 引擎家族: FVP
 
-上游：[xmoezzz/rfvp](https://github.com/xmoezzz/rfvp)。适配 fork：[Project-Shinkirou/rfvp 的 shinki 分支](https://github.com/Project-Shinkirou/rfvp/tree/shinki)。
+[上游 1f0c2795](https://github.com/xmoezzz/rfvp/tree/1f0c2795f26e3a7d705980f7de2a8891a513281c) · [适配器 bac0b9f6](https://github.com/Project-Shinkirou/rfvp/tree/bac0b9f63718e4830ca22ba128d49df4108ce439) · Manager 的固定版本见 [build/core-producers.toml](../../../build/core-producers.toml)。
 
 ## 格式
 

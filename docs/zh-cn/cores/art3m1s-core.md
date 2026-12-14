@@ -7,7 +7,7 @@ description: Artemis / Art3m1s 的格式、原生行为与限制。
 
 `plugin_id: art3m1s-core` · 引擎家族: Artemis
 
-发布身份跟随上游发布标签 [v0.4.0-fix.1](https://github.com/Alphaly2K/art3m1s-core/releases/tag/v0.4.0-fix.1)。`Cargo.lock` 固定 [ShinkiEMU 适配提交](https://github.com/Project-Shinkirou/art3m1s-core/tree/a761f0926ee3c7280d696c8c36763500cd319194)，仍保留标签之后的上游修复，包括指针拖拽处理。
+[上游 eead5379](https://github.com/Alphaly2K/art3m1s-core/tree/eead53799b3add392d8acd7a6f15a26e59147330) · [适配器 4fc7ce65](https://github.com/Project-Shinkirou/art3m1s-core/tree/4fc7ce652cef11fabec965a2aea54252760ca6ef) · Manager 的固定版本见 [build/core-producers.toml](../../../build/core-producers.toml)。
 
 ## 格式
 

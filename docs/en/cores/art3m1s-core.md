@@ -7,7 +7,7 @@ description: Formats, native behavior and limits of Artemis / Art3m1s.
 
 `plugin_id: art3m1s-core` · Engine family: Artemis
 
-Release identity follows the published upstream tag [v0.4.0-fix.1](https://github.com/Alphaly2K/art3m1s-core/releases/tag/v0.4.0-fix.1). `Cargo.lock` pins the exact [ShinkiEMU adapter revision](https://github.com/Project-Shinkirou/art3m1s-core/tree/a761f0926ee3c7280d696c8c36763500cd319194), which retains post-tag upstream fixes, including pointer drag handling.
+[Upstream eead5379](https://github.com/Alphaly2K/art3m1s-core/tree/eead53799b3add392d8acd7a6f15a26e59147330) · [Adapter 4fc7ce65](https://github.com/Project-Shinkirou/art3m1s-core/tree/4fc7ce652cef11fabec965a2aea54252760ca6ef) · The Manager records the adapter revision in [build/core-producers.toml](../../../build/core-producers.toml).
 
 ## Formats
 

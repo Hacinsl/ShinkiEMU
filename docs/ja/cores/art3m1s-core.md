@@ -7,7 +7,7 @@ description: Artemis / Art3m1s のフォーマット、ネイティブ動作、�
 
 `plugin_id: art3m1s-core` · エンジンファミリー: Artemis
 
-リリースの識別には上流の公開タグ [v0.4.0-fix.1](https://github.com/Alphaly2K/art3m1s-core/releases/tag/v0.4.0-fix.1) を使います。`Cargo.lock` は [ShinkiEMU のアダプターリビジョン](https://github.com/Project-Shinkirou/art3m1s-core/tree/a761f0926ee3c7280d696c8c36763500cd319194) を固定し、タグ以降のポインターのドラッグ処理などの修正も保持します。
+[上流 eead5379](https://github.com/Alphaly2K/art3m1s-core/tree/eead53799b3add392d8acd7a6f15a26e59147330) · [アダプター 4fc7ce65](https://github.com/Project-Shinkirou/art3m1s-core/tree/4fc7ce652cef11fabec965a2aea54252760ca6ef) · Manager が参照するリビジョンは次のファイルに記載されています。 [build/core-producers.toml](../../../build/core-producers.toml)
 
 ## フォーマット
 

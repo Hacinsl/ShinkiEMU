@@ -7,7 +7,7 @@ description: RFVP のフォーマット、ネイティブ動作、制約。
 
 `plugin_id: rfvp` · エンジンファミリー: FVP
 
-上流：[xmoezzz/rfvp](https://github.com/xmoezzz/rfvp)。適応 fork：[Project-Shinkirou/rfvp の shinki ブランチ](https://github.com/Project-Shinkirou/rfvp/tree/shinki)。
+[上流 1f0c2795](https://github.com/xmoezzz/rfvp/tree/1f0c2795f26e3a7d705980f7de2a8891a513281c) · [アダプター bac0b9f6](https://github.com/Project-Shinkirou/rfvp/tree/bac0b9f63718e4830ca22ba128d49df4108ce439) · Manager が参照するリビジョンは次のファイルに記載されています。 [build/core-producers.toml](../../../build/core-producers.toml)
 
 ## フォーマット
 

@@ -7,7 +7,7 @@ description: Siglus 的格式、原生行为与限制。
 
 `plugin_id: siglus_rs` · 引擎家族: SiglusEngine
 
-上游：[xmoezzz/siglus_rs](https://github.com/xmoezzz/siglus_rs)。`Cargo.lock` 固定了 [ShinkiEMU 适配源码](https://github.com/Project-Shinkirou/siglus_rs/tree/575075a678a17d4e21ac81c24adbef124ab2027e)。
+[上游 04deac34](https://github.com/xmoezzz/siglus_rs/tree/04deac3433ded8b9847eb930cbdcf8249e2e39b5) · [适配器 87be569a](https://github.com/Project-Shinkirou/siglus_rs/tree/87be569a42c08296c8ed1d8f551bbb10dc6d416e) · Manager 的固定版本见 [build/core-producers.toml](../../../build/core-producers.toml)。
 
 ## 格式
 

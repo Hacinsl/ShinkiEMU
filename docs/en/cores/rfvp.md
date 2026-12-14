@@ -7,7 +7,7 @@ description: Formats, native behavior and limits of RFVP.
 
 `plugin_id: rfvp` · Engine family: FVP
 
-Upstream: [xmoezzz/rfvp](https://github.com/xmoezzz/rfvp). Adaptation fork: [Project-Shinkirou/rfvp, shinki branch](https://github.com/Project-Shinkirou/rfvp/tree/shinki).
+[Upstream 1f0c2795](https://github.com/xmoezzz/rfvp/tree/1f0c2795f26e3a7d705980f7de2a8891a513281c) · [Adapter bac0b9f6](https://github.com/Project-Shinkirou/rfvp/tree/bac0b9f63718e4830ca22ba128d49df4108ce439) · The Manager records the adapter revision in [build/core-producers.toml](../../../build/core-producers.toml).
 
 ## Formats
 

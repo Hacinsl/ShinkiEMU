@@ -7,7 +7,7 @@ description: Siglus のフォーマット、ネイティブ動作、制約。
 
 `plugin_id: siglus_rs` · エンジンファミリー: SiglusEngine
 
-上流：[xmoezzz/siglus_rs](https://github.com/xmoezzz/siglus_rs)。[ShinkiEMU のアダプターソース](https://github.com/Project-Shinkirou/siglus_rs/tree/575075a678a17d4e21ac81c24adbef124ab2027e) のリビジョンは `Cargo.lock` で固定しています。
+[上流 04deac34](https://github.com/xmoezzz/siglus_rs/tree/04deac3433ded8b9847eb930cbdcf8249e2e39b5) · [アダプター 87be569a](https://github.com/Project-Shinkirou/siglus_rs/tree/87be569a42c08296c8ed1d8f551bbb10dc6d416e) · Manager が参照するリビジョンは次のファイルに記載されています。 [build/core-producers.toml](../../../build/core-producers.toml)
 
 ## フォーマット
 
