@@ -1,0 +1,31 @@
+# Release and delivery checks
+
+Use the applicable stages of the [release runbook](../../../../docs/en/release-runbook.md). A local build or review request ends at the requested boundary. Do not trigger publication, metadata changes or CI to fill a missing evidence field.
+
+## Before release
+
+- Check the actual caller workflow and selected commit. Match the [target inventory](../../../../build/cores.toml) to the producer's supported targets, blocked reasons and mobile assembly inputs. Reconcile [producer and host pins](../../../../build/core-producers.toml) with the adapter commit, upstream identity and CoreKit revision. Explain intentional differences.
+- Confirm ownership and authorized scope before publishing, changing distribution metadata or writing to an organization fork. Check existing public tags, assets and sequences. Manager and first-party tags use bare SemVer. Agree on the next external `<upstream-version>-shinki-<sequence>` independently of the upstream ref. Preserve published history.
+- For Manager check the release plan against the [workflow](../../../../.github/workflows/release.yml), including source commit, target scope and mobile inputs. For standalone core delivery verify the required Manager release is public. Check licenses, notices, corresponding source and actual signing requirements. Keep signing material private.
+- Run focused local checks first, including actionlint for workflow edits. Follow [CI limits](../../../../AGENTS.md) for existing runs, representative PR checks, release matrices and staggering. Inspect the failed job before retrying only transient failures. Stop dispatches on permission or abuse warnings.
+
+## Verify the consumer
+
+For each target record the exact build, package, signing or integrity checks, ABI load, runtime evidence and blockers separately. Exercise desktop and Android v2 packages via Manager import or download. For iOS and OHOS distinguish the zero-core base from a signed assembly. Check the assembly receipt and run `shinki-pack verify` on the assembled artifact.
+
+For runnable cores require a real game open and inspected rendering evidence. Record the selected implementation, sample, scene or input progression and local capture reference. Check affected lifecycle, storage and media on the relevant device. Distinguish headless replay, hardware checks and build-only results. Report actual reasons for untested cases. Keep the existing release checks and disclose known gaps. Full-route perfection is a separate claim.
+
+## Track delivery
+
+Report each applicable stage as confirmed, failed, pending or unverified, with a link, hash or local observation. Stop at the last verified stage for completion claims.
+
+| Stage | Evidence |
+|---|---|
+| Tagged | Exact immutable tag and resolved source commit |
+| Built | Matching workflow run and required jobs for the release scope |
+| Published | Public release and expected assets accessible to recipients |
+| Download verified | Downloaded bytes match the recorded size and SHA-256. Check manifest, target and source identity. |
+| Catalog available | For cataloged cores verify the accepted metadata record and the live v2 snapshot including the exact target, version, URL, size and digest. A pending PR is insufficient. |
+| Usable in Manager | In an isolated profile verify discovery, installation, activation and real launch from the intended distribution path. For bundled platforms verify the assembled app on the target. |
+
+Distinguish a core ZIP that works locally from a verified catalog install. Record the failing stage when publication or propagation stalls. Never move a public tag, replace a published asset or create a diagnostic retry tag.

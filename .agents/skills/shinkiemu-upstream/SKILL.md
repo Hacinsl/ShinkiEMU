@@ -15,7 +15,13 @@ Compare standalone upstream and the Manager-loaded artifact with equivalent inpu
 - CoreKit glue, host integration and producer packaging belong to the adapter repository. Shared ABI changes belong to ShinkiEMU-CoreKit. Scanning and core selection belong to Manager.
 - Release-specific data or recipes belong to shinki-metadata. Use shinkiemu-patch for recipes.
 
-Split mixed fixes into independently reviewable changes. Base upstream work on clean upstream history without adapter or CI baggage. Keep temporary downstream picks traceable and check for equivalent patches when syncing. Preserve published history. Test the native regression and the real producer artifact through Manager, reporting exact targets and gaps.
+Split mixed fixes into independently reviewable changes. Base upstream work on clean upstream history without adapter or CI baggage. Test the native regression and the real producer artifact through Manager, reporting exact targets and gaps.
+
+## Sync a fork
+
+Compare the current upstream base, proposed revision and downstream changes before merging. For each local patch identify its owner and origin, then decide whether to keep, adapt or retire it. Verify an upstream replacement by diff and the original regression case, including partial or squashed fixes. Keep unresolved changes traceable and preserve published history.
+
+Check API, dependency, profile and save-format changes against the same inputs before and after synchronization. Test old saves on copies. Use the [adapter comparison](../shinkiemu-integrate-existing-core/references/adapter-audit.md) for divergent results. Coordinate organization fork writes and reviewed pin changes under [repository rules](../../../AGENTS.md).
 
 ## Preserve credit
 

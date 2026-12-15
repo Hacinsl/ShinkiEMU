@@ -1,14 +1,14 @@
 ---
 name: shinkiemu-compat-batch
-description: Use for testing multiple visual novels, scanning a game library, matching releases and preparing deduplicated ShinkiEMU compatibility reports.
+description: Use for ShinkiEMU library scans, multi-game compatibility tests, edition matching, resuming batches and preparing deduplicated reports.
 ---
 
 # Batch compatibility testing
 
-Scope the requested library and skip unrelated titles. Use the [testing reference](references/testing.md) as needed for VNDB matching, package resolution, replay examples and grading. Verify commands against the actual binary and [headless guide](../../../docs/en/headless.md).
+Scope the requested library and skip unrelated titles. For a scan stop at identification. For a single title use [shinkiemu-community](../shinkiemu-community/SKILL.md). For a batch playtest follow the [testing reference](references/testing.md) and verify flags against the actual binary and [headless guide](../../../docs/en/headless.md).
 
 - Preserve original game data and saves. Use isolated runs and store artifacts outside the library.
-- Verify editions from independent signals. Never guess an rID. Check catalog entries and issues for matching release, core, versions, platform, architecture and variant before repeating work.
-- Inspect real captures and progression. Distinguish launch, title, gameplay and completion. Report untested audio, saves and endings. Hold back any grade unsupported by evidence.
-- Continue independent cases when blocked. Summarize each title, release confidence, build, target, observed progress, grade, local evidence and skip reason or issue link.
+- Match editions from independent signals. Never guess an rID. Identify the actual runner, Manager and selected logical core separately. Check the catalog and existing issues before repeating work.
+- By default inspect real frames through sustained gameplay, exercise a choice and settings where available, then [save, restart and reload](references/testing.md#save-and-restart). Respect narrower requests. Use [full sample acceptance](../shinkiemu-new-core/references/behavior-validation.md) for complete reconstruction work.
+- Record each case as it finishes so interrupted batches can resume. Continue independent cases after blockers. Apply [fault classification and grading](references/grading.md) before reporting outcomes. Include edition confidence, build, target, observed depth, unverified items, evidence and skip reason or issue link.
 - Use the [report format](references/report.md) and [community routing](../../../AGENTS.md). Keep drafts and screenshots local by default.

@@ -1,99 +1,43 @@
 # Edition matching and isolated playtests
 
-## Core Safety & Honesty Invariants
+Use the sections needed for [edition matching](#edition-matching), [build selection](#build-selection), [replay](#replay-and-visual-checks) and [persistence](#save-and-restart). Keep a local record per case for [resuming the batch](#resume-a-batch).
 
-1. **Never modify original game directories or user saves.** Always keep
-   `--output`, replay JSON files, downloaded core ZIPs, and temporary artifacts
-   strictly outside the game library (for example under
-   `ShinkiEMU/.work/compat-batch/`). `shinki-emu-manager headless` copies the
-   source game into an isolated temp directory before launching the core.
-2. **Never leak protected or commercial data in issues.** Never attach or paste
-   decryption keys, game text dumps, save files, or commercial game archives.
-   Only attach representative, **SFW / non-sensitive** captured screenshots
-   (company splash, title menu, clean dialogue/UI frame, or error dialog).
-3. **Grade conservatively across the entire pipeline.** Never inflate a status
-   beyond what was actually observed in captured screenshots and exit logs.
-   Always state explicitly what was *not* verified (for example audible audio
-   under `nullaudiodevice`, save/load persistence, or completion to an ending).
-4. **Never guess an uncertain VNDB `rID`.** If evidence is insufficient to
-   distinguish between multiple plausible releases, inspect deeper or skip
-   submission and flag the title for human confirmation.
+## Isolation and reporting
 
----
+- Preserve original files and saves. Keep scripts, outputs and downloaded packages outside the library, for example under `.work/compat-batch/`. Use a fresh output directory per attempt. Reserve temporary space for the game copy.
+- Headless copies the source game and redirects common storage paths. Check configuration for external paths and isolate other write locations. Run only trusted binaries. The copy does not sandbox native code.
+- Use the [grading rules](grading.md) and [report form](report.md). Keep raw captures, logs and save data private. Exclude game text, commercial assets, keys and private paths from public reports.
 
-## Step 1: Inventory the Game Library & Filter Non-VN Titles
+## Find the game root
 
-1. List top-level directories in the target library (read-only). Also check for
-   nested edition subfolders or launcher wrappers—for example Key / VisualArt's
-   SiglusEngine releases often place `Start.exe` + `Start.ini` at the top level
-   and the real engine root (`SiglusEngine.exe`, `Scene.pck`, `Gameexe.dat`)
-   under `StartData/GameData/`. Pass that inner engine data folder to
-   `--game-dir` when running headless, and note the subfolder in `Notes`.
-2. Skip non-visual-novel games cleanly (for example 3D shooters, Unreal/Unity
-   action demos, standalone tools) and note the skip reason in your batch log.
-3. For each candidate visual novel directory, note its engine clues by checking
-   top-level and shallow child files (`Get-ChildItem -Depth 2` / `find -maxdepth 2`):
-   - **KiriKiri**: `*.xp3`, `krkr*.exe`, `data.xp3`, `patch*.xp3`
-   - **SiglusEngine / RealLive / AVG32**: `SiglusEngine.exe`, `Scene.pck`,
-     `Gameexe.dat`, `Seen.txt`, `*.g00`, `*.nwa`, `*.ovk`
-   - **FVP (RFVP)**: `*.hcb`, `*.bin` (graph/voice/bgm packs)
-   - **Artemis**: `*.pfs`, `root.pfs`
-   - **Ethornell / BGI**: `BGI.exe`, `BGI.gdb`, `*.arc` (`sysgrp.arc`, `data*.arc`), `bhvc.arc`
-   - **QLIE**: `GameData/*.pack`, `bup.pack`, `*.b`, `key.fkey`, `Silvana*`
-   - **Musica (minori)**: `*.paz`, `*.sc`, `*.ef`, `*.acr`
-   - **CMVS / CVNS**: `*.cpz`, `data/pack/*.cpz`, `cmvs*.exe`
-   - **SoftPAL**: `*.pac`, `SCRIPT.SRC`, `TEXT.DAT`, `PAL.dll`
-   - **Lucifen**: `*.lpk`, `*.elg`, `*.sob`
-   - **CatSystem2**: `*.int`, `cs2*.exe`, `scene.int`
-   - **Majiro / Malie / WillPlus / System4 / ExHibit / NScripter / ADV32**:
-     `*.arc` + `Majiro`, `*.lib` (`Malie`), `Rio.arc`/`Chip.arc`, `*.ain`,
-     `*.gyu`, `nscript.dat`/`arc.nsa`, `*.pck`/`AdvHD`/`CIRCUS` (`D.C.*`)
-   - **Ren'Py**: `game/*.rpa`, `renpy/`, `*.rpy`/`*.rpyc`
-   - **MAGES. (Impacto)**: `*.mpk`, `*.cpk`, `script.cls`
-   - **Unity VN**: `*_Data/Managed/`, `UnityPlayer.dll` (only if the title is a VN)
+Inspect the requested library read-only. Separate nested editions and skip unrelated tools or games with a reason. A launcher may sit above the real game root. For example, when `Start.exe` points into `StartData/GameData/` and that folder contains `Scene.pck` and `Gameexe.dat`, test the inner folder and record the relative location.
 
----
+Use shallow file listings to find candidates, then check [Manager's recognition rules](../../../../Source/Manager/shinki-emu-probe/src/detection/). Filenames and extensions alone cannot establish a match. Preserve multiple plausible families until resolved.
 
-## Step 2: Identify Exact Game Edition (VNDB `vID` & `rID`)
+| Example family | Useful clues |
+|---|---|
+| KiriKiri, Artemis, FVP | `*.xp3`, `root.pfs`, `*.hcb` respectively |
+| Siglus, RealLive | `Scene.pck` or `Seen.txt` with the matching configuration and data |
+| Ethornell, QLIE | `BGI.gdb` with archives, or `GameData/*.pack` and associated files |
+| Musica, CMVS, Lucifen | PAZ and scripts, CPZ packs, or LPK and SOB files |
+| Ren'Py, MAGES. | `game/*.rpa` with scripts, or MPK and script data |
+| SoftPAL, CatSystem2 | `SCRIPT.SRC` and `TEXT.DAT`, or `scene.int` and companion archives |
 
-For every candidate VN directory, gather **all four signal families** before
-deciding the work and release edition:
+## Edition matching
 
-### A. Four Local Evidence Signals
+Identify the VNDB work (`vID`) and exact release (`rID`). Cross-check independent signals where available. Use only public title information for remote queries.
 
-1. **Folder & Executable Names**
-   - Extract the base title (Japanese, Chinese, or English) plus any edition
-     markers: `HD`, `15th`, `Remake`, `Full Voice`, `Plus Harmony`, `FD`,
-     `2.1`, `体験版` / `Trial` / `Demo`, `Steam`, `DLsite`, `廉価版`, `复刻版`,
-     `汉化版`, `官中`, `All Ages` / `全年龄`.
-2. **Modification & Compile Timestamps**
-   - Inspect `LastWriteTime` of the primary `.exe` and major data/script
-     archives (`*.hcb`, `*.xp3`, `*.pck`, `*.arc`, `*.pack`, `*.cpz`, `*.pfs`,
-     `*.paz`).
-   - When file mtimes were flattened by extraction/copying, read the PE COFF
-     `TimeDateStamp` header from the main `.exe` (bytes at `PE_offset + 8`,
-     little-endian Unix epoch) — it reliably pinpoints the original build date
-     of the executable even after zip extraction.
-3. **Documentation, Readmes & Config Files**
-   - Inspect `readme*.txt`, `manual*`, `changelog*`, `*.ini`, `*.cfg`,
-     `汉化说明*`, `说明*`, `steam_appid.txt`, `*.url`, or version strings inside
-     PE `VersionInfo` (`FileVersion`, `ProductVersion`, `ProductName`,
-     `CompanyName`).
-   - Read text files trying UTF-8, Shift-JIS (`cp932`), and GBK (`cp936`) so
-     Japanese and Chinese notes stay legible.
-4. **Structural & Binary Signatures**
-   - Note whether voice packs, HD assets, DVD check modules, Steam DLLs
-     (`steam_api*.dll`), DLsite IDs (`RJ*`/`VJ*`), or fan-translation overlays
-     (extra Chinese `.dll` hooks, `patch*.xp3`, Silvana/FilePack overlays,
-     modified `*.hcb`/`Scene.pck`) are present.
+### Local evidence
 
-### B. VNDB API Cross-Verification
+- Check names and edition markers such as `HD`, `Remake`, `Full Voice`, `体験版`, `Steam`, `官中` or `汉化版`. Distinguish the base title from a bundle or add-on.
+- Compare executable and archive dates. Where file times were reset, the PE COFF timestamp can provide another clue. Rebuilt or patched executables may differ from the original release.
+- Read relevant documentation, configuration, store IDs and PE version fields. Try UTF-8, CP932 and CP936 for Japanese and Chinese notes.
+- Inspect voice packs, HD assets, platform components and translation overlays such as extra `patch*.xp3` files or modified scripts. Keep local filenames and raw contents out of remote queries.
 
-Query the public VNDB Kana API (`https://api.vndb.org/kana/`) directly:
+### VNDB cross-check
 
-1. **Find Work (`vID`)**:
-   - `POST https://api.vndb.org/kana/vn`
-   - Body:
+1. Find the work with `POST https://api.vndb.org/kana/vn` using a public title or alias.
+
      ```json
      {
        "filters": ["search", "=", "<title>"],
@@ -101,10 +45,8 @@ Query the public VNDB Kana API (`https://api.vndb.org/kana/`) directly:
        "results": 10
      }
      ```
-2. **Fetch All Releases (`rID`) for that `vID`**:
-   - `POST https://api.vndb.org/kana/release`
-   - Body (note the 3-element inner predicate `["id", "=", "<vID>"]` and
-     `vns.id,vns.rtype` instead of top-level `rtype`):
+2. Fetch candidate editions with `POST https://api.vndb.org/kana/release`. Match the selected work inside `vns` when reading `vns.rtype`.
+
      ```json
      {
        "filters": ["vn", "=", ["id", "=", "<vID>"]],
@@ -114,143 +56,65 @@ Query the public VNDB Kana API (`https://api.vndb.org/kana/`) directly:
      ```
    - Paginate (`"more": true`, `"page": 2`, …) if the work has >100 releases.
 
-### C. Release Matching Principles
+### Release matching
 
-- **Filter to matching platform & release type first**: usually `"win"` in
-  `platforms`, and `"trial"` vs `"complete"` (`rtype`) matching whether the
-  local copy is a trial/demo or full release.
-- **Converge across signals**: match release year/date against PE compile
-  timestamp and archive mtimes; match edition keywords (`HD`, `15th`, `Full
-  Voice`, `Steam`, `DLsite`, `DVD`, `All Ages`) against `title`/`alttitle`,
-  `media`, `minage`, and `extlinks`.
-- **Official localization vs fan-translated copy**:
-  - If the copy is an **official** Chinese/English/Steam/DLsite release
-    (matching official Steam AppID, official publisher files, or official
-    release date), select that official `rID`.
-  - If the copy is an original Japanese release with an **unofficial fan
-    translation patch** applied, select the underlying base Japanese edition's
-    `rID` (matching its base `.exe`/archive signatures & date) and explicitly
-    mention the fan translation patch in `Notes / reproduction`. Do *not*
-    confuse a fan-patched JP release with a different official localized SKU.
-- **Bundles vs individual works**: match the exact single-work or bundle `rID`
-  that corresponds to the files on disk, and clarify if ambiguous (e.g.
-  `"This report is for the original game, not the Complete Story bundle."`).
-- **Confidence threshold**:
-  - **High confidence**: multiple independent signals point to one `rID` →
-    proceed automatically and record the version rationale briefly.
-  - **Low confidence / tie**: multiple `rID`s fit equally well with no
-    distinguishing signal → do *not* guess; list the candidates and skip
-    submitting until confirmed.
+- Match the game's original platform, trial or complete status, channel, media and language. Cross-check dates, store links and edition markers against the local evidence. Distinguish a single-work release from a bundle.
+- For an official localization use that release's `rID`. For a fan translation use the underlying base release's `rID` and describe the patch in the notes.
+- When independent signals converge, record the match and reasons. If multiple releases fit or lookup is unavailable, list what remains uncertain and continue local testing under a sample ID. Hold back submission until the edition is verified.
 
----
+## Build selection
 
-## Step 3: Resolve Manager, Cores, Exact Versions & Deduplication
+### Identify the actual entry point
 
-### A. Manager Executable & Version
+- Prefer the requested build. For Manager results use `shinki-emu-manager headless` or Manager itself. Record that executable's `--version` or About screen. On Windows use `& $manager --version | Out-String`. Strip only the program name.
+- Record `shinki-emu-headless --version` separately when using `shinki-emu-headless run`. Standalone runs bypass Manager's built-in directory recognition and family binding checks. They can isolate a problem but cannot establish that Manager opened the title. See the [runner implementation](../../../../Source/Programs/shinki-emu-headless/src/lib.rs).
+- Record actual build versions and known revisions separately from installed or advertised versions. Never fill the Manager field with a runner version. If Manager evidence is missing, retain a local result pending a Manager run.
 
-- Locate the local `shinki-emu-manager` executable (for example
-  `target/release/shinki-emu-manager.exe` or an installed release binary) or
-  console-subsystem `shinki-emu-headless`.
-- Obtain the exact `Manager version` via `<manager> --version` and strip the
-  binary name prefix (for example `shinki-emu-manager 0.1.2` → `0.1.2`; must be
-  ≤ 64 characters).
-  - **Windows GUI-subsystem note**: `shinki-emu-manager.exe` is compiled with
-    `windows_subsystem = "windows"`, so bare `& shinki-emu-manager.exe --version`
-    in PowerShell prints nothing unless stdout is piped (`| Out-String`) or
-    redirected (`Start-Process ... -Wait -RedirectStandardOutput`). Prefer
-    piping/redirecting stdout or using `shinki-emu-headless.exe`.
+### Select and verify the core
 
-### B. Core Selection & Download Priority
+1. Check the installed `core.json` and active configuration first. Desktop installations normally use `cores/` under the Manager data directory, including an absolute `SHINKI_EMU_DATA_DIR` override. Android keeps native code in its private core directory. Identify the actual target, package ID, library and `runtime.implementations`.
+2. For official desktop and Android downloads use Manager's [v2 repository](../../../../Source/Providers/shinki-emu-metadata/src/core_repository.rs). Read `https://project-shinkirou.github.io/data/shinkiemu/v2/index.json`, verify the indexed `cores.json` size and SHA-256, then inspect the `entries` of `shinki.emu.core_repository.v2`. The corresponding local metadata records are `engines/runtime-cores/<plugin_id>/<platform>/<version>.json`. Record the snapshot or checkout revision. Legacy v1 records and stale clones may describe other packages.
+3. Match the implementation, `runtime.target`, platform and ABI of the actual process. Unless a build is specified use the current compatible official package. Compare external identities by `release_sequence` and first-party versions by SemVer within the same package and source. Keep candidates separate from installed builds. Verify downloaded ZIP size and SHA-256 against the record, then check its manifest. For iOS and OHOS use the installed signed bundle and receipt.
+4. Report the exact case-sensitive logical core ID used. For a single implementation this is normally the package ID. For multi-core packages verify which `runtime.implementations` entry ran, for example `crysirror-qlie`. A filename or list of available implementations alone cannot identify the selection. Use the tested package's exact version string.
 
-1. **Check locally installed cores first**:
-   - **Windows**: `%APPDATA%\Shinkirou\ShinkiEMU\data\cores\`
-   - **macOS**: `~/Library/Application Support/org.Shinkirou.ShinkiEMU/cores/`
-   - **Linux**: `${XDG_DATA_HOME:-~/.local/share}/shinkiemu/cores/`
-   - Inspect each installed folder's `core.json` for `plugin_id`, `version`,
-     `library`, and (for multi-engine packages like `CrySirror`)
-     `runtime.implementations[]`.
-2. **If a required core is missing (or older than the official catalog)**:
-   - Check the official catalog for the host platform (e.g. `windows-x86_64`):
-     - Live `https://project-shinkirou.github.io/data/shinkiemu/v1/cores-v3.json`
-       (fallback `cores-v2.json`), whose top-level array field is **`entries`**
-       (each item has `plugin_id`, `platform`, `version`, `release_tag`, `url`,
-       `sha256`, `identity.release_sequence`), or
-     - Local `../shinki-metadata/engines/cores/<plugin_id>/<platform>/*.json`
-       (note: a local `../shinki-metadata` clone can lag behind the live catalog
-       or locally installed cores—prefer the fresher source).
-   - Pick the latest release entry (highest `identity.release_sequence` or
-     SemVer), download its `url` ZIP into `.work/compat-batch/cores/`, and
-     verify its `sha256` before using it.
-3. **Core ID & Exact Version Rules**:
-   - **Single-engine cores** (`rfvp`, `siglus_rs`, `art3m1s-core`,
-     `shinki.emu.musica`, `sena-rs`, `kirikiroid2-web`, `ethornell-rs`,
-     `shinki.emu.adv32`, `shinki.emu.lucifen`, `shinki.emu.cmvs`, `cmvs-rs`,
-     `ReMinori`, `impacto`, `renpy`, `krkr2`, `whitealbum2-Android`):
-     - `### Core`: exact `plugin_id` (case-sensitive).
-     - `### Core version`: exact `version` string from `core.json` / catalog
-       JSON (for example `0.1.0-beta.6` or `tag-0-7-0-<64-hex>` or
-       `branch-main-<64-hex>`, ≤ 88 characters).
-   - **Multi-engine cores (`CrySirror`)**:
-     - `### Core`: exact **logical core ID** from `core.json`
-       `runtime.implementations` / `build/cores.toml` (for example
-       `crysirror-qlie`, `crysirror-ethornell`, `crysirror-siglus`,
-       `crysirror-krkr`, `crysirror-cmvs`, `crysirror-fvp`, `crysirror-musica`,
-       `crysirror-adv32`, `crysirror-softpal`, `crysirror-catsystem2`,
-       `crysirror-reallive`, `crysirror-renpy`, `crysirror-unity`, etc.).
-     - `### Core version`: exact `version` string from `CrySirror`'s
-       `core.json` / catalog JSON.
-   - Check `build/cores.toml` if unsure which cores support a detected engine
-     family. When both a dedicated core and `CrySirror` support a title, test
-     the preferred/target core(s) and keep each core's report separate.
+### Check for prior results
 
-### C. Deduplication Before Testing / Submitting
+Use the [database key](../../../../Source/Providers/shinki-emu-metadata/src/compatibility.rs) `(vn_id, release_id, emulator, platform, architecture, variant)`. Look up `compatibility/entries/<vID>/<rID>/<core>/<platform>-<architecture>-<variant>.json` in shinki-metadata and search existing issues, including closed ones, by release and logical core. Compare issue bodies and versions. Mark offline checks as incomplete.
 
-- Check existing accepted entries in
-  `../shinki-metadata/compatibility/entries/<vID>/<rID>/<core>/` and open or
-  recent issues via:
-  ```powershell
-  gh issue list -R Project-Shinkirou/shinki-metadata --state all --search "<rID>" --json number,title,state
-  ```
-- Skip if an identical `(vID, rID, core, core_version, platform, architecture,
-  variant)` report already exists (unless re-testing a newer core/Manager
-  version or higher progression depth).
+A changed Manager or core build, a reported regression or deeper testing justifies a new run for the same key. Preserve existing evidence, describe the delta and avoid duplicate submissions. Honor explicit retest requests.
 
----
+## Replay and visual checks
 
-## Step 4: Headless Null-Audio Run, Fast-Forward Progression & Visual Audit
-
-Use `shinki-emu-manager headless` (see [Headless guide](../../../../docs/en/headless.md)):
+Use the [headless guide](../../../../docs/en/headless.md) and the tested binary's help. Pass paths as individual arguments. For a null-audio capable core, set the PowerShell variables to the actual binary, verified package, inner game root and a fresh output path.
 
 ```powershell
-shinki-emu-manager headless `
-  --core <core-dir-or-zip> `
-  --game-dir <source-game-dir> `
+& $manager headless `
+  --core $package `
+  --game-dir $gameRoot `
   --audio-device nullaudiodevice `
   --duration-ms 30000 `
-  --capture-ms 5000,15000,30000 `
-  --output <artifact-out-dir>
+  --capture-ms '5000,15000,30000' `
+  --output $output
 ```
 
-> **Windows PowerShell quoting note**: Invoke directly via `& $manager headless --game-dir $dir ...` (not `Start-Process -ArgumentList @(...)`, which does not auto-quote elements containing spaces or CJK characters like `Summer Pockets Sunnyside Stories 体験版`). When a game uses a launcher wrapper (`StartData/GameData/`), pass that inner engine folder to `--game-dir`.
+### Audio and configuration
 
-### A. Null-Audio & Core Configuration Handling
-
-- Always pass `--audio-device nullaudiodevice` first.
-- If the core exits `1` with `core does not support the requested headless
-  audio device`, record that explicitly; you may retry once without
-  `--audio-device` if a host audio device is present and note it in `Notes`.
-- For **CrySirror** timed fast-forward, pass a `--configuration` JSON file:
+- Use `--audio-device nullaudiodevice` for logic checks when supported.
+  Use real output to verify sound. Record the selected endpoint.
+- If the endpoint is unsupported, record the setup failure. Retry without
+  `--audio-device` when a real device is available and note the change.
+- For **CrySirror** timed fast-forward, pass the following `--configuration`
+  JSON when the selected build supports it.
   ```json
   [{"id":"headless_steps_per_frame","value":{"Integer":4}}]
   ```
   (Values up to `8` run consecutive 60 Hz simulation steps per rendered frame
   when paired with `--audio-device nullaudiodevice`.)
-- Keep default core configuration whenever possible. If a game requires a
-  specific declared option (for example QLIE `skip_disc_check`, `font_locale`,
-  `mixed_resource_names`, or Musica `profile_path`), document that exact
-  setting in `Notes / reproduction`.
+- Prefer default configuration. Record required settings such as `font_locale`,
+  `mixed_resource_names` or the use of a local profile, omitting private paths
+  and sensitive values.
 
-### B. Two-Phase Progression (Boot → Fast-Forward Gameplay)
+### Boot and progression
 
 1. **Phase 1 — Boot & Title Probe**
    - Run with `--duration-ms 30000` (or `45000` for slow splash/video intros)
@@ -261,19 +125,14 @@ shinki-emu-manager headless `
 2. **Phase 2 — Scripted Start & Fast-Forward Progression**
    - If Phase 1 reaches a title menu, inspect the title screenshot to locate
      the **Start / New Game / はじめから / 开始游戏** button in normalized
-     `0..65535` coordinates:
-     - `x = round(pixel_x / image_width * 65535)`
-     - `y = round(pixel_y / image_height * 65535)`
-   - Author a temporary `roukaku.user_input_sequence.v1` replay JSON (stored
-     in `.work/compat-batch/`, never in the game folder) that:
-     1. Waits past boot (`advance_ticks`), captures a `title` checkpoint.
-     2. Moves and clicks Start (`pointer_move` + `pointer_button` pressed/released),
-        waits for transition, captures `after-start`.
-     3. Drives fast-forward progression using repeated `Enter` / primary clicks
-        and/or holding `ControlLeft` (`pressed` → `advance_ticks` → `released`),
-        capturing multiple spaced checkpoints (`dialogue-1`, `dialogue-2`,
-        `ff-end`).
-   - Example replay sequence:
+     `0..65535` coordinates. Use zero-based pixel positions.
+     - `x = round(pixel_x / max(1, image_width - 1) * 65535)`
+     - `y = round(pixel_y / max(1, image_height - 1) * 65535)`
+   - Store a temporary `roukaku.user_input_sequence.v1` replay outside the
+     game folder. This example waits through boot, clicks Start, then holds
+     and releases `ControlLeft` with checkpoints before and after release.
+     Use repeated `Enter` or primary clicks for games without this shortcut.
+
      ```json
      [
        {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":1,"tick":0,"event":{"type":"advance_ticks","count":360}},
@@ -288,32 +147,30 @@ shinki-emu-manager headless `
        {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":10,"tick":920,"event":{"type":"checkpoint","id":"ff-end"}}
      ]
      ```
-   - Sequence numbers must strictly increase, ticks must never decrease, and
-     `session` stays `"game"`.
+   - Use a constant session, increasing sequence numbers, nondecreasing ticks
+     and unique checkpoint names. Pass the replay via `--script`. Adjust timing
+     and click coordinates to the observed game. Ticks sample the host timeline.
 
-### C. Multimodal Visual Screenshot Inspection
+### Inspect the captures
 
-Inspect the captured `.png` files directly with an available image viewer and compare
-`pixel_hash` values in their `.json` sidecars:
+Open the PNG files and compare `pixel_hash` in their JSON sidecars. Confirm that `after-start`, `dialogue-1` and `ff-end` show actual scene or dialogue progression. Animation alone can change the hash on a frozen menu.
 
-- **Progression check**: confirm `after-start`, `dialogue-1`, and `ff-end`
-  actually transition away from the title screen and advance through distinct
-  visual frames (different `pixel_hash` and visible text/scene changes).
-- **Rendering & text audit**: check for black/blank frames, frozen frames,
-  missing/tofu CJK glyphs (`□□□`), mojibake encoding errors, corrupted sprites
-  or backgrounds, clipped UI/textboxes, or in-game error/disc-check popups.
+Check for blank frames, missing CJK glyphs, garbled text, corrupted sprites or backgrounds, clipped controls and startup dialogs. Reproduce a suspect transition with ordinary input before assigning a cause.
 
----
+## Save and restart
 
-## Step 5: Conservative Compatibility Status Grading
+1. Exercise a choice and verify the resulting transition. Change a reversible setting and check its effect. Distinguish an absent feature from one you could not reach.
+2. Identify the actual save backend and isolate it from user data. Use a fresh test slot at a recognizable scene. Record the slot, state, checkpoint and next expected action locally. Advance to a visibly different state and close cleanly.
+3. Start a **new process** on the same build and edition with that test state. Load the specific slot, compare scene, flags, setting persistence and next action. Distinguish a successful load from default startup, auto-resume or an in-memory round trip.
 
-Assign `Status` strictly from observed evidence—when in doubt between two
-adjacent grades, **always pick the more conservative grade**:
+Choose the storage procedure before saving.
 
-| Status | When to assign under this automated headless workflow |
-|---|---|
-| `unplayable` | Core probe/open fails, crashes, exits non-zero, times out with no valid frame, or stays stuck on a permanent black/error screen. |
-| `boot_only` | Reaches splash, startup dialog, or title menu, **or** clicking Start fails to enter gameplay / freezes before dialogue advances, **or** only boot/title was verified. |
-| `flawed` | Enters gameplay and advances through dialogue/scenes, **but** shows clear visual, text/encoding, input, or stability bugs (tofu glyphs, mojibake, broken CG/UI, or crash during fast-forward). |
-| `completable` | Verify play through an ending with at most minor glitches. A short progression test alone cannot establish this. If no grade fits, keep observations local until verified. |
-| `perfect` | **Do not assign from a short automated headless run.** Reserve `perfect` for verified video, real audio, scripts, and save/load across full gameplay. |
+- **Game-relative data.** When the entire required state lives under an exportable game subdirectory, pass `--copy-out <relative-directory>` on the first run. After successful close confirm `<output>/game-copy-out/` contains the new test state. Place its contents at the same relative path in a fresh disposable source copy for the second run. Never restore into the original library.
+- **Redirected or external data.** The [runner](../../../../Source/Programs/shinki-emu-headless/src/lib.rs) overrides a declared string `save_root` with a temporary sibling of the game copy and redirects home directories per child. `--copy-out` only exports inside the game. Use a controlled persistent test profile with isolated game and user storage across two Manager launches when necessary. Verify all actual save paths before writing. A Manager data-directory override alone may leave external saves shared.
+- **No safe persistence path.** Keep the completed checks. Record restart/load as unverified with the reason. Missing files in a fresh sandbox cannot establish a save defect.
+
+## Resume a batch
+
+After each case update the local batch record with edition evidence, the six database fields when known, package digest or build revision, runner and Manager versions, configuration, tested checkpoints, blockers and local artifact references. Keep uncertain editions distinct using local sample IDs. Record the next unchecked step.
+
+On resume compare the inputs and evidence. Reuse matching completed checks, revisit blocked or incomplete stages, and retest affected cases after changes. Preserve earlier attempts in separate output directories. Use the [grading rules](grading.md) for each outcome and [report format](report.md) for eligible results.

@@ -1,6 +1,6 @@
 # Compatibility report
 
-Check the current [metadata form](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) before using this example. Check the exact release, build, variant and target for duplicates. Draft locally and follow [community routing](../../../../AGENTS.md). Keep captures local unless explicitly authorized for sharing and safe to redistribute. Omit private, sensitive or restricted material.
+Check the current [metadata form](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml), [database key and prior results](testing.md#check-for-prior-results) and [grading evidence](grading.md). Keep incomplete cases local. Draft a sanitized preview and follow [community routing](../../../../AGENTS.md). Keep captures local unless explicitly authorized for sharing and safe to redistribute. Omit private, sensitive or restricted material.
 
 ## Issue title
 
@@ -8,13 +8,9 @@ Check the current [metadata form](https://github.com/Project-Shinkirou/shinki-me
 [Compatibility] <Work Title> (<rID>) — <core-id> <short-tag-or-version> / <Platform> <Arch>
 ```
 
-Example:
-`[Compatibility] H2O -FOOTPRINTS IN THE SAND- (r1006) — crysirror-ethornell 0.2.0-shinki-4 / Windows x64`
-
 ## Issue body with exact form headings
 
-Keep `### Notes / reproduction` **strictly ≤ 1024 characters** (the metadata
-schema enforces `MAX_NOTES_CHARS = 1024`).
+Use the tested logical core ID and exact package version (up to 88 characters). Use the actual Manager version (up to 64 characters). A standalone runner version belongs in the notes only. Keep `### Notes / reproduction` within 1024 characters. Select one supported value for each field.
 
 ```markdown
 ### VNDB vID
@@ -51,24 +47,21 @@ schema enforces `MAX_NOTES_CHARS = 1024`).
 
 ### Status
 
-<unplayable|boot_only|flawed|completable>
+<perfect|completable|flawed|boot_only|unplayable>
 
 ### Notes / reproduction
 
-<2-4 concise sentences: edition identification evidence, observed boot and fast-forward progression results, any visual/text anomalies, test environment (Manager version, headless, --audio-device nullaudiodevice, OS/GPU, isolated game copy), core package SHA-256 or release link, and explicit note of unverified items (audible output, saves/loading, full playthrough).>
+<Summarize edition evidence, tested entry point, build or digest, relevant settings and audio endpoint, furthest progress, choice and settings checks, restart/load outcome, defects and unverified items. For a retest describe the change.>
 ```
 
 ## Authorized submission
 
-Write `<path-to-body.md>` as **UTF-8 without BOM** (in
-PowerShell: `[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))`
-or `Set-Content -Encoding utf8NoBOM`) so CJK titles and `### ` headings stay
-clean without BOM artifacts.
+After authorization for this destination and content, use the reviewed title and a UTF-8 body file without BOM. In PowerShell use `[IO.File]::WriteAllText($bodyPath, $text, [Text.UTF8Encoding]::new($false))`.
 
 ```powershell
 gh issue create -R Project-Shinkirou/shinki-metadata `
-  --title "<title>" `
-  --body-file <path-to-body.md>
+  --title $title `
+  --body-file $bodyPath
 ```
 
 Do not apply `compat:accepted` unless explicitly instructed by a maintainer.
