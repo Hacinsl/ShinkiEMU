@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.1
+description: 多核心子引擎全局默认配置、Steam/PC 版 MAGES. 作品识别与 0.4.0 全套升级。
+---
+
 # ShinkiEMU Manager 0.4.1
 
 - **多核心子引擎全局默认配置与字段本地化**：核心管理页现支持按多核心包（如 CrySirror 的 33 个子核心）下的每个逻辑子核心分别配置与重置全局默认值，支持全局默认路径选择与 `shinki.emu.config_paths` 校验，并为常用配置项、分组与选项提供中 / 日 / 英三语本地化。

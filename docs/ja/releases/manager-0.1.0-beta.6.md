@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.6
+description: Musica 原版 .sav セーブ対応と iOS 静的統合テストビルドの追加。
+---
+
 # ShinkiEMU Manager 0.1.0-beta.6
 
 Musica の手動セーブ、クイックセーブ、オートセーブは、eden/Perseus 本来の `.sav` スロットと対応する `.png` サムネイルを使用します。旧ベータ版の `.asav` ファイルとは互換性がなく、旧ディレクトリにそのまま残します。読み込み、変換、移動、削除は行いません。

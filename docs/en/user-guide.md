@@ -1,149 +1,288 @@
 ---
 title: User Guide
-description: Complete guide to ShinkiEMU Manager — library management, cores, store downloads, Luau patches, and saves.
+description: Complete guide to ShinkiEMU Manager — library organization, core installation, controls and controllers, store downloads, live AI translation, GPU filters, Luau patches, and save compatibility.
 ---
 
 # User Guide
 
-Start with the [Quick Start](quick-start.md) if you are installing for the first time.
+New to ShinkiEMU? Start with the [Quick Start](quick-start.md). Playing on a phone or tablet? Pair this guide with the [Mobile Play & Assembly Guide](mobile-guide.md).
 
-## Install and start
+---
 
-Download a Manager asset matching your platform and architecture from [ShinkiEMU Releases](https://github.com/Project-Shinkirou/ShinkiEMU/releases). Extract the complete desktop bundle into a writable location and start `shinki-emu-manager` (`.exe` on Windows). Keep its bundled dependencies, licenses and resources together. `shinki-emu-manager --help` opens desktop CLI help; starting without a subcommand opens the GUI.
+## Installation, First Launch & Navigation
 
-Only select assets actually attached to a release. Build availability is listed in the [core directory](https://project-shinkirou.github.io/en/shinkiemu/cores/). Android Manager test and public APKs both use the production certificate. iOS device and simulator outputs are distinct; a library is not an installable IPA.
+### Download & Launch
 
-On first launch, you can add a game folder and choose your network and appearance settings, or skip setup. Networking is off by default. ShinkiEMU is free and open source; download it from the official site or GitHub Releases. See **Settings → About** for licensing information.
+Download the Manager package for your platform and architecture from the [official portal](https://project-shinkirou.github.io/en/shinkiemu/#download) or [GitHub Releases](https://github.com/Project-Shinkirou/ShinkiEMU/releases):
 
-**Settings → About → Acknowledgments** groups upstream cores, third-party components, and contributors. Each upstream core has separate project and license links. On Android, **About → Third-party licenses** opens the bundled notices and licenses in the app. Desktop still opens the notices file in the system.
+- **Windows x64**: Extract the entire ZIP into a writable directory, keeping all bundled dependencies, resources, and license files together, then run `shinki-emu-manager.exe` (do not copy the `.exe` out on its own).
+- **Linux x64**: Download the `.AppImage`, make it executable (`chmod +x`), and launch it. On systems without FUSE, run with `APPIMAGE_EXTRACT_AND_RUN=1`. Install the [system runtime libraries](troubleshooting.md#linux-desktop-runtime-libraries) first.
+- **macOS (Universal)**: Open the `.dmg` and drag `ShinkiEMU.app` into **Applications**.
+- **Android (9+ / API 28+)**: Install the production-signed universal APK (contains both `arm64-v8a` and `x86_64`).
+- **iOS (16+) & OpenHarmony**: Releases provide 0-core base `.ipa` / `.hap` packages; follow the [Mobile Guide](mobile-guide.md) to assemble the cores you want before installing.
 
-On Android, **About → Share diagnostic logs** opens the system share sheet with a summary of recent diagnostic events. It does not share the original log or upload anything. Desktop still offers **Open data folder** and **Open log folder**.
+Running `shinki-emu-manager` on desktop without a subcommand opens the GUI; run `shinki-emu-manager --help` to see built-in CLI commands (detailed in the [CLI Reference](cli-reference.md)).
 
-## Language
+### First-Time Setup & Layout
 
-Manager is available in Simplified Chinese, English and Japanese. Choose **Settings → Appearance → Language**. **Follow system** uses the operating-system language: Chinese locales select Simplified Chinese, Japanese locales select Japanese, and every other locale selects English. The choice applies immediately and is saved with the other settings. Chinese and Japanese fonts are bundled, so text displays correctly on systems without CJK fonts. Han characters use Japanese glyph forms when the UI is Japanese and Simplified Chinese forms otherwise.
+On first launch, Manager runs a skippable two-step setup (1. add library folders, plus optional All Files Access on Android; 2. choose theme and cover size). You can reopen it anytime under **Settings → About → Run first-time setup again**.
 
-Light and dark themes and accent colors are available under **Settings → Appearance**.
+Top-level navigation has **5 main pages** (adapting automatically between a bottom navigation bar, compact rail, and expanded sidebar depending on window width):
 
-Game titles, descriptions and patch notes come from metadata. Manager shows the entry for the current language, falls back to English when a Japanese entry is missing, and falls back to Simplified Chinese when English is missing too.
+1. **Library**: Browse, search, filter, and launch titles; add folders, open game discs, or launch store downloads.
+2. **Patches**: A 5-step wizard for applying reviewed online or local sandboxed Luau patches, or restoring in-place patches.
+3. **Cores**: Inspect, install, update, uninstall, and diagnose native engine cores, and edit global defaults.
+4. **Filters**: Build and tune the global GPU picture filter chain and switch presets.
+5. **Settings**: Organized into **8 categories**—**Appearance**, **System**, **Library folders**, **Network & metadata**, **Live translation**, **Input & controllers**, **Manager updates**, and **About**.
 
-Metadata request failures belong to the selected installation. Starting a retry clears its previous failure state while the request is pending; changing the interface language does not change whether a request failed.
+### Appearance & Interface Language
 
-## Manager updates
+- **Appearance (Settings → Appearance)**: Choose Dark / Light / Follow system themes (with a live preview), layout density (**Comfortable** / **Compact**), cover size (**Large** / **Medium** / **Small**), **Grid** / **List** view, **Reduce motion**, and **Compatibility badges on covers**.
+- **Interface language (Settings → System → Language)**: Supports **Follow system**, Simplified Chinese, English, and Japanese, applying immediately. Manager bundles Chinese and Japanese fonts to supplement system fonts, using Japanese glyph forms when the UI is in Japanese.
+- **Metadata language fallback**: Titles, descriptions, and patch notes prefer your active UI language, falling back from Japanese to English and from English to Simplified Chinese when an entry is missing.
 
-Manager checks for updates once in the background at startup, without blocking or opening an error dialog. **Settings → Updates → Check now** reports failures for manual checks. Manager compares version tags on the Project-Shinkirou/ShinkiEMU Releases page. Core and store-game updates have separate controls.
+### Manager Updates
 
-The prerelease channel is selectable and defaults to enabled when running a prerelease Manager. An available update shows its version, release notes and a download link for the current platform, opened in the system browser. Manager never downloads or installs itself. Ignored versions are saved locally and are not prompted again; **Later** hides the prompt for this session.
+Manager checks GitHub Releases once in the background at startup (non-blocking, with no error popup on failure), and you can check manually under **Settings → Manager updates**. Pre-release builds have **Include pre-releases** enabled by default.
 
-## Add games and install cores
+When a newer version is found, Manager displays its version number, release notes, and action buttons (**Skip this version** or dismiss the banner). Clicking **Go to download**:
 
-### Scanning local games
+- **Windows / Linux / macOS (desktop)**: When the release record includes file size and a SHA-256 digest, Manager **downloads and verifies SHA-256 directly in-app** without silently overwriting the running binary:
+  - **Windows**: Opens the temporary download folder after verification so you can extract and replace manually;
+  - **Linux**: Sets the executable bit (`0700`) on the verified `.AppImage` and opens its folder;
+  - **macOS**: Automatically mounts the verified `.dmg` for drag-and-drop updating.
+  - If digest fields are missing, Manager falls back to opening the download URL in your browser.
+- **Android / iOS / OpenHarmony (mobile)**: Opens the APK download link or GitHub Release assets page in your system browser.
 
-Choose the **Add folder** icon in the library header and select the original game folder. Manager scans it in place, even offline and before you install a core. The import dialog shows progress and lets you cancel the scan. Background refreshes show progress above the list. On Android, grant access when the system folder picker asks. If a folder cannot be read, check its permissions or choose another.
+---
 
-Adding a library folder scans that folder. Removing one scans the remaining folders. Manager shows the saved library at startup. Refresh the library to find games added to folders you already track.
+## Managing Your Game Library
 
-Scanning skips folders and entries it cannot read and continues with the rest. A confirmed missing local game folder disappears from the library after a scan. Manager keeps its settings and play history and shows it again when the folder is restored and rescanned. An inaccessible folder or a missing core does not remove a game.
+### Adding Local Games, Scan Depth & Refreshing
 
-On desktop (Windows, macOS and Linux) the header also has an **Open game disc** icon for game data discs the system has already mounted. With one disc, Manager scans it right away. With several, it lists each volume name and path and scans only the one you pick. With none, it shows a short notice. Games are scanned and started from the disc itself: nothing is copied, and Manager never ejects the tray, mounts images or runs installers. Before a launch it checks that the same disc is still inserted; after swapping discs, choose **Open game disc** again. Discs are read-only, so patches cannot be applied. Games that write into their own folder may not run from a disc, and installer-only discs need installing first as the game describes.
+- Click **Add folder** in the Library header to add a game directory. Manager scans in place, **never copies or modifies your game files or original saves**, and recognizes **84 visual novel engine families** even offline and before any cores are installed.
+- **Scan depth**: Recursively scans **5 levels** deep by default; adjust from `0` (root directory only) to `16` under **Settings → Library folders** (takes effect on the next scan).
+- **Refresh & partial-scan warnings**: Press **`F5`** or click refresh on desktop, or pull down and release on touchscreens. If a scan encounters unreadable folders, directories deeper than the nesting limit, or import warnings, Manager skips the problematic entries, finishes scanning everything else, and surfaces explicit partial-scan warnings in the banner and under **Settings → Library folders** rather than hiding missed games silently.
+- **Removing a library folder**: Removing a root under **Settings → Library folders** stops future scans of that directory while keeping already-imported titles in your library.
+- **Removing a single title & Undo**: Right-click a game card (or long-press for 500 ms on touch, or press `Menu` / `Shift+F10`) and choose **Remove from library**. This only hides the entry and adds it to your ignore list—**it never deletes your game folder or saves**—and offers one-click **Undo** in the toast notification. Hidden titles live under **Settings → Library folders → Removed titles**, where you can click **Restore**, or **Delete ignore record** (clears the ignore record so a future scan can re-add the game, still without touching game files).
+- **Android storage permissions**: On Android 11+, if a compatible core needs direct filesystem paths, grant **Settings → Library folders → Allow shared storage access**. A **crossed-out folder icon** on a game card means the selected core cannot read that directory directly; open the game's details page for the exact reason and fix. See the [Mobile Guide](mobile-guide.md#2-library-folders--storage-permissions-saf-vs-all-files-access).
 
-On Android 11 or later, the folder step in first-time setup also offers **Allow access to all files**. This opens Android's system settings and is optional.
+### Reading Physical Game Discs (Desktop)
 
-On a touch screen, pull down from the top of the library list and release to scan again and sync metadata. To manage folders or refresh with the keyboard, use **Settings → Library folders**.
+On Windows, macOS, and Linux, the Library header includes **Open game disc** for scanning and playing directly from mounted read-only data discs (CDFS / ISO9660 / UDF):
 
-On Android 11 or later, if a compatible core needs direct file access, use **Settings → Library folders → Allow shared storage access**. Android asks whether to grant ShinkiEMU access to all files in shared storage. Folder scanning still uses the access you granted in the folder picker. A crossed-out folder icon on a game card means the core cannot read that folder directly; select the game to see the cause in its details.
+- With one disc mounted, Manager scans it immediately; with multiple discs mounted, it lists each volume name and path so you can pick one.
+- Scanning and launching read directly from the disc without copying files, ejecting the tray, mounting disc images, or running installers.
+- Manager verifies the same disc is still inserted before launching (if you swap discs, click **Open game disc** again). Because discs are read-only, patches cannot be applied; games that must write into their own directory, or installer-only discs containing only `setup.exe`, need to be installed to your drive first.
 
-Choose **Search** in the header, or press **Ctrl+F**. The list updates as you type. Select a result to open its details. Open **Filter options** to set compatibility, sort order, or layout, or to clear the search and filters together.
+### Multi-Keyword Search & 5-Dimension Filtering
 
-Install a compatible core if a game cannot start because its core is missing. Restart when prompted. If several engines or cores match, choose the one you want to use; Manager keeps your selection even if the core is temporarily missing.
+Click **Search** in the header or press **`Ctrl+F`** to filter your entire library:
 
-The library and core list use the static catalog and validated package manifests. Native capabilities and settings remain unverified until you explicitly prepare advanced configuration, diagnose one core, or start the selected game. These actions run on the owner thread and touch only the selected implementation. Recognition is not a runtime guarantee; encrypted resources can still need a private profile. Keep keys local.
+- **Multi-keyword full-field search**: Separate terms with spaces to match across title, original title, aliases, localized titles, developer, tags, folder name, engine, core, VNDB / NextMoe / Bangumi IDs, and bound release titles simultaneously.
+- **Sorting**: Sort by **Title** (default; titles missing a core appear after ready titles), **Recently played**, or **Play time**.
+- **5 filter groups** (with active-count badges and one-click reset): **Engine**, **Playability** (**All** / **Ready** / **Missing core** / **Unknown engine**), **Compatibility**, **Metadata** (**Linked** / **Unlinked**), and **Play status** (**Played** / **Unplayed**).
 
-Manager can recognize ONScripter/NScripter game directories, but this release does not provide a compatible core to install or launch them.
+### Title Details & Per-Game Settings
 
-If Manager cannot open a game library database from an incompatible version, use a version that supports it. Manager leaves the original database untouched.
+Select any title card to open its details panel (docked right on wide screens, overlay on medium screens, bottom drawer on narrow screens):
 
-Settings removed by a core update are removed from saved configuration automatically.
+- **Header actions**: Displays cover art, title, release name, engine and compatibility badges, a core switcher, **Start game** (or **Open Cores**), and **Game settings**.
+- **Three detail tabs**:
+  1. **Overview**: Synopsis, total play time, last played time, folder name, developer, release date, platforms, aliases, and tags. If you own multiple copies of the same visual novel (such as an original Japanese copy and a translated copy), **Other editions of this title** at the bottom lets you jump between them.
+  2. **Compatibility**: Shows the compatibility rating and notes matching your current platform, architecture, core, and release, along with **Manage releases…** and the one-click **Report compatibility** button.
+  3. **History**: Lists local play sessions alongside a manual **Bangumi** sync card.
+- **Game settings** contains 3 sections: **Emulator & rendering** (switch core, apply metadata recommended settings in one click, internal render resolution, core-specific advanced parameters), **Keys** (per-game controller button override), and **Metadata** (link or change the VNDB work and specific release).
 
-### Installing and updating cores
+---
 
-Filter by status or engine on the core management page. Open a core to view versions, capabilities, and default settings, or to install, update, or diagnose it. The catalog supplies the version, ABI, download URL, and hash. On Android, restart Manager after installing, updating, or removing a core. On desktop, restart when prompted if Manager has already read the core inventory. Changes staged before the first inventory read take effect during that read. A complete installation includes `core.json`, dependencies, optional `Resources/`, and licenses alongside the core library.
+## Managing Engine Cores
 
-The core page lists the engine families supported on your platform, even offline. Choose an engine to filter the core list, or clear the filter to see every package, including packages whose engine is unknown. Recognition, installation, and gameplay compatibility are separate.
+Open **Cores** in the navigation bar to browse all known cores grouped by engine family on the left, and view versions, capabilities (such as CPU frame output, text replacement, or session pause), upstream project links, diagnostics, and global defaults on the right.
 
-When Manager starts in a new process, it applies staged installations and removals before showing the core list. **Installed, not loaded** means the package is on disk but Manager has not loaded its native code. If a package is malformed or two directories declare the same core, use the directory name in the row to choose which copy to remove or inspect. Built-in cores cannot be uninstalled.
+- **Online install & updates**: Click **Install** or **Update** to download the platform/architecture-matched core ZIP from the official catalog with SHA-256, size, and identity verification. The **Cores** nav icon displays a badge when updates are available.
+- **Multi-core packages & sub-engine defaults**: Multi-engine packages such as `CrySirror` bundle 33 logical sub-cores inside one dynamic library. Expand the package on the **Cores** page to configure or reset global defaults for each logical sub-core individually, complete with path-type filtering and live validation (`shinki.emu.config_paths`).
+- **Install from a local ZIP**: Click **Install from file…** to import a third-party or self-built v2 core ZIP (no catalog listing required). Manager strictly validates `core.json` and every file's SHA-256 digest. Cores run native code without sandboxing, so only install packages from sources you trust.
+- **Restart-to-apply semantics**: Changes made after desktop Manager has loaded its core inventory—and all core installs, updates, or removals on Android—are staged as pending and take effect automatically after restarting Manager. Uninstalling a core requires confirmation to prevent accidental removal.
+- **Deferred activation & privacy**: Browsing **Library** and **Cores** reads only static metadata and `core.json` and **never loads native core code**. Manager activates a core only when you explicitly open its advanced configuration, run diagnostics, or launch a game.
 
-If Manager cannot read the core directory, the game library still opens and the notice shows the cause. Restore the directory or its permissions. Restart Manager if core preparation had already failed.
+---
 
-On Android, install Impacto for your device’s ABI (release sequence 4 or later) before launching a recognized MAGES. game. **Install from file** accepts a compatible core ZIP without a catalog entry. Manager checks the package manifest and file hashes; downloads also verify the official catalog’s archive hash, size and identity. A local core runs native code, so use ZIPs from sources you trust. `no-core-download` disables only online downloads. iOS and OpenHarmony use their bundled cores.
+## Controls, In-Game Menu & Controllers
 
-## Store downloads
+### Keyboard & Touch Input
 
-Choose **Download** in the library header. When several providers are compiled in, select a store first. The login options come from that provider: Steam offers QR, account/password with Steam Guard, and desktop client import; DLsite and DMM/FANZA sign in on their own pages inside Manager. Cookies and refresh tokens are stored only in the platform secret store, never in installation records or logs. Logging out removes that provider’s stored login.
+- **Desktop keyboard (important!)**: While a game is running and the ShinkiEMU menu is closed, all standard keys (`Esc`, `F1–F12`, `Ctrl`, `Shift`, `Alt`, `Enter`, `Space`, arrow keys, letters, and numpad) go **directly to the game engine**. Pressing `Esc` opens the game's own system menu, and `Ctrl` (skip) / `Enter` (advance) follow the game's original bindings.
+- **Touchscreen**: Taps and drags map directly to native pointer input without cluttering the screen with extra virtual overlays.
 
-**Web sign-in (DLsite, DMM/FANZA):** choose **Open sign-in page**. Manager shows the store’s official sign-in page in the system web view — WebView2 on Windows, WKWebView on macOS and iOS, a WebKitGTK window on Linux, and Android’s WebView over the app. Sign in there, including any CAPTCHA or two-step verification. Once the store reaches its signed-in page with the account session, Manager reads that store’s cookies (HttpOnly ones included) directly from the web view, closes it and finishes the login; there is nothing to copy or paste. The web view starts with an empty private cookie store and keeps nothing after it closes; only the provider’s login is saved, in the platform secret store. **Cancel**, closing the window, Android’s back gesture or leaving the Store page abandons the sign-in. Windows needs the Microsoft Edge WebView2 Runtime (included with Windows 11) and Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`).
+### Opening the ShinkiEMU In-Game Menu
 
-### Steam
+| Method | Devices | Notes |
+|---|---|---|
+| **Top-right circular menu button** | Desktop & Mobile | Appears on desktop when you move the mouse and hides after 3 seconds of inactivity; stays translucent on touchscreens and hides while your finger touches the game view. |
+| **System Back button / edge-swipe** | Android / Mobile | Opens or closes the in-game menu directly. |
+| **Controller `R3` (right stick click)** | Desktop | Opens the in-game menu whenever `R3` is not bound to a game key. |
 
-**Steam sign-in:** Sign in with an account and password, a Steam Guard email/mobile code or mobile confirmation, or scan the locally rendered QR code with Steam's mobile app. Desktop platforms can also import a cached Steam client login; mobile platforms use password or QR login. Passwords are never persisted. Refresh tokens live in the platform secret store: Windows Credential Manager, Linux secret service, Apple Keychain (macOS/iOS), or AndroidKeyStore-backed encrypted app storage. Sign out removes the saved login.
+### In-Game Menu Options, Pausing & Save-Safe Exit
 
-**QR login** requests a fresh Steam challenge without an account name or password. The code appears once Steam responds; approve it in the mobile app to finish signing in. Cancel stops the pending request without completing login.
+Inside the in-game menu you will find:
 
-Search your owned games, select a game, choose depots and a branch, then select a writable library folder. Windows depots are selected by default even on mobile; choose language depots separately. A downloaded game is scanned with the same native-free recognizer. Only a recognized directory enters the game library; downloading it does not establish runtime compatibility.
+- **Resume**: Closes the menu and returns to the game. Opening the menu suspends game input; if the core supports the `shinki.emu.session_pause` extension (listed as **Session pause** on its Cores detail page), it also pauses the game clock and audio. Manual pause stays independent from OS minimize/background events so switching back to the window will not unpause unexpectedly.
+- **Core quick actions**: Cores implementing the `SessionMenu` extension can add native shortcuts (such as quick save, quick load, auto-play, skip, backlog, or system settings). Manager does not fabricate out-of-engine save states.
+- **Screen filter**: Toggle the **Performance overlay** (game FPS, filtered output FPS, resolution, and per-stage CPU/GPU frame timings), adjust scaling, or tweak your filter chain live while playing.
+- **Fullscreen / Exit fullscreen**: Toggle fullscreen mode.
+- **End game and return (confirmation guard)**: Clicking this—or clicking the desktop window's close button `×`—opens a confirmation screen (**"End game and return to the library? Unsaved progress may be lost."**) with focus on **Resume** by default to prevent accidental save loss.
 
-**Check updates** compares installed depot manifests with Steam. Download again to apply a delta update; **Verify and repair** checks and repairs installed files. Cancellation preserves the interrupted-install marker and waits for outstanding writes; retrying resumes verified local chunks. Keep each game's `.DepotDownloader` directory: it records installed manifests and the metadata needed for delta reuse.
+### Desktop Controller Support (Settings → Input & controllers)
 
-Only PC downloads owned by the signed-in account are eligible. Play-only, streaming and browser titles show why they cannot be downloaded. DRM, launch tokens and licence checks remain the store’s responsibility. Branch/depot controls and verification appear only when supported by the selected provider. New installs live below `<library folder>/.shinki/store/<provider>/installs/`; staging and caches live below `<Manager data root>/.shinki/store/<provider>/`. Existing Steam installation records and secret-store references are migrated once without moving games.
+Windows, Linux, and macOS include built-in controller support powered by `gilrs` (not yet available on mobile):
 
-When the store cannot determine the installed version, Manager shows **Update status unavailable** as a neutral status and hides update actions. Refreshing the library asks the provider again. Some downloads are archives or installers: after completion, **Downloaded archives need manual extraction or installer run** appears with **Open folder**. Extract or run the official installer yourself, then add the playable game directory to Manager; Manager does not bypass installers or DRM.
+- **Global toggle & stick dead zone**: Enabled by default, with Low / Medium (default) / High dead-zone presets and a live button highlight indicator.
+- **VN default preset**: South (A / ×) → `Enter`, East (B / ○) → `Esc`, North (Y / △) → `Space`, Start → `Enter`, Select → `Esc`, D-pad and left stick → Arrow keys. All 20 controller inputs can be freely rebound to 58 keyboard keys, with **per-game overrides** available under **Game settings → Keys**.
+- **Full controller UI navigation**: Browse your library, details panel, and in-game menu using D-pad / left stick to move focus, `L1` / `R1` to switch focus groups, South to confirm, East to go back, and unbound `R3` to open the in-game menu—play comfortably from the couch with no mouse or keyboard.
 
+---
 
-### DLsite downloads
+## Direct Store Downloads
 
-DLsite sign-in uses the web sign-in above, starting at DLsite Play’s login page; it completes once DLsite returns to Play with the `__DLsite_SID` account session. The provider stores the session only in the platform secret store. It lists owned works from DLsite Play and retrieves original PC files only when DLsite exposes an authenticated PC download plan; Play-optimized reader/media files are not installed as games. ZIP files are extracted with path-safety checks. RAR and self-extracting installer parts are kept unchanged and require manual extraction or installation; Manager never runs downloaded executables. DLsite does not provide a reliable installed-build identifier through the researched endpoints, so update state is reported as unknown.
+Click **Download** in the Library header to open Store downloads. Sign-in credentials (cookies and refresh tokens) are kept **only in your operating system's secure secret store** (Windows Credential Manager, macOS/iOS Keychain, Linux Secret Service, AndroidKeyStore-backed encrypted storage), never in installation records or logs. Signing out deletes that store's saved credentials immediately.
 
-For a DLsite title that cannot resolve a download plan, see the [redacted diagnostics instructions](troubleshooting.md#diagnosing-a-dlsite-title-that-cannot-resolve-a-download-plan).
+- **Steam**
+  - **Sign-in options**: Scan a locally rendered QR code with the Steam mobile app, sign in with account/password + Steam Guard code or mobile confirmation, or import a cached local Steam desktop client session on PC.
+  - **Download & maintenance**: Search owned titles, pick depots (Windows depots are selected by default, even on mobile; select extra language depots as needed) and a branch, and download into any writable library folder. Supports **Check updates** (reusing unchanged chunks), **Verify and repair**, and resuming interrupted downloads. Keep the `.DepotDownloader` folder inside the game directory to retain delta-update capability.
+- **DLsite**
+  - **Sign-in**: Click **Open sign-in page** to sign in using Manager's built-in system WebView (Edge WebView2 on Windows, `libwebkit2gtk-4.1` on Linux, WKWebView on macOS/iOS, system WebView on Android), completing any CAPTCHA or two-step verification normally. Once signed in, Manager reads the session automatically and closes the ephemeral private WebView—no manual cookie copying.
+  - **Download behavior**: Lists owned works from DLsite Play that offer **original PC files** (never installs Play web-reader media as games). Single `.zip` downloads extract automatically with path-safety checks; `.rar`, split volumes, and self-extracting `.exe` installers are kept as-is with the notice **Downloaded archives need manual extraction or installer run**—click **Open download folder**, extract or run the official installer yourself, and add the finished folder to your library. Because DLsite's endpoints do not expose a reliable build ID, update status normally reads `Update status unavailable`. If a specific work fails to resolve a download plan, see [Troubleshooting → DLsite diagnostics](troubleshooting.md#diagnosing-a-dlsite-title-that-cannot-resolve-a-download-plan).
+- **DMM GAMES / FANZA**
+  - Supports signing in via the built-in web view or local import; **direct game downloads are not yet supported**.
 
-DMM GAMES / FANZA supports sign-in; its Manager provider does not currently download games.
+> [!NOTE]
+> Manager never strips or bypasses DRM, launch tokens, or store license checks, and never auto-executes downloaded installers. New store installs default to `<library folder>/.shinki/store/<provider>/installs/` and enter your library automatically through the same engine detector used for local folders.
 
-## Compatibility and metadata
+---
 
-The default metadata source is:
+## Metadata Sync & Bangumi Tracking
 
-`https://project-shinkirou.github.io/data/shinkiemu/v1/`
+- **Metadata & core catalog endpoints**:
+  - Compatibility, patches, and presets (v1): `https://project-shinkirou.github.io/data/shinkiemu/v1/`
+  - Official core catalog (v2): `https://project-shinkirou.github.io/data/shinkiemu/v2/`
+  - Manager automatically syncs verified snapshots at startup (a corrupted snapshot never replaces a valid local cache), and you can refresh manually under **Settings → Network & metadata → Sync now**.
+- **Primary metadata source (NextMoe / VNDB)**: Under **Settings → Network & metadata**, pick **Auto** (default: **NextMoe** for Chinese UI, **VNDB** for English and Japanese UIs), **NextMoe**, or **VNDB**. You can also toggle **Download sensitive covers** here (off by default).
+- **Manual work & release linking**: Open **Game settings → Metadata**, enter a VNDB `vID` (such as `v4`) or search by title to link the work, then choose your exact edition (`rID`) under **Release** so compatibility ratings and recommended core presets match accurately.
+- **Manual Bangumi progress sync**: Save your personal **Bangumi access token** in **Settings → Network & metadata**, then use the title's **History** tab to manually submit status (**Wish** / **Playing** / **Played** / **On hold** / **Dropped**), a 1–10 rating, and short notes. Manager **never auto-uploads** your play history. *(Due to underlying TLS constraints, Bangumi sync is currently available on desktop and iOS only, not yet on Android or OpenHarmony.)*
 
-Settings controls network permission and manual synchronization. A rejected or damaged snapshot does not replace a valid cached snapshot. Match your VNDB release rID, core, platform, architecture and variant (desktop/device/simulator) when reading a report. A result on another platform or architecture is not your result. Submit reproducible observations through the [`shinki-metadata` issue forms](https://github.com/Project-Shinkirou/shinki-metadata/issues/new/choose).
+---
 
-Open **Game settings → Metadata** to enter a VNDB vID such as `v4`, or search by title and link the work. Manager uses NextMoe to find matching NextMoe and Bangumi entries. In **Release**, select the version for this installed copy. **Manage releases…** in the game's **Compatibility** tab opens the same page. Each copy keeps its own release selection across refreshes and restarts.
+## Live AI Translation
 
-## Picture filters
+Playing an untranslated Japanese or English visual novel? Enable ShinkiEMU's built-in **Live translation** (**Settings → Live translation**) to translate dialogue, speaker names, and choices on the fly when running cores that support text replacement (such as `shinki.emu.musica` and other cores declaring `TextReplacement` / `AsyncTextReplacement`).
 
-Open **Filters** in the Manager or **Screen filter** from the in-game menu. Use **Add filter** to append a stage, then select it to edit its parameters or use the arrow and bin buttons to move or remove it. Filters run in the displayed order. **Replace chain** applies a single preset in place of the entire chain; **Original** clears it.
+### Supported Protocols & 11 Ready-to-Use Presets
 
-**Add filter → Load HLSL effect…** imports a Magpie format-4 effect as a new stage. HLSL effects require DXC. On platforms without GPU filter support, or when DXC is missing for an HLSL-based stage, the catalog shows why the option is unavailable.
+Live translation uses a pure Large Language Model (LLM) HTTP architecture with **3 protocols** and **11 built-in presets** (it does not use legacy DeepL or Google web-translate endpoints):
 
-## Patches
+| Category | Built-in Presets | Protocol |
+|---|---|---|
+| **Official Cloud APIs** | OpenAI (defaults to Responses API; switchable to Chat Completions), Anthropic (Claude), Google Gemini | OpenAI / Anthropic / Gemini |
+| **Cloud & Aggregators** | DeepSeek, Alibaba Cloud Model Studio (DashScope), Moonshot AI (Kimi), SiliconFlow, OpenRouter | OpenAI Chat Completions |
+| **Local Offline LLMs** | **Ollama** (`http://localhost:11434/v1`), **LM Studio** (`http://localhost:1234/v1`) | OpenAI Chat Completions |
+| **Custom** | Custom (any OpenAI, Anthropic, or Gemini compatible endpoint) | User-selected |
 
-Choose a reviewed Luau patch from **Online patches**, or use **Load local patch…** for a `.luau` script or ZIP. Local scripts without catalog binding are marked unreviewed. Catalog patches match a concrete release and verify file fingerprints before writing. Scripts run only when explicitly selected; permitted script downloads use HTTPS and verify declared size and SHA256 before caching under `<game>/.shinki/patch/`. Online entries allow only their declared downloads.
+### Set Up Live Translation in 3 Steps
 
-### Output modes and restore
+1. Open **Settings → Live translation**, click **Add provider**, and select a preset (editing is locked while a game is running—close the game first).
+2. Enter your **API Key** (kept in the OS secret store, never written to plain-text config; local servers like Ollama or LM Studio still require a non-empty placeholder such as `ollama`), then click **Test connection** / **Fetch models** to select a model.
+   - Security rule: remote URLs must use **HTTPS**; plaintext **HTTP** is allowed only for loopback addresses (`localhost`, `127.0.0.1`, `[::1]`).
+3. Tune options as desired and turn on **Enable live translation** at the top of the page (off by default):
+   - **Target language**: Defaults to `zh-CN` (supports `zh-TW`, `en`, `ja`, `ko`, or any custom BCP 47 tag).
+   - **Timeout**: `5–120 s` (default `15 s`).
+   - **Advanced settings**: **Extra prompt** (up to 2000 characters—great for character name glossaries, speech quirks, or tone), **Context lines** (`0–16`, default `8` for pronoun continuity), and **Context character limit** (`1000–12000`, default `6000`).
 
-The patch page defaults to **New directory**, which keeps the source game unchanged and does not copy saves. **In-place overwrite** writes to a staging directory, backs up changed/removed originals under `<game>/.shinki/backup/<id>/`, and records hashes in `manifest.json`. **Restore latest patch** refuses to overwrite patched files you have edited. The in-place receipt is `<game>/.shinki/patch-result.json`. Resource patches cannot create or modify EXE files. See [patch contributions](metadata.md).
+### In-Game Behavior & Tips
 
-On Windows, the output, staging and backup directories inherit their parent directories' permissions. Use a trusted output parent and a trusted game directory for in-place patching. Staging does not protect against other writers with access to those directories.
+- **Non-blocking audio & animations**: Cores with async translation support keep sprite animations, BGM, and character voices playing smoothly while waiting for a translation.
+- **Want to skip waiting and read the original line?** Pressing `Enter`, `Space`, left mouse click, or `Ctrl` while a translation is pending immediately displays the original line and consumes that input (it will not accidentally skip past the line). Fast-forward / skip mode also bypasses pending translations automatically.
+- **In-memory session cache**: Caches the latest 128 translations in memory during your current session (cleared when the game closes or context resets; never saved to disk).
 
-In **New directory** mode on Windows, macOS and Linux, **Choose output** opens a folder picker. Choose the parent location, or create a folder there using the system's folder controls. Manager displays the full proposed output path below that location: `localized-output`, or `localized-output-1`, `localized-output-2`, etc. if a name is already occupied. Check this path before starting. Selection never creates the conversion directory; only a successful conversion publishes it. Cancelling the picker leaves the previous selection unchanged. Existing files and directories are never overwritten, including anything created at the proposed path after selection. Output cannot overlap the game or patch input. **In-place overwrite** does not use the output selection. On iOS the selected parent receives a new `localized-output` child; Android uses a new app-private export directory.
+---
 
-Windows mapped input folders, including read-only Sandbox shares, use their native handle-derived file IDs for overlap checks. Filesystems without the extended `FileIdInfo` query use `GetFileInformationByHandle` identities; errors other than unsupported-query still stop conversion. The patch wizard displays ordinary Windows paths when the verbatim prefix is unnecessary; stored game identities and handle-based containment checks remain unchanged.
+## Picture Filters, Upscaling & Graphics Settings
 
-### Core capability checks
+Classic visual novels often render at 800×600 or 1280×720, which can look soft on 2K/4K monitors and high-DPI phone displays. ShinkiEMU ships a suite of **pure WGSL cross-platform GPU filters** that work out of the box on desktop and mobile with no external compiler or runtime required.
 
-New Musica patches require Musica core beta.5 or later; Yorino requires capability bits 256 and 512. RFVP native-script patches require isolated script saves and configured-font priority. Import preserves receipt settings without loading cores. Explicit advanced configuration and launch validate those settings and capabilities against the selected native descriptor. A failure leaves the library entry and receipt intact and explains the required correction or core update; a version label alone is insufficient. Older Managers continue reading the retained v1 patch catalog and legacy scripts.
+### Editing the Filter Chain
 
-A converted game's advanced configuration remains unprepared while its receipt is pending, even if the core is already loaded for another entry. **Load configuration** validates and saves that game's receipt against the selected core. Success consumes the pending settings once; failure preserves both the previous settings and the receipt for retry.
+Open **Filters** in the navigation bar, or **Screen filter** in the in-game menu:
 
-## Data and saves
+- Click **Add filter** to append a stage to the chain; select any stage to tune parameters, reorder with up/down arrows, or remove it.
+- Click **Replace chain** to apply a preset in one click, or pick **Original** to clear all filters.
+- Not happy with a tweak? Click **Restore previous filters** to revert immediately.
 
-ShinkiEMU uses a new per-platform application data directory. Open its location from Settings; desktop deployments can set `SHINKI_EMU_DATA_DIR` to an absolute path. Android uses the application's private data directory. Pre-rename application databases, caches and product-owned saves are not imported. Existing game installations and original commercial saves remain untouched by that cutover.
+### Built-in Filters
 
-See [Musica saves](cores/shinki-emu-musica.md#saves) for original-format layouts, generic game-local saves and old beta data. External cores keep their upstream save rules. ReMinori’s save directory is separate. Close the game before backing up or exchanging files.
+| Category | Included Filters | Best For |
+|---|---|---|
+| **Anime4K v4.0.1 (pure WGSL)** | `Mode A` (Restore VL → Upscale M), `Mode B` (Restore Soft VL → Upscale M), `Mode C` (Upscale Denoise VL); plus standalone `Restore`, `Upscale`, and `Upscale+Denoise` (`S` / `M` / `L` / `VL`) | Go-to real-time upscaling and line restoration for anime artwork. Use `S`/`M` on integrated GPUs or phones; try `Mode A/B/C` or `L`/`VL` on dedicated GPUs. |
+| **AMD FSR 1.0 (pure WGSL)** | `FSR 1.0` (`EASU` edge-adaptive upscaling + `RCAS` sharpening) | Low overhead and crisp natural edges—great across both desktop and mobile hardware. |
+| **Pixel & Retro Scaling (pure WGSL)** | `xBRZ` (2× / 3× / 4×), `Scale2x`, `Sharp Bilinear`, `Lanczos3` | Crisp retro visuals or clean edges without neural-network smoothing. |
+| **Denoising (pure WGSL)** | `Deband` | Smooths 8-bit color banding in skies and gradient backgrounds on older titles. |
+| **Real-ESRGAN AnimeVideo v3 (pure WGSL)** | `realesr` (2× / 3× / 4×) | High-precision neural upscaling; **requires converting the official weights once** (see below). |
+| **Custom HLSL (Magpie format 4)** | **Add filter → Load HLSL effect…** | Loads community Magpie v4 `.hlsl` shaders; requires DXC (`dxcompiler` / `SHINKI_EMU_DXC_PATH`, desktop only; unavailable stages explain why in the picker, including on OpenHarmony). |
+
+> **Enabling Real-ESRGAN AnimeVideo v3 weights**:
+> Download the official `.pth` weights from [Real-ESRGAN Releases](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth), convert them into `realesr-animevideov3-x4.shinki-srvgg` using `Assets/Effects/RealESRGAN/convert_srvgg.py` (see [Assets/Effects/RealESRGAN/README.md](../../Assets/Effects/RealESRGAN/README.md)), and place the result in `<Manager data folder>/effects/models/`. Selecting 2× or 3× without dedicated scale weights runs the 4× model and downscales cleanly with Lanczos3.
+
+### Graphics Backend, Frame Rate Limit & Startup Crash Watchdog
+
+Under **Settings → System**, you can also tune:
+
+- **Game image scaling**: `Bilinear` (default), `Nearest neighbor`, or `Lanczos3`.
+- **Frame rate limit**: `Unlimited` (default), `Follow display refresh rate`, `30`, `60`, or `120`.
+- **Graphics Backend**: Defaults to `Automatic` (DX12 on Windows, Metal on macOS/iOS, Vulkan on Linux/Android, wgpu hardware acceleration on OpenHarmony). Manual options include `DX12`/`Vulkan` on Windows, `Vulkan`/`OpenGL` on Linux, `Vulkan` on Android, and `Software rendering` on OpenHarmony.
+  - **Automatic startup crash watchdog**: If you switch graphics backends manually and Manager crashes before rendering its first frame on the next start, relaunching automatically reverts to `Automatic` and displays a recovery notice so you are never locked out.
+
+---
+
+## Sandboxed Luau Patches (Translations & Fixes)
+
+Open **Patches** in the navigation bar to apply community patches through a 5-step wizard:
+
+1. **Choose game** (with full-field search and VNDB link filtering).
+2. **Choose patch**: Pick a reviewed, release-bound recipe under **Online patches**, or click **Load local patch…** to select a local `.luau` script or `.zip` bundle (uncataloged local scripts are marked **Local · not reviewed by the catalog**).
+3. **Choose output mode**:
+   - **New directory (default, safest)**: Choose a parent folder on desktop and Manager creates a fresh `localized-output` folder (incrementing to `-1`, `-2`, etc. if taken), leaving **your original game and original saves completely untouched**. Output paths cannot overlap the game or patch input directory. iOS creates a new child folder under the selected parent; Android exports to an app-private directory.
+   - **In-place overwrite**: Stages files in `<game>/.shinki/staging/`, backs up modified or removed originals by SHA-256 into `<game>/.shinki/backup/<id>/` (with `manifest.json`), and records `<game>/.shinki/patch-result.json`. Click **Restore latest patch** anytime to roll back (never overwrites patched files you manually edited later). In-place mode strictly forbids creating or modifying `.exe` files.
+4. **Verify & run**: Online patches verify original file fingerprints before writing. Any extra assets a script downloads must be declared in advance, served over HTTPS, and verified by SHA-256 before caching in `<game>/.shinki/patch/`.
+5. **Load patch receipt & check core capabilities**: If the patched directory includes a pending configuration receipt (such as font paths or required core capabilities), clicking **Load configuration** on the details page validates those requirements against the selected core's real capability bits (for example, newer Musica patches require `256`/`512`, and RFVP native-script patches require `64|128`) and saves the configuration—or prompts you to update an outdated core.
+
+Interested in writing or submitting a Luau patch? See the [Luau Patch Authoring & Sandbox API Guide](patch-authoring.md) and [Metadata & Patches](metadata.md).
+
+---
+
+## Data Directories & Save Management
+
+### Manager Application Data Directory
+
+Manager stores its database, installed cores, caches, filter models, and logs in a platform-specific data directory (on desktop, jump straight to it via **Settings → About → Open data folder**):
+
+| Platform | Default Application Data Directory |
+|---|---|
+| **Windows** | `%APPDATA%\Shinkirou\ShinkiEMU\data` |
+| **macOS** | `~/Library/Application Support/org.Shinkirou.ShinkiEMU` |
+| **Linux** | `$XDG_DATA_HOME/shinkiemu` (defaults to `~/.local/share/shinkiemu`) |
+| **Android** | App-private internal storage (e.g. `/data/user/0/org.shinkirou.shinkiemu/files`) |
+| **iOS** | `$HOME/Library/Application Support/org.shinkirou.shinkiemu` |
+| **OpenHarmony** | `<Ability filesDir>/ShinkiEMU` |
+
+On desktop, set the `SHINKI_EMU_DATA_DIR` environment variable to an **absolute path** for a portable data directory (on Android, this variable does not relocate the `cores/` native library directory).
+
+### Game Directory Layout & Save Exchange
+
+- Everything ShinkiEMU writes inside a game directory is kept strictly under **`<game>/.shinki/`** (such as `patch/`, `staging/`, `backup/`, `patch-result.json`, and first-party core saves), leaving original game files clean.
+- **Always close the running game completely before backing up or transferring saves between devices.**
+- For per-core save paths and original-executable compatibility, consult each core's page:
+  - First-party Musica saves (original and generic formats): [Musica Saves](cores/shinki-emu-musica.md#saves)
+  - Siglus save paths and `save_root`: [Siglus Saves and Keys](cores/siglus-rs.md#saves-and-keys)
+  - RFVP save paths and native-script isolation: [RFVP Save Paths and Format](cores/rfvp.md#save-paths-and-format)
+  - ADV32 original `SAVEDATA` exchange: [Shinki ADV32 Save Formats](cores/shinki-emu-adv32.md#save-formats)
+  - External cores (`ReMinori`, `cmvs-rs`, `ethornell-rs`, `sena-rs`, `art3m1s-core`, `impacto`, `renpy`, `kirikiroid2-web`, `krkr2`, `CrySirror`, and more) follow their upstream save rules—see [Core Concepts & Per-Core Notes](index.md#core-concepts--per-core-notes).

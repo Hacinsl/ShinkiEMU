@@ -1,33 +1,36 @@
 ---
 title: Sena
-description: Formats, native behavior and limits of Sena.
+description: Formats, platform support, native behavior, and save paths of the Sena (SoftPAL engine) core.
 ---
 
 # Sena
 
-`plugin_id: sena-rs` · Engine family: SoftPAL
+`plugin_id: sena-rs` · Engine family: SoftPAL (`softpal`)
 
-Upstream: [xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs). Adaptation fork: [Project-Shinkirou/sena-rs, shinki-save-policy branch](https://github.com/Project-Shinkirou/sena-rs/tree/shinki-save-policy); `Cargo.lock` pins its revision.
+## Overview
+
+| Field | Details |
+| --- | --- |
+| Core identity | `plugin_id: sena-rs` · Display name `Sena` · Engine family `softpal` |
+| Source & version | Upstream [xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs/tree/5ea58b0a02bd591b0267c8b48b6969147c76ccd3) (`main` @ `5ea58b0a`) · Adapter [Project-Shinkirou/sena-rs](https://github.com/Project-Shinkirou/sena-rs/tree/c49a8b202c753499d2f246781d6db92142a540f7) (`shinki` @ `c49a8b20`, `release_sequence = 3`); pinned revisions in [`build/core-producers.toml`](../../../build/core-producers.toml) and [`build/cores.toml`](../../../build/cores.toml) |
+| License | `MPL-2.0` (retains `LICENSE-MPL-2.0` and bundled font notice [`MS-PGothic.txt`](../../licenses/sena-rs/MS-PGothic.txt)) |
+| Desktop | Windows x64, Linux x64, macOS (Apple Silicon / Intel) |
+| Android | Not currently supported (the `sena-rs` adapter build script does not yet support Android targets) |
+| iOS | Bundled with iOS Manager as a signed Framework (standalone core packages are not supported) |
+| OpenHarmony | Not currently supported (native OpenHarmony host and core adapter not yet implemented) |
 
 ## Formats
 
-SoftPAL combines `SCRIPT.SRC` bytecode with `POINT.DAT` branch/call targets, `FILE.DAT` resource names, `TEXT.DAT` text and `MEM.DAT` initial data. The `Sv20` script header is 12 bytes and supplies an explicit entry PC. Instructions/data use little-endian words; extcall arguments must follow native pop order, not a documentation display order.
+SoftPAL interprets `SCRIPT.SRC` bytecode alongside `POINT.DAT` branch/call targets, `FILE.DAT` resource names, `TEXT.DAT` text, and `MEM.DAT` initial data. The `Sv20` header is 12 bytes and carries an explicit entry PC. Instructions and data use little-endian words; `extcall` pops arguments in native stack order rather than documentation display order.
 
 ## Native behavior and limits
 
-The fork owns the SoftPAL VM, wait semantics, native rendering/audio and saves. A successful native restore must leave subsequent saving enabled. The adapter exposes `text_language=jp/cn/tc`; native multilingual record selection preserves the original single-field Japanese behavior. Fonts come from native game paths or explicit native configuration, and render extent is requested through ABI v3.
+The fork owns the SoftPAL VM, wait semantics, native rendering/audio, and saves. A successful native load must keep subsequent saving enabled. The adapter exposes `text_language=jp/cn/tc`; multilingual field selection preserves the original single-field Japanese behavior. Fonts come from native game paths or explicit native configuration, and render extent is requested through ABI v3.
 
-At launch, the core checks for an actual native bootstrap and a valid `Sv20` entry point without relying on the game or executable name. That check does not establish compatibility for every SoftPAL title. Unknown external calls and indirect-memory paths must be assessed in the actual runtime.
+At launch, the core verifies that the game contains native startup assets and a valid `Sv20` entry point without relying on title or executable names. Passing probing does not establish compatibility for all SoftPAL titles; unknown external calls and indirect-memory paths still need verification during actual execution.
 
 ## Save paths
 
-Numbered native slots remain `<game>/save/saveNNN.dat`. Reverse-engineering notes
-identify the metadata `SaveFolder` as the directory used by
-`VmTask_WriteSystemDat`; for the shipped layout this writes
-`<game>/save/system.dat` (`reverse/GAME_VM_RE.md:489-492`,
-`reverse/IDB_CHANGELOG.md:782-801`). The fork's portable companions
-`system.ini`, `system_mem.bin`, `read_lines.bin`, and `history/` remain under
-`<game>/save/sena_rs/` because they are fork state, not files written by the
-original engine.
+Numbered native slots remain `<game>/save/saveNNN.dat`. Reverse-engineering notes confirm that the metadata `SaveFolder` is the directory used by `VmTask_WriteSystemDat`, which for shipped layouts writes `<game>/save/system.dat` (`reverse/GAME_VM_RE.md:489-492`, `reverse/IDB_CHANGELOG.md:782-801`). The fork's own files—`system.ini`, `system_mem.bin`, `read_lines.bin`, and `history/`—are fork state rather than files written by the original engine, so they remain under `<game>/save/sena_rs/`.
 
-See the [core directory](https://project-shinkirou.github.io/en/shinkiemu/cores/) for build/release status and [compatibility reports](https://project-shinkirou.github.io/en/shinkiemu/compatibility/) for specific releases. See also [Core ABI](../core-abi.md) and [User guide](../user-guide.md).
+See the [core directory](https://project-shinkirou.github.io/en/shinkiemu/cores/) for build and release status, and [compatibility reports](https://project-shinkirou.github.io/en/shinkiemu/compatibility/) for per-release test results. See also [Core ABI](../core-abi.md) and [User Guide](../user-guide.md).

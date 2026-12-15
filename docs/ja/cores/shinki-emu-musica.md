@@ -1,17 +1,29 @@
 ---
-title: Musica
-description: Musica のフォーマット、ネイティブ動作、制約。
+title: Shinki Musica
+description: ShinkiEMU 自社開発 Musica コアのフォーマット、対応プラットフォーム、フロントエンド鑑賞、セーブ規約、制約。
 ---
 
-# Musica
+# Shinki Musica
 
-`plugin_id: shinki.emu.musica` · エンジンファミリー: Musica
+`plugin_id: shinki.emu.musica` · エンジンファミリー: Musica（`musica`）
 
-ShinkiEMU リポジトリ内の自社コアで、独立した外部 fork はありません。実装は [Source/Families/shinki-emu-musica](https://github.com/Project-Shinkirou/ShinkiEMU/tree/main/Source/Families/shinki-emu-musica)、元のコミットは [ORIGINS](../../../ORIGINS.md) を参照してください。
+ShinkiEMU チームが独立したリポジトリで保守している自社開発コアであり、上流の外部エンジン fork はありません。実装は [Project-Shinkirou/shinki-emu-musica](https://github.com/Project-Shinkirou/shinki-emu-musica)、過去の由来コミットは [`ORIGINS.md`](../../../ORIGINS.md) を参照してください。
+
+## 概要
+
+| 項目 | 内容 |
+| --- | --- |
+| コア識別子 | `plugin_id: shinki.emu.musica` · 表示名 `Shinki Musica` · エンジンファミリー `musica` |
+| ソース・マニフェスト | 独立した自社リポジトリ [Project-Shinkirou/shinki-emu-musica](https://github.com/Project-Shinkirou/shinki-emu-musica)。ビルドとパッケージ宣言は [`build/cores.toml`](../../../build/cores.toml) を参照 |
+| ライセンス | `GPL-3.0-only`（`LICENSE-GPL-3.0`、`LICENSE-MIT`、`LICENSE-APACHE` および同梱の Noto Sans JP の SIL OFL ライセンスを添付） |
+| デスクトップ | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（単独の動的コア、`android_dynamic`: `minimum_release = "0.1.0-beta.6"`、`requires_context = true`） |
+| iOS | iOS Manager に署名済み Framework として同梱（単独コアパッケージ非対応） |
+| OpenHarmony | OpenHarmony Manager に署名済み HAP ライブラリ `libshinki_emu_core_musica.so` として同梱（単独コアパッケージの導入は非対応） |
 
 ## フォーマット
 
-リポジトリ内の Musica コアは PAZ とネイティブの SC を読み込み、分割アーカイブ、役割ごとの鍵、変換、上限付きの展開を扱います。プライベートな `key.toml` は `shinki.emu.musica.keys.v2` を使い、アルゴリズムのパラメーターと鍵をどちらも明示的に指定する必要があります。プローブで認識しても鍵がインストールされることはありません。標準のばらの SC と、設定した PNG の置き換えファイルは、ゲームのルートディレクトリ内に限られます。
+自社開発の Musica コアは PAZ とネイティブの SC を読み込み、分割アーカイブ、役割ごとの鍵、変換、上限付きの展開を扱います。プライベートな `key.toml` は `shinki.emu.musica.keys.v2` を使い、アルゴリズムのパラメーターと鍵をどちらも明示的に指定する必要があります。プローブで認識しても鍵がインストールされることはありません。標準のばらの SC と、設定した PNG の置き換えファイルは、ゲームのルートディレクトリ内に限られます。
 
 ## ネイティブ動作と制約
 
@@ -110,7 +122,7 @@ Musica は exe 名や作品名ではなく、オリジナル版のファイル�
 
 `directory` はゲームからの相対パス、または Documents を含むオリジナル版の絶対パスです。Documents の自動検索は行いません。`system_format` は `Rc4` または `Blowfish`、`extended` は復元済み拡張チェックポイント形式とスロット群を選び、作品名とは無関係です。`append_slot_prefix` は元ファイルにまだない追加シナリオ用の接頭辞を補います。`voice_keys` は設定順の最初の 5 人をネイティブ設定キーに対応付け、追加の人物はフロントエンド設定キーを使います。未対応の記述バージョンはエラーになります。
 
-元ファイルから分かる値を優先し、レジストリキー、追加の接頭辞、設定キー、コマンド周期を記述で補います。解決した記述は `.shinki/musica/save-identity.json` に保存し、スロット作成前でも再起動後の設定を維持します。フロントエンド設定の移行は前節を参照してください。旧 minori ディレクトリは移動せず、完全な識別情報を取得できない場合は `SHINKI_EMU_MUSICA_SAVE_CONFIG` で `native_save` の指定を求めます。
+元ファイルから分かる値を優先し、レジストリキー、追加の接頭辞、設定キー、コマンド周期を記述で補います。解決した記述は `.shinki/musica/save-identity.json` に保存し、スロット作成前でも再起動後の設定を維持します。フロントエンド設定の移行は前節を参照してください。旧 minori ディレクトリは移動せず、完全な識別情報を取得できない場合は `SHINKI_EMU_MUSICA_SAVE_CONFIG` で `native_save` の指定を求め、黙って切り替えて旧進行を隠すことはありません。
 
 Windows では `serial_key` が指す HKLM キーの ANSI `SerialCode` バイト列（最初の NUL まで）の CRC32 を使います。取得できない場合は明示的な `prefix`、検証済み圧縮ファイルのプレフィックス、最後に厳密照合なしのゼロを使います。4 バイトの値からレジストリキーや保存先を逆算することはできません。eden 形式なら `eden` / `edenPM`、`eden_en 1.00`、RC4、基本スロットを、Perseus 形式なら `perseus_`、`perseus 1.00`、Blowfish、拡張スロットとレジストリキーをリリース設定で指定します。コア内に作品表はありません。
 

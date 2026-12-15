@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.1
+description: マルチコア論理エンジン別既定設定、Steam/PC 版 MAGES. 検出と 0.4.0 全機能収録。
+---
+
 # ShinkiEMU Manager 0.4.1
 
 - **マルチコアのエンジン別グローバル既定設定と多言語対応**：コア管理ページでマルチコアパッケージ（CrySirror の 33 サブコア等）内の各論理エンジンごとに既定設定・リセット・フォント等のファイル選択（`shinki.emu.config_paths`）を行えるようになり、主要オプション項目の `zh-CN` / `ja` / `en` ローカライズに対応しました。

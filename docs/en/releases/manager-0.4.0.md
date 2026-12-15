@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.0
+description: OpenHarmony hardware acceleration, GPU backend watchdog, pure-WGSL filter suite, and shinki-pack mobile assembly.
+---
+
 # ShinkiEMU Manager 0.4.0
 
 - **OpenHarmony Hardware Acceleration & Native GPU Backend Selection**: Added OpenHarmony hardware acceleration via `wgpu 30.0.1` (`OhosNdkWindowHandle` EGL/GLES) + `slint 1.18.1` (`FemtoVGWGPURenderer`) with automatic `SoftwareRenderer` fallback. Switched default GPU backend priority to platform-native first (DX12 on Windows, Metal on macOS/iOS, Vulkan on Linux/Android) with a Settings switcher, startup crash-recovery watchdog, and active GPU adapter display.

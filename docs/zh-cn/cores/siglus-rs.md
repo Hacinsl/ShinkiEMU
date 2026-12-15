@@ -1,13 +1,23 @@
 ---
 title: Siglus
-description: Siglus 的格式、原生行为与限制。
+description: Siglus（siglus-rs）核心的格式、平台支持、原生行为与存档路径。
 ---
 
 # Siglus
 
-`plugin_id: siglus_rs` · 引擎家族: SiglusEngine
+`plugin_id: siglus_rs` · 引擎家族：SiglusEngine（`siglus`）
 
-[上游 04deac34](https://github.com/xmoezzz/siglus_rs/tree/04deac3433ded8b9847eb930cbdcf8249e2e39b5) · [适配器 87be569a](https://github.com/Project-Shinkirou/siglus_rs/tree/87be569a42c08296c8ed1d8f551bbb10dc6d416e) · Manager 的固定版本见 [build/core-producers.toml](../../../build/core-producers.toml)。
+## 信息总览
+
+| 项目 | 说明 |
+| --- | --- |
+| 核心标识 | `plugin_id: siglus_rs` · 显示名称 `siglus-rs` · 引擎家族 `siglus` |
+| 源码与版本 | 上游 [xmoezzz/siglus_rs](https://github.com/xmoezzz/siglus_rs/tree/5f358ef1360b0439e92aed2b749e8f25d8721954)（tag `1.0.0` @ `5f358ef1`） · 适配仓库 [Project-Shinkirou/siglus_rs](https://github.com/Project-Shinkirou/siglus_rs/tree/87be569a42c08296c8ed1d8f551bbb10dc6d416e)（`shinki-cjk-glyph-fallback` @ `87be569a`，`release_sequence = 4`）；固定版本见 [`build/core-producers.toml`](../../../build/core-producers.toml) 与 [`build/cores.toml`](../../../build/cores.toml) |
+| 许可证 | `MPL-2.0`（保留 `LICENSE-MPL-2.0`、`shinki/THIRD_PARTY_NOTICES.md`、`shinki/MODIFICATIONS.md`、`kira` MIT/Apache-2.0 声明及 `OFL-NotoSansSC.txt`） |
+| 桌面平台 | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（独立动态核心，`android_dynamic`: `minimum_release = 4`，`requires_context = true`） |
+| iOS | 随 iOS Manager 打包为签名 Framework（不支持独立核心包） |
+| OpenHarmony | 暂不支持（尚未实现原生 OpenHarmony 宿主与核心适配） |
 
 ## 格式
 
@@ -33,4 +43,4 @@ Android 独立核心的 Oboe 音频使用 NDK 的 `libc++_shared.so`，打包时
 
 核心不应用本地化启动器的机器码补丁。CJK 回退字体可以补缺字，但不能还原缺失的游戏字体。资源和运行兼容性须按具体发行版确认。
 
-构建/发布情况见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。
+构建与发布状态见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版实测结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。

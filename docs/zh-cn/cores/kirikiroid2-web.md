@@ -1,13 +1,23 @@
 ---
 title: KiriKiri / Kirikiroid2-web
-description: KiriKiri / Kirikiroid2-web 的格式、原生行为与限制。
+description: KiriKiri / Kirikiroid2-web 核心的格式、平台支持、原生行为与限制。
 ---
 
 # KiriKiri / Kirikiroid2-web
 
-`plugin_id: kirikiroid2-web` · 引擎家族: KiriKiri
+`plugin_id: kirikiroid2-web` · 引擎家族：KiriKiri（`krkr`）
 
-上游：[fenghengzhi/kirikiroid2-web](https://github.com/fenghengzhi/kirikiroid2-web)。适配 fork：[Project-Shinkirou/kirikiroid2-web 的 shinki 分支](https://github.com/Project-Shinkirou/kirikiroid2-web/tree/shinki)。
+## 信息总览
+
+| 项目 | 说明 |
+| --- | --- |
+| 核心标识 | `plugin_id: kirikiroid2-web` · 显示名称 `KiriKiri2` · 引擎家族 `krkr` |
+| 源码与版本 | 上游 [fenghengzhi/kirikiroid2-web](https://github.com/fenghengzhi/kirikiroid2-web/tree/2028cbccaa91498bd36f270d349ae711d0e8fed3)（`web` @ `2028cbcc`） · 适配仓库 [Project-Shinkirou/kirikiroid2-web](https://github.com/Project-Shinkirou/kirikiroid2-web/tree/6856ab4527478dc0aa7720d50a359a234e3b9e4c)（`shinki-common63` @ `6856ab45`，Android 宿主提交 `host_commit = f5f70f19`，`release_sequence = 4`）；固定版本见 [`build/core-producers.toml`](../../../build/core-producers.toml) 与 [`build/cores.toml`](../../../build/cores.toml) |
+| 许可证 | `(MIT OR Apache-2.0) AND LicenseRef-KiriKiri2`（保留 `LICENSE`、`shinki/README.md` 及随附的 `layerExImage`、`DroidSansFallback`、`libbpg`、`minizip`、`UnRAR`、`FMOD` 等声明） |
+| 桌面平台 | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（独立动态核心，`android_dynamic`: `minimum_release = 3`，`requires_context = true`；配套 Java/JNI 宿主随 Manager APK 打包并由 `host_commit` 校验） |
+| iOS | 暂不支持（iOS KiriKiri 集成由独立候选负责，当前未纳入此发布；iOS 端可使用 [`krkr2`](krkr2.md)） |
+| OpenHarmony | 暂不支持（尚未实现原生 OpenHarmony 宿主与核心适配） |
 
 ## 格式
 
@@ -19,4 +29,4 @@ C++ 核心直接导出统一 ABI，保留原生 VM、渲染、字体、菜单和
 
 完整包需要真实原生依赖和所需资源，不能只交付 Rust binding 库。FFmpeg 3.3.9 动态链接，仍须满足对应源码和重链接义务。能加载 XP3 不代表第三方原生插件或特定发行版归档过滤器已经兼容。
 
-构建/发布情况见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。
+构建与发布状态见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版实测结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。

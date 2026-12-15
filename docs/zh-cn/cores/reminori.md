@@ -1,13 +1,23 @@
 ---
 title: ReMinori
-description: ReMinori 的格式、原生行为与限制。
+description: ReMinori 核心的格式、平台支持、原生行为与存档互通说明。
 ---
 
 # ReMinori
 
-`plugin_id: ReMinori` · 引擎家族: Musica
+`plugin_id: ReMinori` · 引擎家族：Musica（`musica`）
 
-上游：[luoyily/ReMinori](https://github.com/luoyily/ReMinori)。适配 fork：[Project-Shinkirou/ReMinori 的 shinki 分支](https://github.com/Project-Shinkirou/ReMinori/tree/shinki)。
+## 信息总览
+
+| 项目 | 说明 |
+| --- | --- |
+| 核心标识 | `plugin_id: ReMinori` · 显示名称 `ReMinori` · 引擎家族 `musica` |
+| 源码与版本 | 上游 [luoyily/ReMinori](https://github.com/luoyily/ReMinori/tree/79b00990324404bfbd496e7fa76c690cf040f744)（`main` @ `79b00990`） · 适配仓库 [Project-Shinkirou/ReMinori](https://github.com/Project-Shinkirou/ReMinori/tree/7d025f4aa2338f3d89064f193036e54c305f712c)（`shinki-save-policy` @ `7d025f4a`，`release_sequence = 1`）；固定版本见 [`build/core-producers.toml`](../../../build/core-producers.toml) 与 [`build/cores.toml`](../../../build/cores.toml) |
+| 许可证 | `AGPL-3.0-only`（保留 `LICENSE`、`MODIFICATIONS.md`） |
+| 桌面平台 | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | 暂不支持（ReMinori 适配器构建脚本尚未支持 Android） |
+| iOS | 随 iOS Manager 打包为签名 Framework（不支持独立核心包） |
+| OpenHarmony | 暂不支持（尚未实现原生 OpenHarmony 宿主与核心适配） |
 
 ## 格式
 
@@ -25,6 +35,6 @@ ReMinori 是独立的 Musica 实现。它的原生 PAZ reader 处理 0/1/2 版�
 
 如果在 beta.1/beta.2 中手动选择过 `save_directory`，请将其中的文件手动复制到当前使用的 `userdata/` 目录，不要覆盖已有文件。
 
-面向 eden 的实现不能推广到全部 minori 作品和发行版。它不替代[仓库内 Musica 核心](shinki-emu-musica.md)的执行器，两者配置与存档身份独立。ReMinori 保留上游 AGPL-3.0 义务。
+面向 eden 的实现不能推广到全部 minori 作品和发行版。它不替代[自研 Musica 核心](shinki-emu-musica.md)的执行器，两者配置与存档身份独立。ReMinori 保留上游 `AGPL-3.0-only` 义务。
 
-构建/发布情况见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。
+构建与发布状态见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版实测结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。

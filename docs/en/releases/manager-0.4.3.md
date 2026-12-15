@@ -1,5 +1,6 @@
 ---
 title: ShinkiEMU Manager 0.4.3
+description: Linux x86_64 AppImage packaging, verified desktop in-app update downloads, and dedicated core capability display.
 ---
 
 # ShinkiEMU Manager 0.4.3

@@ -1,13 +1,23 @@
 ---
 title: Sena
-description: Sena のフォーマット、ネイティブ動作、制約。
+description: Sena（SoftPAL エンジン）コアのフォーマット、対応プラットフォーム、ネイティブ動作、セーブパス。
 ---
 
 # Sena
 
-`plugin_id: sena-rs` · エンジンファミリー: SoftPAL
+`plugin_id: sena-rs` · エンジンファミリー: SoftPAL（`softpal`）
 
-上流：[xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs)。アダプターは [Project-Shinkirou/sena-rs の shinki-save-policy ブランチ](https://github.com/Project-Shinkirou/sena-rs/tree/shinki-save-policy)にあり、リビジョンは `Cargo.lock` で固定しています。
+## 概要
+
+| 項目 | 内容 |
+| --- | --- |
+| コア識別子 | `plugin_id: sena-rs` · 表示名 `Sena` · エンジンファミリー `softpal` |
+| ソース・バージョン | 上流 [xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs/tree/5ea58b0a02bd591b0267c8b48b6969147c76ccd3)（`main` @ `5ea58b0a`） · 適応リポジトリ [Project-Shinkirou/sena-rs](https://github.com/Project-Shinkirou/sena-rs/tree/c49a8b202c753499d2f246781d6db92142a540f7)（`shinki` @ `c49a8b20`、`release_sequence = 3`）。固定リビジョンは [`build/core-producers.toml`](../../../build/core-producers.toml) および [`build/cores.toml`](../../../build/cores.toml) を参照 |
+| ライセンス | `MPL-2.0`（`LICENSE-MPL-2.0` および同梱フォント表記 [`MS-PGothic.txt`](../../licenses/sena-rs/MS-PGothic.txt) を保持） |
+| デスクトップ | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | 未対応（`sena-rs` アダプターのビルドスクリプトが Android ターゲット未対応） |
+| iOS | iOS Manager に署名済み Framework として同梱（単独コアパッケージ非対応） |
+| OpenHarmony | 未対応（ネイティブの OpenHarmony ホストおよびコア適応は未実装） |
 
 ## フォーマット
 

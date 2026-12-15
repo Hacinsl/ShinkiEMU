@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.8
+description: パッチ機能ビット検証、Android 向け CMVS 追加と全プラットフォーム配布内容。
+---
+
 # ShinkiEMU Manager 0.1.0-beta.8
 
 新しい Musica パッチには Musica コア beta.5 以降が必要です。Manager は実際に読み込んだコアのネイティブ機能を確認し、不足する場合は更新を案内します。Yorino は機能ビット 256 と 512 の両方を必要とします。

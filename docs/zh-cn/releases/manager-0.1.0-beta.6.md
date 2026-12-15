@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.6
+description: Musica 切换至原版 .sav 存档格式，新增 iOS 静态集成测试包。
+---
+
 # ShinkiEMU Manager 0.1.0-beta.6
 
 Musica 的手动存档、快速存档和自动存档改用 eden/Perseus 原生 `.sav` 槽位及配套 `.png` 缩略图。旧测试版 `.asav` 文件不兼容，仍留在原目录，不读取、转换、移动或删除。

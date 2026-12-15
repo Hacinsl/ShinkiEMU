@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.3.0
+description: Multi-keyword search & filtering, 45 classic visual novel engine detectors, and stability fixes.
+---
+
 # ShinkiEMU Manager 0.3.0
 
 - Upgraded search and filtering across the library, Cores, and Patch pages: multi-term AND search across titles, aliases, localized titles, developers, tags, folder names, engine families, cores, and VNDB/release IDs; library filters by engine, playability, compatibility, metadata link status, and play status; active filter badges and one-click reset.

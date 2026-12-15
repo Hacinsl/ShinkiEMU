@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.5
+description: 新增实验性 OpenHarmony arm64 HAP 打包与 Slint 原生宿主集成。
+---
+
 # ShinkiEMU Manager 0.1.0-beta.5
 
 本次预发布在现有 Manager 平台之外新增实验性 OHOS arm64 HAP，集成 Slint 管理界面及 OpenHarmony 原生窗口、输入、音频和 WebView 宿主。

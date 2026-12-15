@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.0
+description: OpenHarmony ハードウェア加速、GPU バックエンド監視、純 WGSL フィルター群と shinki-pack モバイル組み込み。
+---
+
 # ShinkiEMU Manager 0.4.0
 
 - **OpenHarmony ハードウェアアクセラレーションとネイティブ GPU バックエンド優先選択**：`wgpu 30.0.1`（EGL/GLES）と `slint 1.18.1`（`FemtoVGWGPURenderer`）による OpenHarmony ハードウェア描画（自動ソフトウェアフォールバック付き）を導入。各プラットフォームでネイティブ GPU バックエンドを既定優先とし、設定画面での切り替え、起動クラッシュ自動復旧ウォッチドッグ、現在の GPU アダプタ表示を追加しました。

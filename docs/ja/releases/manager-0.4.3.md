@@ -1,5 +1,6 @@
 ---
 title: ShinkiEMU Manager 0.4.3
+description: Linux x86_64 AppImage 移行、デスクトップ版ハッシュ検証付き更新ダウンロードとコア機能個別表示。
 ---
 
 # ShinkiEMU Manager 0.4.3

@@ -1,13 +1,23 @@
 ---
 title: Sena
-description: Sena 的格式、原生行为与限制。
+description: Sena（SoftPAL 引擎）核心的格式、平台支持、原生行为与存档路径。
 ---
 
 # Sena
 
-`plugin_id: sena-rs` · 引擎家族: SoftPAL
+`plugin_id: sena-rs` · 引擎家族：SoftPAL（`softpal`）
 
-上游：[xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs)。适配 fork 为 [Project-Shinkirou/sena-rs 的 shinki-save-policy 分支](https://github.com/Project-Shinkirou/sena-rs/tree/shinki-save-policy)，提交由 `Cargo.lock` 固定。
+## 信息总览
+
+| 项目 | 说明 |
+| --- | --- |
+| 核心标识 | `plugin_id: sena-rs` · 显示名称 `Sena` · 引擎家族 `softpal` |
+| 源码与版本 | 上游 [xmoezzz/sena-rs](https://github.com/xmoezzz/sena-rs/tree/5ea58b0a02bd591b0267c8b48b6969147c76ccd3)（`main` @ `5ea58b0a`） · 适配仓库 [Project-Shinkirou/sena-rs](https://github.com/Project-Shinkirou/sena-rs/tree/c49a8b202c753499d2f246781d6db92142a540f7)（`shinki` @ `c49a8b20`，`release_sequence = 3`）；固定版本见 [`build/core-producers.toml`](../../../build/core-producers.toml) 与 [`build/cores.toml`](../../../build/cores.toml) |
+| 许可证 | `MPL-2.0`（保留 `LICENSE-MPL-2.0` 与随附字体声明 [`MS-PGothic.txt`](../../licenses/sena-rs/MS-PGothic.txt)） |
+| 桌面平台 | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | 暂不支持（`sena-rs` 适配器构建脚本尚未支持 Android 目标） |
+| iOS | 随 iOS Manager 打包为签名 Framework（不支持独立核心包） |
+| OpenHarmony | 暂不支持（尚未实现原生 OpenHarmony 宿主与核心适配） |
 
 ## 格式
 
@@ -23,4 +33,4 @@ fork 拥有 SoftPAL VM、等待语义、原生渲染/音频和存档。原生读
 
 编号原生存档仍为 `<game>/save/saveNNN.dat`。逆向记录确认，元数据里的 `SaveFolder` 就是 `VmTask_WriteSystemDat` 使用的目录；按发行版的目录结构，它写入 `<game>/save/system.dat`（`reverse/GAME_VM_RE.md:489-492`、`reverse/IDB_CHANGELOG.md:782-801`）。fork 自带的 `system.ini`、`system_mem.bin`、`read_lines.bin` 和 `history/` 不是原引擎写的文件，属于 fork 状态，所以仍放在 `<game>/save/sena_rs/`。
 
-构建/发布情况见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。
+构建与发布状态见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版实测结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。

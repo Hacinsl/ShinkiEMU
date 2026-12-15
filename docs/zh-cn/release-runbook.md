@@ -1,17 +1,17 @@
 ---
 title: 发布与维护手册
-description: Cargo 打包、签名、发布条件和历史交付记录。
+description: Cargo 打包、签名、两阶段移动端发布流程、发布条件和历史交付记录。
 ---
 
 # 发布与维护手册
 
-本地构建和测试见[从源码构建](build-and-release.md)。本手册记录 Cargo 打包流程、签名、发布条件和历史交付。
+本地构建和测试见[从源码构建](build-and-release.md)。本手册记录 Cargo 打包流程、签名、两阶段移动端装配、发布条件和历史交付。
 
 [游戏目录中的磁盘布局](build-and-release.md#游戏目录中的磁盘布局)同时适用于本地构建和发行包。
 
 ## 打包与发布
 
-Manager 的 `package` 构建并打包宿主，不构建核心。各核心由所属仓库的 CI 构建，按目标生成独立包或已链接的签名宿主输入。独立包仍使用 ABI v3、`core.json` 和逐文件哈希；许可、对应源码和重链接要求不变。打包前先安装 `cargo-about`。
+Manager 的 `package` 构建并打包宿主，不构建核心。各核心由所属仓库的 CI 构建，按目标生成独立的 v2 核心包（含 `core.json`、ABI v3 原生库与逐文件 SHA-256）。许可、对应源码和重链接要求仍适用于实际交付的二进制文件。打包前先安装 `cargo-about`。
 
 ```sh
 cargo xtask package --target x86_64-pc-windows-msvc --manager --version 0.1.0-qa.1 --out .work/manager-package
@@ -21,26 +21,34 @@ cargo xtask package --target x86_64-unknown-linux-gnu --manager --version 0.1.0-
 
 测试构建使用不同的 SemVer，例如 `0.1.0-qa.1`。Gradle 首次同步成功后，可设置 `SHINKI_EMU_GRADLE_OFFLINE=1` 离线打包。
 
-Android Manager 通用 APK 包含两个 ABI。测试包与发行包均使用生产证书签名。缺少签名材料时，可用 cargo-ndk 编译 Manager 原生库。APK 随附 KiriKiri 的 Java 宿主，动态核心作为独立 ZIP 交付。
+### 桌面端与 Android
 
-从官方目录下载核心，或导入兼容的本地核心 ZIP。安装后重启 Manager。
+Android Manager 通用 APK 包含 `arm64-v8a` 与 `x86_64` 两个 ABI。测试包与发行包均使用生产证书签名；缺少签名材料时，可用 cargo-ndk 编译 Manager 原生库。APK 随附 KiriKiri 的 Java 宿主，动态核心作为各架构独立 ZIP 交付。
 
-两个 KiriKiri fork 分别生成 Java、AIDL、JAR 和许可文件。Manager 打包前从 `SHINKI_EMU_CORE_INPUTS` 读取输入，用 `SHINKI_EMU_CORE_INPUT_LOCK` 核对回执和文件哈希，再核对 `build/core-producers.toml` 中各自的 `host_commit`。
-APK 通过随包适配器转发生命周期事件。核心专用 JNI 留在适配器内，原生核心在启用时仍通过现有 `AndroidContextV1` 获取进程级上下文。
+两个 KiriKiri fork 分别生成 Java、AIDL、JAR 和许可文件。Manager 打包前从 `SHINKI_EMU_CORE_INPUTS` 读取输入，用 `SHINKI_EMU_CORE_INPUT_LOCK` 核对回执和文件哈希，再核对 [`build/core-producers.toml`](../../build/core-producers.toml) 中各自的 `host_commit`。APK 通过随包适配器转发生命周期事件；核心专用 JNI 留在适配器内，原生核心在启用时仍通过 `AndroidContextV1` 获取进程级上下文。
 
-分仓切换先发布 Manager；确认 Manager 发布可访问，再由各核心仓库发布已验收的目标包。在目录中新增对应组织仓库的公开 URL、大小和 SHA-256。不要覆盖旧标签、资产或已有序号。
+打包 APK 时，`cargo xtask package` 核对[生产证书](../../Platforms/Android/production-certificate.sha256)、包名 `org.shinkirou.shinkiemu`、指定的 `versionName` 和 `versionCode`，以及 `minSdk` 28。用 `SHINKI_EMU_ANDROID_VERSION_CODE` 指定严格高于上一公开 APK 的值。密钥库和密码通过[签名环境变量](../../xtask/README.md#android-signing)提供。
 
-打包 APK 时，`cargo xtask package` 核对[生产证书](../../Platforms/Android/production-certificate.sha256)、包名 `org.shinkirou.shinkiemu`、指定的 `versionName` 和 `versionCode`，以及 `minSdk` 28。用 `SHINKI_EMU_ANDROID_VERSION_CODE` 指定高于上一公开 APK 的值。密钥库和密码通过[签名环境变量](../../xtask/README.md#android-signing)提供。
+桌面端和 Android 用户可从官方目录下载核心，或导入兼容的本地核心 ZIP，安装后重启 Manager 生效。
 
-macOS 产出 `.app`。iOS 模拟器 `.app` 和真机 `*-device-sideload.ipa` 使用 ad hoc 签名。真机 IPA 不内置描述文件，接收方用自己的签名身份和描述文件重签应用与内置 Framework 后侧载。Manager 只消费各核心仓库的已链接输入，分别核对宿主提交、核心来源和文件哈希。
+### 两阶段移动端发布（iOS 与 OpenHarmony）
 
-打包时用 `SHINKI_EMU_MANAGER_FEATURES` 追加 Cargo feature，以逗号分隔。OHOS 的 ARM64 HAP 随包提供独立的 Musica 库，使用 OpenHarmony SDK 测试 PKI 签名；x86_64 HAP 仍仅用于本地 QA。
+自 Manager `0.4.0` 起，iOS 与 OpenHarmony 改为**两阶段发布与装配流程**：
 
-按[组织的发行标签规则](https://github.com/Project-Shinkirou/.github/blob/main/CHARTER.md#发行标签)命名：Manager 和自研核心直接用 SemVer，外部核心用 `<上游版本>-shinki-<维护序号>`。外部核心包和目录仍保留完整的来源、摘要与审查序号。
+1. **Manager 发布 0 核心基础包**：`cargo xtask package`、`cargo xtask release` 与发布工作流在 iOS/OHOS 上统一使用 `--bundled-cores none`，直接交付不含原生核心的基础 `.ipa` 与 `.hap`。macOS 产出 `.app`（发行时合成为 Universal DMG），iOS 模拟器产出 ad hoc 签名 `.app`，iOS 真机产出不含描述文件的 ad hoc 签名 `*-device-sideload.ipa`；OHOS ARM64 产出使用 OpenHarmony SDK 测试 PKI 签名的 0 核心基础 HAP（x86_64 HAP 仍仅用于本地 QA）。
+2. **按需装配原生核心**：使用本机工具 `shinki-pack`（`cargo build --locked --release -p shinki-emu-pack`）或手动工作流 [`.github/workflows/assemble-mobile.yml`](../../.github/workflows/assemble-mobile.yml)（`Assemble mobile bundle`），将各核心仓库独立发布的同目标 v2 核心 ZIP 装配进基础 `.ipa` / `.hap` 并执行签名与 `shinki-pack verify` 完整性校验。iOS 真机侧载前，接收方仍须用自己的签名身份和描述文件重签应用及全部内置 Framework。详细步骤见[移动端游玩与装配指南](mobile-guide.md)。
+
+[`build/cores.toml`](../../build/cores.toml) 中当前声明的 `ohos_hap` 核心共有 4 个：`shinki.emu.musica`、`shinki.emu.cmvs`、`shinki.emu.adv32` 与 `shinki.emu.lucifen`（后三项限定 `arm64-v8a`），均可通过 `shinki-pack` 或 `assemble-mobile.yml` 装配进基础 HAP。
+
+分仓切换与日常迭代先发布 Manager；确认 Manager 发布可访问，再由各核心仓库发布已验收的目标包，并在目录中新增对应组织仓库的公开 URL、大小和 SHA-256。不要覆盖旧标签、资产或已有序号。
+
+打包时用 `SHINKI_EMU_MANAGER_FEATURES` 追加 Cargo feature，以逗号分隔。
+
+按[组织的发行标签规则](https://github.com/Project-Shinkirou/.github/blob/main/CHARTER.md#release-tags)命名：Manager 和自研核心直接用 SemVer，外部核心用 `<上游版本>-shinki-<维护序号>`。外部核心包和目录仍保留完整的来源、摘要与审查序号。
 
 ### 通过 tag 发布 Manager
 
-在私有输入仓准备[同名 tag 与锁定输入](../../xtask/README.md#private-mobile-build-inputs)。Android、iOS 真机和 OHOS 分别用 GitHub 托管 Linux、macOS 和 Windows 构建，不注册本地工作站。
+在私有输入仓准备[同名 tag 与锁定输入](../../xtask/README.md#private-mobile-build-inputs)（当前 0 核心 iOS/OHOS 发布仅需准备 Android KiriKiri 宿主输入 ZIP 与 `mobile-inputs.json`）。Android、iOS 真机和 OHOS 分别用 GitHub 托管 Linux、macOS 和 Windows 构建，不注册本地工作站。
 
 `manager-mobile-release` 仅允许 tag。私有输入仓的只读部署密钥和 Android 生产签名存为环境 secret。OHOS 参照 [HarmonyOS CI 示例](https://github.com/harmonyos-dev/harmonyos-github-action-example)，在 GitHub 托管 Windows runner 上按固定哈希下载 HarmonyOS 命令行 SDK，并生成 SDK 测试签名；不依赖本地 DevEco Studio。
 
@@ -54,7 +62,7 @@ git tag -a "$VERSION" -m "ShinkiEMU Manager $VERSION"
 git push origin "refs/tags/$VERSION"
 ```
 
-七个构建目标通过后，CI 自动公开六个 `ShinkiEMU-Manager-*` 文件：Windows ZIP、Linux x86_64 AppImage、macOS Universal DMG、Android 双 ABI 正式签名 APK、iOS 真机 IPA 与 OHOS ARM64 测试签名 HAP。DMG 内含 ad hoc 签名应用与 Applications 快捷方式，不做 Apple 公证。iOS 模拟器可继续用 `cargo xtask package` 测试，不进入 Release。任务失败应修正配置后重跑，不移动已公开 tag。
+七个构建目标通过后，CI 自动公开六个 `ShinkiEMU-Manager-*` 文件：Windows ZIP、Linux x86_64 AppImage、macOS Universal DMG、Android 双 ABI 正式签名 APK、iOS 真机 0 核心基础 IPA 与 OHOS ARM64 0 核心基础测试签名 HAP。DMG 内含 ad hoc 签名应用与 Applications 快捷方式，不做 Apple 公证。iOS 模拟器可继续用 `cargo xtask package` 测试，不进入 Release。如需向该发行附加已装配核心的移动端包，可在对应核心包发布后手动运行 `assemble-mobile.yml`（按需勾选 `publish_to_release`）。任务失败应修正配置后重跑，不移动已公开 tag。
 
 ### 通过 tag 发布独立核心
 
@@ -64,7 +72,17 @@ git push origin "refs/tags/$VERSION"
 
 ## 发布历史
 
-发布说明：[beta.4](releases/manager-0.1.0-beta.4.md)、[beta.5](releases/manager-0.1.0-beta.5.md)、[beta.6](releases/manager-0.1.0-beta.6.md)、[beta.8](releases/manager-0.1.0-beta.8.md)。
+全部发布说明：[0.4.3](releases/manager-0.4.3.md)、[0.4.1](releases/manager-0.4.1.md)、[0.4.0](releases/manager-0.4.0.md)、[0.3.0](releases/manager-0.3.0.md)、[0.1.2](releases/manager-0.1.2.md)、[0.1.0-beta.8](releases/manager-0.1.0-beta.8.md)、[0.1.0-beta.6](releases/manager-0.1.0-beta.6.md)、[0.1.0-beta.5](releases/manager-0.1.0-beta.5.md)、[0.1.0-beta.4](releases/manager-0.1.0-beta.4.md)。
+
+### 近期正式发行摘要（0.1.2 – 0.4.3）
+
+- **Manager [0.4.3](releases/manager-0.4.3.md)**：Linux x86_64 改用 AppImage 分发；桌面端在 Manager 内下载更新时按 GitHub 发行记录校验文件大小与 SHA-256；核心详情单列能力并明确标注 CPU 帧输出，系统设置补齐常规、显示与诊断分组标题。同期 ADV32 `0.1.7` 与 CMVS `0.1.0-beta.11` 由各自核心仓库独立发布。
+- **Manager [0.4.1](releases/manager-0.4.1.md)**：支持为多核心包（如 CrySirror 的 33 个子核心）下的每个逻辑子核心分别配置和重置全局默认值，并接入 `shinki.emu.config_paths` 校验与常用字段中/日/英三语本地化；新增 Steam/PC 版 MAGES. 作品识别（`USRDIR/script.mpk` + `USRDIR/system.mpk` 与 `data/script.cpk` + `data/mes00.cpk`，配套 `impacto 1.0.0-shinki-11`）；完整包含 0.4.0 全部图形、滤镜与两阶段装配升级。
+- **Manager [0.4.0](releases/manager-0.4.0.md)**：OpenHarmony 接入 `wgpu 30.0.1` + `FemtoVGWGPURenderer` 硬件加速与异常软件回退；默认图形后端改为平台原生优先并新增启动崩溃回退看门狗；打通 Android/OHOS 同线程零回读 `GpuStage` 与 `GpuSceneServiceV3` 资源加载期按资产 GPU 过滤；内置纯 WGSL 滤镜套件大幅扩容（`realesr-animevideov3`、`Anime4K v4.0.1` 全套、`xBRZ`、AMD FSR 1.0、`Deband`、`SharpBilinear`）；引入 `shinki-pack` 与两阶段移动端发布流程（发布 0 核心基础 `.ipa`/`.hap`）；修复本地库扫描嵌套 SQLite 事务崩溃与单游戏隔离。
+- **Manager [0.3.0](releases/manager-0.3.0.md)**：全面升级游戏库、核心页与补丁页的多关键词组合搜索和筛选；新增 45 款经典视觉小说引擎识别规则；游戏画面默认自适应窗口显示；修复 Windows 运行游戏后退出触发 `nvoglv64.dll` 访问冲突的问题并恢复桌面 Release stdout 日志输出。
+- **Manager [0.1.2](releases/manager-0.1.2.md)**：游戏内「画面滤镜」菜单新增性能叠加层；移动端底部面板和桌面侧面板加入开合动画并遵循「减少动态效果」设置；Android 优先请求无缝转屏；核心页改用独立详情面板并优先使用系统字体。本次发布桌面端、Android 正式签名 APK 与实验性 OHOS 包，跳过 iOS 构建。
+
+### 历史 Beta 与早期核心交付记录
 
 **历史发行版：Manager 0.1.0-beta.8。** tag [`manager-v0.1.0-beta.8`](https://github.com/Project-Shinkirou/ShinkiEMU/releases/tag/manager-v0.1.0-beta.8) 指向源码提交 [`051a05bceff139e60ef6f973781ffa1f093fb2fc`](https://github.com/Project-Shinkirou/ShinkiEMU/commit/051a05bceff139e60ef6f973781ffa1f093fb2fc)。本版于 2026 年 11 月 3 日 07:04:31 UTC 公开，共有 19 个资产：九个平台包、九份对应源码包和 OHOS 交接记录。[同提交 CI](https://github.com/Project-Shinkirou/ShinkiEMU/actions/runs/41543961859) 全矩阵通过，[OHOS 交接 gate](https://github.com/Project-Shinkirou/ShinkiEMU/actions/runs/41576487998) 也已通过。
 

@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.1
+description: Multi-core per-engine global defaults, Steam/PC MAGES. detection, and full 0.4.0 upgrades.
+---
+
 # ShinkiEMU Manager 0.4.1
 
 - **Multi-Core Per-Engine Global Defaults & Localized Options**: Core Management now lets you select, configure, and reset global defaults independently for each logical engine inside a multi-core package (such as CrySirror's 33 sub-cores), including global file picking/validation via `shinki.emu.config_paths` and localized `zh-CN` / `ja` / `en` labels for common core options.

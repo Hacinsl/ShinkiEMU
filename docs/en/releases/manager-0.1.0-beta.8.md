@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.8
+description: Patch capability validation, Android CMVS inclusion, and cross-platform delivery notes.
+---
+
 # ShinkiEMU Manager 0.1.0-beta.8
 
 New Musica patches require Musica core beta.5 or later. Manager checks the actual loaded core's native capabilities and prompts for a core update when requirements are missing. Yorino requires both capability bits 256 and 512.

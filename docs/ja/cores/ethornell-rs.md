@@ -1,13 +1,23 @@
 ---
 title: Ethornell / BGI
-description: Ethornell / BGI のフォーマット、ネイティブ動作、制約。
+description: Ethornell / BGI コアのフォーマット、対応プラットフォーム、ネイティブ動作、制約。
 ---
 
 # Ethornell / BGI
 
-`plugin_id: ethornell-rs` · エンジンファミリー: Ethornell / BGI
+`plugin_id: ethornell-rs` · エンジンファミリー: Ethornell / BGI（`ethornell`）
 
-上流：[xmoezzz/ethornell-rs](https://github.com/xmoezzz/ethornell-rs)。適応 fork：[Project-Shinkirou/ethornell-rs の shinki ブランチ](https://github.com/Project-Shinkirou/ethornell-rs/tree/shinki)。
+## 概要
+
+| 項目 | 内容 |
+| --- | --- |
+| コア識別子 | `plugin_id: ethornell-rs` · 表示名 `ethornell-rs` · エンジンファミリー `ethornell` |
+| ソース・バージョン | 上流 [xmoezzz/ethornell-rs](https://github.com/xmoezzz/ethornell-rs/tree/b1d5f3a0038fdcb272d1b307db9c63a4a76fadfa)（`main` @ `b1d5f3a0`） · 適応リポジトリ [Project-Shinkirou/ethornell-rs](https://github.com/Project-Shinkirou/ethornell-rs/tree/e64c2b168f9bf06095dda915b3e9dc8b48b8f966)（`shinki` @ `e64c2b16`、`release_sequence = 9`）。固定リビジョンは [`build/core-producers.toml`](../../../build/core-producers.toml) および [`build/cores.toml`](../../../build/cores.toml) を参照 |
+| ライセンス | `MPL-2.0`（`LICENSE-MPL-2.0`、`MODIFICATIONS.md` を保持） |
+| デスクトップ | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（単独の動的コア、`android_dynamic`: `minimum_release = 2`、`requires_context = true`） |
+| iOS | iOS Manager に署名済み Framework として同梱（単独コアパッケージ非対応） |
+| OpenHarmony | 未対応（ネイティブの OpenHarmony ホストおよびコア適応は未実装） |
 
 ## フォーマット
 

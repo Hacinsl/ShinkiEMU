@@ -1,17 +1,17 @@
 ---
 title: Headless execution
-description: Windowless core acceptance, replay, baseline comparisons and Manager UI screenshots.
+description: Windowless core acceptance, input replay, baseline comparisons, and Manager UI screenshots.
 ---
 
 # Headless execution and Manager screenshots
 
-The shared runner drives automated core frame acceptance and Manager UI screenshots using Manager's C ABI v3 loader, native session owner and immutable CPU frame leases. Scripts use the existing `roukaku.user_input_sequence.v1` messages from `roukaku-headless-protocol` at the workspace's pinned RoukakuEngine revision.
+`shinki-emu-headless` drives automated core acceptance and documentation/portal UI screenshots using Manager's C ABI v3 loader, native session owner, and immutable CPU frame leases. Input scripts directly use `roukaku.user_input_sequence.v1` from `roukaku-headless-protocol` at the workspace's pinned RoukakuEngine revision without introducing a second input protocol.
 
 | Use case | Standalone runner | Manager subcommand |
 |---|---|---|
-| Core frame acceptance &amp; input replay | `shinki-emu-headless run ...` | `shinki-emu-manager headless ...` |
+| Core frame acceptance & input replay | `shinki-emu-headless run ...` | `shinki-emu-manager headless ...` |
 | PNG pixel baseline comparison | `shinki-emu-headless compare ...` | — |
-| Capture Manager light/dark UI shots | `shinki-emu-headless ui ...` | `shinki-emu-manager headless-ui ...` |
+| Capture Manager light/dark trilingual UI shots | `shinki-emu-headless ui ...` | `shinki-emu-manager headless-ui ...` |
 
 > [!NOTE]
 > The historical [Manager `0.1.0-beta.8` packages](https://github.com/Project-Shinkirou/ShinkiEMU/releases/tag/manager-v0.1.0-beta.8) did not include the standalone executable. Build the runner from source using the commands below.
@@ -24,54 +24,72 @@ cargo test --locked -p shinki-emu-headless
 cargo clippy --locked -p shinki-emu-headless --all-targets -- -D warnings
 ```
 
-The standalone runner and desktop `shinki-emu-manager headless` both take a core ZIP, unpacked core directory or dynamic library path in `--core`. Build the standalone runner with `--no-default-features` to omit the Manager UI. Manager exposes UI snapshots through `headless-ui`.
+Both the standalone runner and desktop `shinki-emu-manager headless` accept a core ZIP, unpacked core directory, or dynamic library path in `--core`. ZIP dependencies stay beside the extracted native library, matching Manager's layout. Build the standalone runner with `--no-default-features` to omit the Manager UI; Manager exposes UI screenshots through `headless-ui`.
 
 ## Core acceptance and captures
 
 ```powershell
-shinki-emu-headless run --core core-package.zip --game-dir C:/Games/MyGame --frames 180 --output artifacts/acceptance
-shinki-emu-headless run --core cores/shinki_emu_rfvp --game-dir C:/Games/MyGame --duration-ms 5000 --capture-frame 1,60,180 --capture-ms 2500 --output artifacts/capture
-shinki-emu-headless run --core core-package.zip --game-dir C:/Games/MyGame --frames 180 --output artifacts/comparison --baseline artifacts/capture
-shinki-emu-headless compare --actual artifacts/comparison/frame-000180.png --baseline artifacts/capture/frame-000180.png --max-channel-delta 4 --changed-pixel-ratio 0.001
+shinki-emu-headless run --core core-package.zip --game-dir C:/Games/MyGame --frames 180 --capture-frame 1,60,180 --output artifacts/run
+shinki-emu-headless run --core core-package.zip --game-dir C:/Games/MyGame --frames 180 --script replay.json --output artifacts/compare --baseline artifacts/run
+shinki-emu-headless compare --actual artifacts/compare/frame-000180.png --baseline artifacts/run/frame-000180.png --max-channel-delta 4 --changed-pixel-ratio 0.001
 ```
 
-For standalone `run`, `--core` accepts a native library, unpacked core directory, or core ZIP. ZIP dependencies remain beside the extracted library, as in Manager. The runner performs the normal ABI query, descriptor, probe and open checks.
+The runner copies the entire source game into a unique temporary directory **before passing its path to the core**. Relative save and configuration writes therefore affect only the disposable copy, and original save directories are never handed to the core as writable paths. Large games require sufficient temporary disk space; symbolic links and special files are rejected. Because native cores are executable code, this protects ordinary storage rather than serving as an OS sandbox for untrusted binaries; adjust any configuration entries pointing outside the game directory to temporary locations.
 
-The source game is copied into a unique temporary directory **before the core receives its path**. Writes to relative game saves/configuration therefore affect the disposable copy. Original saves are never passed to the core as writable paths. Copying a large game takes disk space and time; symbolic links and special files are rejected. This is isolation of ordinary core storage, not an operating-system sandbox for untrusted executable cores. Configuration files that deliberately point outside the game must be adjusted to a temporary location.
+Core runs launch in a separate child process whose `HOME`, `AppData`, `XDG`, cache, and `TEMP` variables point to temporary paths, and process environment variables are not mutated after native threads start. Whenever a core declares a string `save_root` field, the runner binds it to a dedicated temporary save directory, overriding any supplied value. Output directories inside the source game or identical to the baseline directory are rejected.
 
-Core runs launch a child process with temporary HOME/AppData/XDG/cache/TEMP locations before native workers start. A declared string `save_root` is always bound to a dedicated temporary save directory, overriding any supplied value. This also isolates adapters whose default saves normally live outside the game. Output is rejected inside the source game, and output/baseline directories must differ.
+The owner thread and default Rust native-worker stack budget are 8 MiB. If a debug core build requires more boot stack space, set a larger `RUST_MIN_STACK` explicitly and the runner preserves it. Cores that specify their own thread stack sizes remain responsible for those choices.
 
-The owner thread and default Rust native-worker stack budget are 8 MiB. A larger explicit `RUST_MIN_STACK` is preserved for cores with large debug-build boot temporaries. A core that explicitly chooses its own stack remains responsible for that choice.
+Native size, position, mode, visibility, and minimize requests operate on a coherent virtual display state without creating an OS window, and state queries return that virtual state. Native modal prompts requiring user answers fail explicitly; the host never invents dialog responses.
 
-Native size, position, mode, visibility and minimize requests operate on a coherent virtual display state, never an OS window. State queries return that virtual state. Interactive modal requests fail explicitly; the host never invents a dialog answer.
+`--configuration` reads Manager's `ConfigEntry` JSON array—for example `[{"id":"profile_path","value":{"String":"key.toml"}}]`—using the field IDs declared by the selected core. `--startup-timeout-ms` defaults to `30000` and begins waiting for the first complete CPU frame after native `open` returns. The runner does not silently disable rendering, scripts, audio, or video to pass acceptance; any GPU or audio device required by the core must remain available.
 
-`--configuration config.json` reads the existing Manager `ConfigEntry` array, for example `[{"id":"profile_path","value":{"String":"key.toml"}}]`; use the selected core's actual declared field IDs.
+### Runtime control and artifact export flags
 
+`run` (and `shinki-emu-manager headless`) supports these runtime verification and export options:
 
-CrySirror QLIE exposes an advanced Boolean `skip_disc_check` option, off by
-default. To enable it for a headless session, pass a configuration file containing:
+- `--core-fps-limit <1..=240>`: Verifies a core's optional render frame-rate cap without a display clock. Before opening, the runner checks that the core negotiates `shinki.emu.frame_pacing` v1 (exiting with an error if unsupported), converts the FPS limit into a minimum frame interval once `open` succeeds, and calls `FramePacingV1::update`.
+- `--core-render-extent <WxH>`: Dynamically requests a render resolution change after `open` succeeds (for example `960x540`, with both width and height greater than 0). The core must support `shinki.emu.dynamic_render_extent` v1 and the target dimensions must fall within `Descriptor.render` bounds; otherwise the runner exits with an error before opening a session.
+- `--copy-out <REL_DIR>`: After the session closes cleanly, exports the specified relative subdirectory from the isolated temporary game directory to `<output>/game-copy-out` so saves or state files generated during the run can be retained and inspected. `<REL_DIR>` must be a plain relative path inside the game directory (no `.`, `..`, colons, or symlinks), and the runner refuses to overwrite an existing `<output>/game-copy-out`.
+
+### Null audio output and CrySirror timed fast-forward
+
+For headless logic or frame verification, pass `--audio-device nullaudiodevice` to select a clocked null sink that consumes PCM on schedule. Before probing, the runner verifies that the core declares `nullaudiodevice` under `headless_audio_device`; otherwise it exits with code `1` and reports `core does not support the requested headless audio device`. The flag overrides the matching field from `--configuration` and is recorded in `run.json`.
+
+- Desktop Siglus exposes this option only inside the isolated headless child process, using RoukakuEngine's paced null audio device while decoding and mixing remain active.
+- The Windows Lucifen core and ADV32 also support this option through the SDK's clocked null audio output.
+
+Null audio mode does not validate real physical sound. Manager and headless runs without this flag default to the real audio device, and audio device failures never fall back to null output.
+
+```powershell
+shinki-emu-headless run --core siglus-core.zip --game-dir C:/Games/MyGame --audio-device nullaudiodevice --frames 180 --output artifacts/siglus-null
+```
+
+CrySirror supports timed replay fast-forward at up to eight simulation steps per presented frame (`1..=8`). Combine `--audio-device nullaudiodevice` with the integer `headless_steps_per_frame` setting in `--configuration`: `1` uses the normal host clock, while higher values (such as `4`) run consecutive 60 Hz simulation steps and render one frame per batch while replay input stays on the host timeline.
+
+```json
+[{"id":"headless_steps_per_frame","value":{"Integer":4}}]
+```
+
+### CrySirror QLIE
+
+QLIE runs the original DVD check by default. Without a disc, enable `skip_disc_check` in core settings (applies to recognized QLIE DVD verification script modules). For headless runs, save the JSON below and pass it via `--configuration`:
 
 ```json
 [{"id":"skip_disc_check","value":{"Bool":true}}]
 ```
 
-The option applies to the recognized QLIE DVD verification script module.
+Use the repository's `Source/Tools/shinki-emu-patch/examples/qlie-overlay/qlie-overlay-local.luau` recipe to install localized resources into a new game directory. The patch input directory must contain `release.json`, with resources supplied either by `translation.pack` or by a Silvana Chinese launcher specified in the manifest's `launcher` field.
 
-Run the example Luau recipe with a patch input directory containing a
-release manifest and either a Chinese FilePack overlay or a Silvana
-launcher listed in the manifest. The recipe binds the input to the original
-release archive by SHA-256 and writes a new game directory.
+In `release.json`, set `directory` to the `GameData` folder name containing the original archive (or an empty string when archives sit at the game root), `source_name` to the original archive filename identifying the edition, `source_sha256` to that archive's SHA-256 digest, and `executable` to the original launcher filename when preserving it.
 
 ```sh
-shinki-emu-manager patch apply --source game --patch translation \
+shinki-emu-manager patch apply \
   --script Source/Tools/shinki-emu-patch/examples/qlie-overlay/qlie-overlay-local.luau \
-  --output game-zh
+  --source original-game --patch translation-input --output translated-game
 ```
 
-The QLIE Chinese resource recipe selects the `zh-Hans` system font. When
-importing a Silvana launcher, it also enables resolution of CP932 resource
-names retained in GBK scripts. Pass these settings in a standalone headless
-configuration file when using such an import.
+Manager applies Chinese font settings automatically when reading the patch output. When passing the patched directory to the standalone headless runner, add these settings to `--configuration` (Silvana imports require `mixed_resource_names` to resolve CP932 Japanese resource names preserved in GBK scripts):
 
 ```json
 [
@@ -80,35 +98,13 @@ configuration file when using such an import.
 ]
 ```
 
-The host waits up to `--startup-timeout-ms` (default 30000, after native open) for a completed CPU frame. Rendering and game scripts remain enabled. No Slint window, display surface or event loop is created for core runs. Cores own their own graphics/audio devices; a GPU or audio device required by a core remains required. The runner does not silently disable audio, movies or script work.
+## Timing, replay, and baselines
 
-`--audio-device nullaudiodevice` selects a paced null sink for headless logic and frame checks. The runner checks that the core declares `nullaudiodevice` under `headless_audio_device` before probing. If not, it exits 1 with `core does not support the requested headless audio device`. The option overrides that field from `--configuration` and is recorded in `run.json`. Desktop Siglus enables this field only in the isolated headless child and uses RoukakuEngine’s paced null device; decoding and mixing remain active. This does not verify audible output. Without the option, Manager and headless runs use the real device. Device failures never fall back to null.
+Under C ABI v3, the core owns its game clock and producer thread without exposing a deterministic single-step API. After the first complete CPU frame, the runner samples presented frames on a `16,666,667 ns` (60 Hz) host timeline: `--frames N` specifies N host presentation samples rather than exactly N native VM ticks, and `--duration-ms` specifies a minimum timeline duration (the greater of the two governs run length). `acquired_frames` in the report counts distinct completed frame leases actually obtained; a static title screen may validly repeat across multiple sample points. Exact cross-run reproducibility depends on the core's timing and deterministic state, so PNG tolerance comparison is available when needed.
 
-```powershell
-shinki-emu-headless run --core siglus-core.zip --game-dir C:/Games/MyGame --audio-device nullaudiodevice --frames 180 --output artifacts/siglus-null
-```
+`--capture-frame 1,60,180` captures 1-based sample numbers; `--capture-ms 2500` rounds upward to the next host sample. The final sample is always exported. `--baseline <dir>` compares same-named PNGs, and `--baseline-hash sha256:<64 hex>` asserts the final frame's canonical pixel hash.
 
-The Windows Lucifen core and ADV32 also accept this option through the SDK's clocked null output. Native audio remains the default. Frame and logic runs with the null output do not validate physical playback.
-
-CrySirror supports timed replay at up to eight simulation steps per presented
-frame. Pass `--audio-device nullaudiodevice` with the
-`headless_steps_per_frame` integer setting. A value of 1 uses the normal host
-clock. Higher values run consecutive 60 Hz simulation steps and render one
-output frame after the batch. Replay input still uses the host timeline.
-
-```json
-[{"id":"headless_steps_per_frame","value":{"Integer":4}}]
-```
-
-### Clock and frame meaning
-
-C ABI v3 gives the core ownership of its game clock and producer thread. It does not expose deterministic single-step/emulated time. The runner samples completed frames on the existing protocol's 16,666,667 ns host timeline, starting after the first completed frame. `--frames N` means N host presentation samples, **not** an instruction to execute exactly N native VM ticks. `acquired_frames` counts distinct completed leases actually acquired. A static title frame can validly appear at several sample points. Exact cross-run matching depends on the core/game's native timing and deterministic state; PNG tolerance is available when needed.
-
-`--duration-ms` is a minimum timeline length, combined with `--frames`. `--capture-frame` is one-based; `--capture-ms` rounds upward to the next host sample. The last sample is always captured. Keep the requested timeline long enough for replay assertions and loading.
-
-## Replay
-
-`--script replay.json` loads a JSON array of existing protocol `InputMessage` records. Sequence numbers strictly increase, ticks never decrease and session stays constant. Pointer coordinates use the protocol's normalized 0..65535 range, mapped to the displayed frame's raster pixels as required by the native ABI. The core maps raster to logical coordinates; the runner must not apply that scaling twice. A click is move + press + release:
+`--script replay.json` loads a JSON array of `roukaku.user_input_sequence.v1` `InputMessage` objects, each containing `schema`, a constant `session`, strictly increasing `sequence`, monotonically non-decreasing `tick`, and `event`. Pointer coordinates use the protocol's normalized `0..65535` range, mapped to the displayed frame's raster pixels before the core maps raster to logical coordinates; when logical and raster dimensions differ, the runner does not scale twice. A click consists of move, press, and release messages:
 
 ```json
 [
@@ -123,17 +119,24 @@ C ABI v3 gives the core ownership of its game clock and producer thread. It does
 ]
 ```
 
-Supported events: `resume`, `focus`, `keyboard`, `ime_commit`, `pointer_move`, `pointer_button`, `wheel`, `advance_ticks`, `await`, `checkpoint`. Unsupported protocol events fail explicitly. Keyboard names are the Manager's physical names (`KeyA`, `Enter`, `ControlLeft`, `ArrowDown`, `F1`, etc.). Each press/release is explicit. `advance_ticks` delays subsequent messages while preserving scheduled captures. `await` supports `exists` with key `frame`, or `equals` with key `frame.sha256` and `value_hash: "sha256:<64 hex>"`. An unmet assertion fails after `timeout_ticks`; `continue_at_match` must remain false because native producer clocks cannot be rewound.
+Supported event types are `resume`, `focus`, `keyboard`, `ime_commit`, `pointer_move`, `pointer_button`, `wheel`, `advance_ticks`, `await`, and `checkpoint`; unsupported protocol events fail explicitly. Keyboard events use Manager's physical key names (`KeyA`, `Enter`, `ControlLeft`, `ArrowDown`, `F1`, etc.) with explicit press and release messages. `advance_ticks` delays subsequent messages without interrupting scheduled captures.
 
-Checkpoints export `<id>.png` and compare that name in `--baseline`. IDs must be unique flat filenames; `frame-` is reserved for scheduled captures. `--baseline-hash sha256:<64 hex>` asserts the final canonical pixel hash.
+A `checkpoint`'s `id` is used both as the exported `<id>.png` filename and as the comparison filename under `--baseline`; it must be a unique flat filename and cannot start with the reserved prefix `frame-`. `await` supports `exists` (`key: "frame"`) and `equals` (`key: "frame.sha256"` with `value_hash: "sha256:<64 hex>"`), failing if unmet within `timeout_ticks`. `continue_at_match` must be `false` because native clocks cannot rewind. Scheduled captures continue during awaits, so ensure the total timeline covers both loading and assertion windows.
 
 ## Output and exit codes
 
-Both core and UI captures use `<id>.png` plus `<id>.json`. The sidecar contains dimensions, sample number, canonical pixel hash, PNG-file hash and optional comparison metrics. Core success adds `run.json`; a core command failure writes `failure.json` with its diagnostic and exit code. A failed comparison retains the actual PNG and comparison sidecar.
+Core frames and Manager UI screenshots share `<id>.png` and `<id>.json`. Each sidecar records dimensions, sample number, canonical pixel hash (`pixel_hash`), PNG file hash (`png_hash`), and optional comparison metrics. Successful core runs also write `run.json`, while command failures write `failure.json` with diagnostics and exit code. Baseline mismatches keep both the actual PNG and comparison sidecar.
 
-Canonical pixels are top-down, tightly packed RGBA8 sRGB, alpha 255. BGRA, padded stride, bottom-up rows and linear-sRGB frames are normalized before SHA-256. `pixel_hash` is SHA-256 of those bytes, prefixed `sha256:`; `png_hash` hashes the encoded file. PNG encoder variation therefore does not change the pixel hash. With zero tolerance, baseline comparison is exact. With tolerance, a pixel differs only if any RGBA channel delta exceeds `--max-channel-delta`; the differing fraction must not exceed `--changed-pixel-ratio`. Dimensions must always match.
+Canonical pixels are normalized to top-down, tightly packed RGBA8 sRGB with alpha=255—converting BGRA, padded stride, bottom-up rows, and linear-sRGB inputs before computing `sha256:`-prefixed SHA-256—so PNG encoder differences never alter `pixel_hash`. Comparison is exact by default; with tolerance enabled, a pixel counts as changed when any RGBA channel delta exceeds `--max-channel-delta`, and the changed pixel fraction must not exceed `--changed-pixel-ratio`. Dimensions must always match.
 
-Exit codes: 0 success, 1 runtime/input/file/ABI/no-frame failure, 2 command-line syntax error (standalone Clap entrypoint), 3 baseline or replay assertion failure. Manager retains its existing syntax-error behavior.
+Exit codes:
+
+- `0`: Success
+- `1`: Input, file, ABI, runtime, or no-frame failure
+- `2`: Standalone CLI syntax error (Clap entrypoint)
+- `3`: Baseline comparison or replay script assertion failure
+
+Manager's built-in entrypoints preserve their existing syntax-error exit behavior.
 
 ## Manager UI without a display
 
@@ -144,12 +147,14 @@ shinki-emu-headless ui --page patches --language ja --theme dark --output artifa
 shinki-emu-headless ui --page settings --settings-category library-roots --language en --output artifacts/ui/dark
 ```
 
-Pages are `library`, `cores`, `patches`, `settings`. Languages are `zh-CN` (also `zh-cn`), `en`, `ja`; themes are `dark` and `light`. Width/height are DPR-1 pixels in 360..8192. The actual `ManagerWindow` and `SlintManagerAdapter` render through `MinimalSoftwareWindow`, reusing the existing OHOS software-renderer path. This does not draw an imitation of the UI and creates no native window. The mode never starts Manager's database, library scanner, account, store or network services.
+Supported pages are `library`, `cores`, `patches`, and `settings`; languages are `zh-CN` (also accepts `zh-cn`), `en`, and `ja`; themes are `dark` and `light`. Width and height accept `360..=8192` at fixed DPR 1. Manager's equivalent subcommand is `headless-ui`.
 
-Default data is self-authored synthetic text with no covers, game executables or commercial screenshots. Optional `--demo-data demo.json` accepts:
+This mode renders the real `ManagerWindow` and `SlintManagerAdapter` offscreen through `MinimalSoftwareWindow` without creating an OS window or starting the library scanner, database, account, store, or network services. Default content uses self-authored synthetic strings with no commercial covers or screenshots. Pass display-only JSON via `--demo-data`, for example:
 
 ```json
 {"games":[{"title":"My open demo","description":"Self-authored example"}],"roots":["C:/ShinkiEMU/Demo"]}
 ```
 
-This file supplies display-only strings, not filesystem roots to scan. No images are loaded from it. UI outputs are `<page>-<language>.png`, matching hash sidecars, and a `.source.json` describing the renderer and synthetic source. Use separate output directories for themes. Settings categories are `appearance`, `library-roots`, `network`, `translation`, `input`, `about`.
+These strings are display-only; no directories are scanned and no external images are loaded. Outputs are `<page>-<language>.png`, matching hash sidecars, and a `.source.json` recording the renderer and data source. Use separate output directories for light and dark themes.
+
+`--settings-category` supports all eight settings categories: `appearance`, `system`, `library-roots`, `network`, `translation`, `input`, `updates`, and `about`.

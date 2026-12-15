@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.6
+description: Musica native .sav slot saves and static iOS Manager test builds.
+---
+
 # ShinkiEMU Manager 0.1.0-beta.6
 
 Musica uses the original eden/Perseus `.sav` slots and matching `.png` thumbnails for manual saves, quick saves and autosaves. Old beta `.asav` files are incompatible and remain untouched in their old directories. There is no conversion or fallback reader.

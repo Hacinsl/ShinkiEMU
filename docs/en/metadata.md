@@ -1,66 +1,73 @@
 ---
 title: Metadata & Patches
-description: Submit game compatibility reports and Luau patches, and understand maintainer review and snapshot builds.
+description: How to submit game compatibility reports and Luau patch recipes, plus maintainer review, intake automation, and the v1/v2 snapshot architecture.
 ---
 
 # Metadata & Patches
 
-[`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata) is the single source of truth shared by the official portal and ShinkiEMU Manager at `https://project-shinkirou.github.io/data/shinkiemu/v1/`. Community contributors submit compatibility reports and Luau patches through structured GitHub issue forms in `shinki-metadata`.
+[`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata) is the single source of truth shared by the official portal and ShinkiEMU Manager, published at:
 
-## 1. Submitting a Compatibility Report
+- Compatibility, patches, and presets snapshot (v1): `https://project-shinkirou.github.io/data/shinkiemu/v1/`
+- Official core distribution catalog (v2): `https://project-shinkirou.github.io/data/shinkiemu/v2/`
 
-Open the [Compatibility Report](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) form in `shinki-metadata` and record your observed gameplay results:
+Community contributors submit compatibility reports and Luau patches safely through structured issue forms in `shinki-metadata`.
 
-1. **Find VNDB IDs**: Copy the work `vID` (e.g. `v17`) and exact release `rID` (e.g. `r1234`) from the VNDB URLs.
-2. **Record exact versions & target**: Check Manager version (**Settings → About**), exact case-sensitive core ID and core version (**Cores**), plus OS platform, CPU architecture (`x86_64` / `aarch64`), and variant (`desktop` on PC; `device` or `simulator` on mobile).
-3. **Pick a status**:
+## 1. Submitting a Game Compatibility Report
+
+Click **Report compatibility** in the **Compatibility** tab of any game in Manager to pre-fill the form, or open the [`shinki-metadata` Game Compatibility Report form](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) directly. For a beginner-friendly walkthrough on looking up `vID` and `rID`, see [Player Community Guide](community-guide.md#2-submit-a-game-compatibility-report-most-helpful-zero-coding).
+
+1. **Look up VNDB IDs**: Copy the work `vID` (e.g. `v17`) from the VNDB title URL and the exact release `rID` (e.g. `r1234`) from the matching release URL. For a Japanese release played with a fan translation patch, enter the underlying Japanese release `rID` and mention the patch in the notes.
+2. **Record exact versions and target**: Copy the exact Manager version (≤ 64 characters) from **Settings → About**, plus the case-sensitive core ID (for multi-engine `CrySirror`, specify the logical sub-core ID such as `crysirror-qlie`) and core version (≤ 88 characters) from **Cores**, along with platform, architecture (`x86_64` / `aarch64`), and variant (`desktop` on PC; `device` / `simulator` on mobile).
+3. **Choose a status** (based strictly on observed gameplay—be conservative, never overstate):
 
 | Status | Meaning |
 |---|---|
-| `perfect` | Video, audio, scripts, and save/load work smoothly throughout |
-| `completable` | Playable from start to finish with minor glitches |
-| `flawed` | Playable in part, with major bugs affecting gameplay |
-| `boot_only` | Reaches title or menus only; not playable further |
-| `unplayable` | Fails to launch or crashes immediately |
+| `perfect` | Graphics, audio, video, scripts, and save/load all work cleanly throughout (do not use for short headless runs) |
+| `completable` | Played through to at least one ending with only minor glitches that do not hinder gameplay |
+| `flawed` | Enters gameplay and progresses, but has clear defects (garbled text, missing glyphs, visual glitches, missing audio, crashes, etc.) |
+| `boot_only` | Reaches logos, dialogs, or title menus only, or fails to progress after starting |
+| `unplayable` | Fails to launch, crashes immediately, or stays permanently black with an error |
+
+4. **Concise notes (≤ 1024 characters)**: `Notes / reproduction` is schema-bounded (`MAX_NOTES_CHARS = 1024`). Note how you identified the release, how far you tested, observed issues, special settings used, and anything left untested (such as audio or save/load).
 
 > [!CAUTION]
-> Never attach commercial game assets, game text, decryption keys, or saves. Successful builds or engine detection alone do not count as compatibility reports.
+> Never attach commercial game assets, script text, decryption keys, or save files. Compiling cleanly or detecting an engine does not count as a compatibility verdict.
 
-Each report is keyed by `(vn_id, release_id, emulator, platform, architecture, variant)` and stored in `shinki-metadata` at `compatibility/entries/<vid>/<rid>/<plugin_id>/<platform>-<architecture>-<variant>.json`.
+Every report is keyed by the full 6-tuple `(vn_id, release_id, emulator, platform, architecture, variant)` and stored in `shinki-metadata` at `compatibility/entries/<vid>/<rid>/<plugin_id>/<platform>-<architecture>-<variant>.json`.
 
 ## 2. Authoring & Submitting Luau Patches
 
-Use the [Luau Patch Submission](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) form in `shinki-metadata` (see [shinkiemu-patch](../../.agents/skills/shinkiemu-patch/SKILL.md) for recipe details).
+See the [Luau Patch Authoring & Sandbox API Guide](patch-authoring.md) and the repository skill [shinkiemu-patch](../../.agents/skills/shinkiemu-patch/SKILL.md) for the full `ctx.*` sandbox API and local debugging steps. Once verified locally, submit your recipe through the [`shinki-metadata` Luau Patch Submission form](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml).
 
 ### Required Elements
 
-- **Identity & metadata**: Stable ASCII `id`, SemVer `version`, `title` and `summary` (required `zh-CN` and `en`, optional `ja`), exact core IDs, source URL, license, and authorization link where applicable.
-- **Release bindings (`releases`)**: Concrete VNDB `release_id`, `vn_id`, edition title, `edition`, `game_version`, and source file fingerprints (`path`, `size`, `sha256`). Manager verifies fingerprints before starting any writable transaction.
-- **Explicit downloads (`downloads`)**: Every `ctx.download(url, sha256, size)` call must be declared with an HTTPS URL, 64-character lowercase SHA-256, and byte size (1 B – 1 GiB). Empty `downloads` forbids network downloads. Redirects must remain HTTPS; files are cached in `<game>/.shinki/patch/` and re-verified on reuse.
-- **Sandbox rules**: Scripts run in the shared host sandbox — no process spawning, arbitrary networking, path escapes, symlinks, or EXE creation/modification. Submission checks validate fields and Luau syntax without executing scripts or fetching URLs.
+- **Identity & metadata**: Stable ASCII `id`, SemVer version, `title` and `summary` (required `zh-CN` and `en`, optional `ja`), exact core IDs, source URL, license, and authorization URL where applicable.
+- **Release bindings (`releases`)**: Concrete VNDB `release_id`, `vn_id`, release title, `edition`, `game_version`, and source file fingerprints (`path`, `size`, `sha256`). Manager checks every fingerprint before opening a writable transaction.
+- **Explicit downloads (`downloads`)**: Every `ctx.download(url, sha256, size)` call must be declared in `downloads` with an allowed HTTPS URL, 64-character lowercase SHA-256, and byte size (1 B – 1 GiB). An empty list forbids network downloads. Redirects must stay HTTPS; files cache under `<game>/.shinki/patch/` and are re-verified before reuse.
+- **Sandbox boundaries**: Scripts execute inside the shared host sandbox—no process spawning, arbitrary networking, path escapes, symlinks, or in-place EXE creation/modification. Automated checks validate fields and Luau syntax only without executing scripts or fetching external URLs.
 
 > [!NOTE]
-> Naming a license alone does not establish distribution authorization; include explicit permission references for third-party translations or assets.
+> Naming a license alone does not replace proof of distribution authorization; include explicit permission references for third-party translations or assets.
 
-## 3. Maintainer Review & Snapshot Pipeline
+## 3. Maintainer Review & Snapshot Architecture
 
 ### Intake Review Flow
 
 1. A maintainer with `write`, `maintain`, or `admin` permission reviews the issue in `Project-Shinkirou/shinki-metadata` and applies `compat:accepted` or `patch:accepted`.
-2. Automated intake checks out trusted `ShinkiEMU` `main` tooling, treats the issue body purely as data, records the body SHA-256 and `updated_at`, and opens a review PR with keyed entries and `intake/<issue>.json` without executing scripts.
-3. Editing the issue body after approval automatically revokes the approval label and closes the candidate PR for re-review.
-4. A maintainer checks the keyed paths, schema, cross-references, permissions, and approval binding, then merges the intake PR. Local `intake` creates candidate files and `approval.json`; it does not approve or publish anything.
+2. Automated intake checks out trusted `ShinkiEMU` `main` tooling, treats the issue body purely as data, records the body SHA-256 and `updated_at`, and opens a regular PR containing the keyed source entries and `intake/<issue>.json` (without executing any script).
+3. If the issue body is edited after approval, automation revokes the approval label and closes the candidate PR for fresh review.
+4. A maintainer verifies keys and paths, schema validity, cross-references, distribution authorization, and the approved body before merging the intake PR. Running `intake` locally produces candidate files and `approval.json` without approving or publishing anything.
 
 ### Automated Core Release Catalog
 
-Core release automation opens a data-only PR in `shinki-metadata` adding `engines/cores/<plugin_id>/<platform>/<version>.json`. Once the trusted metadata workflow passes schema checks, it merges automatically and the portal's scheduled build publishes the updated snapshot.
+Whenever a core release publishes, automation opens a PR in `shinki-metadata` adding `engines/cores/<plugin_id>/<platform>/<version>.json` for that platform. After the trusted validation workflow passes, it merges automatically and the portal build publishes the latest snapshot and v2 runtime core index.
 
 ### Snapshot Schemas & Backwards Compatibility
 
-- **Cores**: New Managers prefer `cores-v3.json` when the snapshot includes releases from designated core repositories. The same snapshot keeps `cores-v2.json` (including third-party `identity`) and `cores.json` (v1) monorepo-only for older Managers. See the [catalog rollout rules](https://github.com/Project-Shinkirou/shinki-metadata/blob/main/README.md).
-- **Compatibility**: `compatibility-v5.json` permits 88-byte core versions and keeps the Manager version limit at 64. Legacy `compatibility.json` (v4) contains only reports whose core version fits 64 bytes; the source entries are retained unchanged.
-- **Patches**: Publishes `patches-v2.json` (`shinki.emu.patches.v2`) from `patches/entries/` while retaining `legacy/` outputs (`patches.json`, `patches/catalog.json`) for older Managers.
-- **Deterministic bounds**: `index.json` records SHA-256, size, and the `shinki-metadata` source commit for every file (≤ 8 MiB per file, ≤ 64 MiB total, ≤ 4096 files).
+- **Core catalog**: `v2/cores/index.json` (`shinki.emu.core_repository.v2`), generated by `xtask metadata build-runtime`, serves newer Managers and the `assemble-mobile` workflow (excluding legacy packages). Under v1, `cores-v3.json` lists independent core repository releases, while `cores-v2.json` (with third-party `identity`) and `cores.json` (v1) remain for backwards compatibility. See the [shinki-metadata README](https://github.com/Project-Shinkirou/shinki-metadata/blob/main/README.md) for rollout ordering.
+- **Compatibility index**: `compatibility-v5.json` permits core versions up to 88 bytes while keeping Manager versions at 64 bytes. Legacy `compatibility.json` (v4) includes only records whose core version fits within 64 bytes; source entries stay unchanged.
+- **Patch catalog**: `patches-v2.json` (`shinki.emu.patches.v2`) compiles `patches/entries/<id>.json` and reviewed `.luau` scripts; older Managers continue reading v1 `patches.json` and `patches/catalog.json` generated from `legacy/`.
+- **Deterministic snapshot & bounds**: `index.json` records SHA-256, byte size, and the `shinki-metadata` source commit hash for every index file (≤ 8 MiB per file, ≤ 64 MiB total, ≤ 4096 files).
 
 ### Validation & Build Commands
 
@@ -70,11 +77,10 @@ Run from the `ShinkiEMU` root (when `--root` is omitted, `xtask` resolves `SHINK
 cargo xtask metadata schema --out ../shinki-metadata/schema
 cargo xtask metadata validate --root ../shinki-metadata
 cargo xtask metadata build --root ../shinki-metadata --out .work/metadata-snapshot
+cargo xtask metadata build-runtime --root ../shinki-metadata --out .work/metadata-runtime-v2
 cargo xtask metadata resolve-core --root ../shinki-metadata --plugin-id rfvp --platform windows-x86_64 --abi shinki.emu.native.c.v3
 cargo xtask metadata intake --kind compatibility --event event.json --out .work/compat-candidate
 cargo xtask metadata intake --kind patch --event event.json --out .work/patch-candidate
 ```
 
-Schemas are exported to `shinki-metadata/schema/` directly from Rust DTOs; never hand-maintain a parallel schema.
-
-`validate`, `build`, and `resolve-core` accept `--root` (or `SHINKI_EMU_METADATA_DIR`). Use a new output directory for `build` or `intake`. Indexed v2 and v3 core entries retain typed identities alongside legacy entries; see [external version rules](release-runbook.md#package-and-release).
+Schemas are exported to `shinki-metadata/schema/` directly from Rust DTOs—never hand-maintain a duplicate schema. `build`, `build-runtime`, and `intake` require an output directory that does not yet exist. For external core versioning rules, see [Release & Maintainer Runbook](release-runbook.md#package-and-release).

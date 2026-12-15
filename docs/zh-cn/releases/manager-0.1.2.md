@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.2
+description: 游戏内滤镜性能叠加、面板动画、Android 无缝转屏与核心独立详情面板。
+---
+
 # ShinkiEMU Manager 0.1.2
 
 - 游戏内菜单的「画面滤镜」现在可以开启性能叠加。叠加层显示游戏出帧率、滤镜输出帧率及各阶段的 CPU 和 GPU 计时。

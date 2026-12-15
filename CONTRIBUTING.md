@@ -1,7 +1,7 @@
 # Contributing to ShinkiEMU / 参与贡献
 
-**各语言完整指南 / Localized Guides:** [简体中文](docs/zh-cn/contributing.md) · [English](docs/en/contributing.md) · [日本語](docs/ja/contributing.md)
-
+**各语言完整指南 / Localized Guides:** [简体中文](docs/zh-cn/contributing.md) · [English](docs/en/contributing.md) · [日本語](docs/ja/contributing.md)  
+**零代码玩家社区指南 / No-Code Player Guide:** [简体中文](docs/zh-cn/community-guide.md) · [English](docs/en/community-guide.md) · [日本語](docs/ja/community-guide.md)
 
 **AI 辅助参与 / AI-assisted contributions / AI で参加** · [shinkiemu-community](.agents/skills/shinkiemu-community/SKILL.md) · [shinkiemu-upstream](.agents/skills/shinkiemu-upstream/SKILL.md)
 
@@ -15,37 +15,43 @@ Open this checkout in an AI coding tool with repository skills. Try “Check sup
 
 ## 仓库范围 / Repository Scope
 
-本仓库维护 **ShinkiEMU Manager、Headless 运行器、Patch 工具、元数据 Providers、元数据校验构建工具（`xtask metadata`）与示例核心**（`Source/Examples/shinki-emu-tilefix`）。兼容性列表、核心发布目录、预设与 Luau 补丁数据独立维护在 [`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata)。各游戏引擎核心（含自研核心与第三方引擎适配）在各自独立仓库中开发、构建与打包，本仓库通过 [`build/cores.toml`](build/cores.toml) 与 [`build/core-producers.toml`](build/core-producers.toml) 登记其元数据和来源提交。
+本仓库维护 **ShinkiEMU Manager、Headless 运行器、Patch 工具、移动端装配工具（`shinki-pack`）、只读引擎探测器（`shinki-emu-probe`）、商店/元数据/翻译 Providers、元数据校验构建工具（`xtask metadata`）与示例核心**（`Source/Examples/shinki-emu-tilefix`）。详见[系统架构与源码导览（中文）](docs/zh-cn/architecture.md) / [Architecture Guide (EN)](docs/en/architecture.md)。
 
-This repository contains **ShinkiEMU Manager, the Headless runner, Patch tooling, metadata Providers, metadata validation/build tooling (`xtask metadata`), and the example core** (`Source/Examples/shinki-emu-tilefix`). Compatibility reports, the core catalog, presets, and Luau patch recipes are maintained separately in [`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata). Native engine cores (both first-party and third-party adapters) are developed, built, and packaged in their own repositories; this repository tracks their inventory and reviewed producer commits in [`build/cores.toml`](build/cores.toml) and [`build/core-producers.toml`](build/core-producers.toml).
+兼容性列表、核心发布目录、预设与 Luau 补丁数据独立维护在 [`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata)。各游戏引擎核心（含自研核心与第三方引擎适配）在各自独立仓库中开发、构建与打包，本仓库通过 [`build/cores.toml`](build/cores.toml) 与 [`build/core-producers.toml`](build/core-producers.toml) 登记其元数据和来源提交。
+
+This repository contains **ShinkiEMU Manager, the Headless runner, Patch tooling, the mobile assembly tool (`shinki-pack`), the read-only engine detector (`shinki-emu-probe`), Store/Metadata/Translation Providers, metadata validation/build tooling (`xtask metadata`), and the example core** (`Source/Examples/shinki-emu-tilefix`). See [Architecture Guide (EN)](docs/en/architecture.md) / [系统架构与源码导览（中文）](docs/zh-cn/architecture.md).
+
+Compatibility reports, the core catalog, presets, and Luau patch recipes are maintained separately in [`Project-Shinkirou/shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata). Native engine cores (both first-party and third-party adapters) are developed, built, and packaged in their own repositories; this repository tracks their inventory and reviewed producer commits in [`build/cores.toml`](build/cores.toml) and [`build/core-producers.toml`](build/core-producers.toml).
 
 ---
 
 ## 1. 环境准备 / Setup
 
-克隆仓库（无需子模块）：  
-Clone the repository (no Git submodules are used):
+克隆仓库（无需子模块；拉取内置 CJK 字体需 Git LFS）：  
+Clone the repository (no Git submodules; Git LFS is used for bundled CJK fallback fonts):
 
 ```sh
 git clone https://github.com/Project-Shinkirou/ShinkiEMU
+cd ShinkiEMU
+git lfs pull --include='Assets/Fonts/*.ttf'
 ```
 
 外部贡献者默认关注 **Windows x64** 与 **Android ARM64**：
 
 | 目标平台 / Target | 环境要求 / Prerequisites |
 | :--- | :--- |
-| **Windows x64**<br>`x86_64-pc-windows-msvc` | Visual Studio x64 C++ 工具链、CMake、Ninja、Git、[`rust-toolchain.toml`](rust-toolchain.toml) 指定的 Rust。请在 x64 开发者终端中运行命令（`vcvars64.bat` 或 `Launch-VsDevShell.ps1 -Arch amd64`）；打包从 `%VCToolsRedistDir%\x64` 获取 MSVC 运行库。 |
+| **Windows x64**<br>`x86_64-pc-windows-msvc` | Visual Studio x64 C++ 工具链、CMake、Ninja、NASM、Git、[`rust-toolchain.toml`](rust-toolchain.toml) 指定的 Rust。请在 x64 开发者终端中运行命令（`vcvars64.bat` 或 `Launch-VsDevShell.ps1 -Arch amd64`）；打包从 `%VCToolsRedistDir%\x64` 获取 MSVC 运行库。 |
 | **Android ARM64**<br>`aarch64-linux-android` | `rustup target add aarch64-linux-android`、`cargo install cargo-ndk --locked --version 4.1.2`，将 `ANDROID_NDK_HOME` 指向 NDK `30.0.16248370`。构建 Manager APK 还需 JDK 27、SDK Platform 37.2 和 Build-Tools 37.0.0。 |
 | **Linux x64**（PR CI） | 依赖包清单见 [构建文档（中文）](docs/zh-cn/build-and-release.md#linux-桌面) / [Build Guide (EN)](docs/en/build-and-release.md#linux-desktop)。 |
 
-> macOS、iOS 与 Android Manager 正式包由维护者通过完整 `ci.yml` 与发布流程构建；OHOS 由维护者本机 DevEco 打包。  
+> macOS、iOS 与 Android Manager 正式包由维护者通过完整 `ci.yml` 与发布流程构建；OHOS 由维护者本机 DevEco 或托管签名流程打包。  
 > 切勿为通过检查而删除 `build/cores.toml` 中已声明的 `supported_targets`；新增目标仅在真实构建成功后写入，否则记录带具体原因的 `[[cores.blocked]]`。
 
 ---
 
 ## 2. 常用命令 / Common Commands
 
-在仓库根目录执行（`cargo xtask` 为 `cargo run --locked --package xtask` 的别名）：
+在仓库根目录执行（`cargo xtask` 为 `cargo run --locked --package xtask` 的别名；完整参考见 [CLI 参考（中文）](docs/zh-cn/cli-reference.md) / [CLI Reference (EN)](docs/en/cli-reference.md)）：
 
 ```sh
 # 查看构建矩阵 / Inspect build matrix
@@ -54,7 +60,8 @@ cargo xtask matrix
 # 构建 Manager 与工具 / Build Manager and tools
 cargo build --locked --release -p shinki-emu-manager
 cargo build --locked --release -p shinki-emu-headless
-cargo build --locked --release -p shinki-emu-patch
+cargo build --locked --release -p shinki-emu-pack
+cargo test --locked -p shinki-emu-patch
 
 # 构建与测试示例核心 / Build & test the example SDK core
 cargo build --locked --release -p shinki-emu-tilefix --features dynamic-plugin-export
@@ -66,7 +73,7 @@ cargo xtask package --target <triple> --manager --version <semver> --out <new-di
 
 # 校验元数据与预览发布 / Validate metadata and preview release
 cargo xtask metadata validate --root ../shinki-metadata
-cargo xtask release --component shinki-emu-manager --dry-run
+cargo xtask release --component manager --dry-run
 ```
 
 - 首次打包前请安装：`cargo install cargo-about --locked --version 0.9.3 --features cli --bin cargo-about`。
@@ -76,7 +83,7 @@ cargo xtask release --component shinki-emu-manager --dry-run
 
 ## 3. 分支、PR 与门禁 / Branches, PRs & Gates
 
-- 从 `main` 切出聚焦的功能分支，PR 说明需写清**行为变化、复现方式及实际执行过的检查**；代码、调用方、行为回归测试与文档同步更新。
+- 从 `main` 切出聚焦的功能分支，PR 说明需写清**行为变化、复现方式及实际执行过的检查**；代码、调用方、行为回归测试与三语文档同步更新。
 - **PR 门禁（构建与打包）**：
   - 修改 Manager 时，完成 Windows x64 的 release 构建和 `package --manager` 打包。Android 测试 APK 与发行 APK 都使用生产签名。没有生产签名材料时，运行 Android Manager 原生库构建，把 APK 打包留给维护者。
   - PR CI 会运行 tools 任务与受影响组件的 Windows / Linux 检查。
@@ -85,10 +92,11 @@ cargo xtask release --component shinki-emu-manager --dry-run
 
 ---
 
-## 4. 核心开发指引 / Core Development
+## 4. 核心开发与补丁编写 / Core Development & Patch Authoring
 
-- **基于 SDK 开发新核心**：参阅 [shinkiemu-new-core](.agents/skills/shinkiemu-new-core/SKILL.md)。[`Source/Examples/shinki-emu-tilefix`](Source/Examples/shinki-emu-tilefix)（ID `shinki.example.tilefix`）使用自造数据演示 SDK API，可直接用 Cargo 构建测试，不纳入官方目录。
-- **移植现有第三方引擎**：参阅 [shinkiemu-integrate-existing-core](.agents/skills/shinkiemu-integrate-existing-core/SKILL.md)。通用修复优先交给原项目，适配层改动交给对应核心仓库，按目标项目的贡献指南确认分支。优先由贡献者本人提交，委托代交时保留原作者署名和来源。核心独立打包后通过 Manager 验证。
+- **基于 CoreKit 开发新核心**：参阅[核心开发与引擎移植指南（中文）](docs/zh-cn/core-development.md) / [Core Development Guide (EN)](docs/en/core-development.md) 及 [shinkiemu-new-core](.agents/skills/shinkiemu-new-core/SKILL.md)。[`Source/Examples/shinki-emu-tilefix`](Source/Examples/shinki-emu-tilefix)（ID `shinki.example.tilefix`）使用自造数据演示 SDK API，可直接用 Cargo 构建测试，不纳入官方目录。
+- **移植现有第三方引擎**：参阅[核心开发与引擎移植指南](docs/zh-cn/core-development.md)与 [shinkiemu-integrate-existing-core](.agents/skills/shinkiemu-integrate-existing-core/SKILL.md)。通用修复优先交给原项目，适配层改动交给对应核心仓库，按目标项目的贡献指南确认分支。优先由贡献者本人提交，委托代交时保留原作者署名和来源。核心独立打包后通过 Manager 验证。
+- **编写沙箱 Luau 补丁**：参阅 [Luau 补丁编写与沙箱 API 指南（中文）](docs/zh-cn/patch-authoring.md) / [Patch Authoring Guide (EN)](docs/en/patch-authoring.md) 与 [shinkiemu-patch](.agents/skills/shinkiemu-patch/SKILL.md)。
 - **许可义务**：贡献者须确保有权按上游许可再分发代码与二进制，完整保留上游 `LICENSE`、署名与 notice，并在 fork 中维护 `MODIFICATIONS.md`。GPL/AGPL 核心默认以独立核心包分发。
 
 ---

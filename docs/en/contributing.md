@@ -1,90 +1,102 @@
 ---
 title: Contributing Guide
-description: From compatibility reports, translations, and Luau patches to Manager and native core development.
+description: Complete community contribution guide from no-code player participation, UI translations, and Luau patches to Manager and native core development.
 ---
 
 # Contributing Guide
 
-Welcome to **Project-Shinkirou / ShinkiEMU**! Whether you are a player, translator, patch author, or systems developer, there is a clear path to help.
+Welcome to the **Project-Shinkirou / ShinkiEMU** community! Whether you are a visual novel player opening GitHub for the first time, a translator or writer, a localization patch author, or a Rust / C++ / UI systems engineer, there is a clear way to help.
 
 > [!NOTE]
-> Project-Shinkirou does **not** accept financial donations. Starring the repository, submitting accurate compatibility reports, helping newcomers in Discussions, and contributing translations, patches, or pull requests are the best ways to support the project.
+> Project-Shinkirou does **not** accept financial donations. Starring the repository, submitting accurate compatibility reports, helping newcomers in Discussions, and contributing translations, patches, or code PRs are the most valuable ways to support the project.
 
-## Game, Engine or Feature Request
+> [!TIP]
+> **New to coding or Git?** Start with the [Player Community Guide](community-guide.md) designed for everyday players—learn how to request games, submit compatibility reports straight from Manager, and help translate right in your browser in under a minute.
 
-Open the ShinkiEMU source folder in an AI coding tool that supports repository skills. Describe your goal in your own words. Wishes and bug reports require no build. Try this prompt:
+## Quick Start with an AI Assistant (No Build Needed)
 
-> I'd like to play Summer Pockets on Android. Check support and show me how to help if someone already requested it.
+Open the ShinkiEMU repository folder in an AI coding tool that supports repository skills and describe what you want in plain language. Requesting games, checking compatibility, and drafting redacted bug reports **require no compiling** and no memorizing CLI commands. For example:
 
-- “This game starts with a black screen. Check local logs and draft a report safe to share.”
-- “I don't code. Find a bug I can verify with a game I own.”
-- “Fix this issue, compare frames before and after, and draft a PR.”
+> "I'd like to play Summer Pockets on Android. Check support right now, and if someone already requested it, tell me how I can help."
 
-The assistant prepares tools as needed. You can supply exported logs from another device. Check the edition, observed behavior and redactions before authorizing publication.
+You can also ask:
 
-[Game, Engine or Feature Request](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml) · [shinkiemu-community](../../.agents/skills/shinkiemu-community/SKILL.md)
+- "This game starts with a black screen. Check my local diagnostic logs and draft a report safe to post publicly."
+- "I don't code. Find an open issue I can help verify with a game I own."
+- "Help me fix this issue, compare frames before and after, and prepare a PR draft."
 
-## Contribution Ladder
+The assistant invokes the repository's built-in skills and prepares tools as needed. Always verify the exact game edition, observed behavior, and redactions yourself before authorizing publication.
 
-| Level | Audience | How you can help |
-|---|---|---|
-| **Level 1 · No code** | Players & testers | Submit a [Compatibility Report](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) in `shinki-metadata`, help answer questions in [GitHub Discussions](https://github.com/Project-Shinkirou/ShinkiEMU/discussions), or file clear bug reports. |
-| **Level 2 · Docs & i18n** | Writers & translators | Improve trilingual documentation in `docs/{zh-cn,en,ja}/` or update Manager UI `.po` translations. |
-| **Level 3 · Patches** | Localization & script authors | Write sandboxed Luau patches bound to VNDB release fingerprints and submit via the [Patch Submission](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=patch.yml) form in `shinki-metadata`. |
-| **Level 4 · Code & Cores** | Rust / C++ / UI developers | Improve Slint UI, store/metadata providers, SDK utilities, external-core adapters, or standalone cores. |
+[Game / Engine / Feature Request](https://github.com/Project-Shinkirou/ShinkiEMU/issues/new?template=feature_request.yml) · [shinkiemu-community](../../.agents/skills/shinkiemu-community/SKILL.md)
 
-## Repository Architecture
+## Four-Level Contribution Ladder
+
+| Level | Audience | What You Can Do | Start Here |
+|---|---|---|---|
+| **Level 1 · Zero Code** | All visual novel players | Request titles you want to play; test owned games and submit compatibility reports; answer questions in Discussions; file clear bug reports with redacted logs. | [Player Community Guide](community-guide.md) · [Compatibility Report](https://github.com/Project-Shinkirou/shinki-metadata/issues/new?template=compatibility.yml) |
+| **Level 2 · Docs & Translations** | Writers & translators | Polish trilingual documentation under `docs/{zh-cn,en,ja}/`; expand or refine Manager's English and Japanese UI translations (`.po`). | [Manager UI Translations (`.po`)](#manager-ui-translations-po) |
+| **Level 3 · Patches & Metadata** | Translation teams & scripters | Author sandboxed Luau patch recipes bound to VNDB release fingerprints, or add release presets to `shinki-metadata` for review. | [Luau Patch Authoring Guide](patch-authoring.md) · [Metadata & Patches](metadata.md) |
+| **Level 4 · Code & Cores** | Rust / C++ / Slint engineers | Improve Manager UI, add engine detection rules (`shinki-emu-probe`), expand filters / live translation / store providers, maintain CoreKit ABI/SDK, or build/port native cores. | [Architecture Guide](architecture.md) · [Core Development Guide](core-development.md) |
+
+## Repository Architecture at a Glance
 
 ```mermaid
 flowchart LR
-  UI["Source/Manager<br/>Slint UI · Library · Store · Patch Runner"] --> ABI["Source/FamilyApi<br/>C ABI v3 (shinki_emu.h)"]
-  UI --> Prov["Source/Providers<br/>Bangumi · VNDB · Steam · DLsite"]
-  ABI --> Producers["Independent core repositories"]
-  Build["xtask + build/*.toml"] --> UI
-  Build --> ABI
-  Meta["shinki-metadata"] -. "Snapshot" .-> UI
+  UI["Source/Manager<br/>Slint UI · Library · Filters · Core Host"] --> Probe["shinki-emu-probe<br/>Read-Only 84-Family Detection"]
+  UI --> Prov["Source/Providers<br/>Metadata · Steam · DLsite · Live Translation"]
+  UI --> Tools["Source/Tools & Programs<br/>Patch · Pack · Headless"]
+  UI <-->|"C ABI v3 (shinki_emu_query)"| Cores["Independent Core Repos<br/>shinki-emu-* & Third-Party Forks"]
+  CoreKit["ShinkiEMU-CoreKit<br/>C ABI v3 · Rust SDK · Core CI"] --> UI
+  CoreKit --> Cores
+  Meta["shinki-metadata"] -. "v1/v2 Snapshot Sync" .-> UI
 ```
 
-## Quick Local Checks
+See [Architecture & Source Tour](architecture.md) for a breakdown of every subsystem and all 21 Cargo workspace crates.
 
-Run these commands from the repository root. Select only the Manager or core you changed.
+## Quick Local Development Checks
+
+Run these from the repository root. Run only checks relevant to the Manager or tool crates you modified to avoid pulling in unrelated native dependencies:
 
 ```sh
 cargo xtask matrix
 cargo check --locked -p shinki-emu-manager
-cargo test --locked -p xtask -p shinki-emu-build
+cargo test --locked -p xtask
 cargo xtask metadata validate
 ```
 
-See [Build from Source](build-and-release.md) for prerequisites and [CONTRIBUTING.md](../../CONTRIBUTING.md) for the Windows/Android build and packaging gates.
+See [Build from Source](build-and-release.md) for platform prerequisites and packaging setup, [CLI Reference](cli-reference.md) for full CLI flags and environment variables, and the root [CONTRIBUTING.md](../../CONTRIBUTING.md) for Windows and Android PR gates.
 
 ## Manager UI Translations (`.po`)
 
-Simplified Chinese is the source language for Slint `@tr("…")` and Rust `tr!("…")` strings. English and Japanese translations live in:
+Manager uses Simplified Chinese as its source language (both Slint `@tr("…")` and Rust `tr!("…")` use Simplified Chinese as `msgid`). English and Japanese translations live in:
 
 - `Source/Manager/shinki-emu-manager-ui-slint/translations/en/LC_MESSAGES/shinki-emu-manager-ui-slint.po`
 - `Source/Manager/shinki-emu-manager-ui-slint/translations/ja/LC_MESSAGES/shinki-emu-manager-ui-slint.po`
 
-Add every new or edited string to both `.po` files; missing or empty entries fail the build with `SHINKI_EMU_I18N_MISSING`. Keep one `msgid` per complete sentence, use `{}` or `{0}`/`{1}` for placeholders, and align terminology with `docs/en/` and `docs/ja/`.
+Whenever you add or edit a UI string, update both `.po` files—missing or empty translations fail the build with `SHINKI_EMU_I18N_MISSING`. Keep each `msgid` as a complete sentence, preserve `{}` or `{0}`/`{1}` placeholders intact, and align terminology with `docs/en/` and `docs/ja/`. Never compare translated display strings in business logic.
 
-## Branching, PRs & External Cores
+## Branching, PRs & External Core Rules
 
-- **Main repository PRs**: Branch from `main`, open a focused PR describing behavior changes and exact checks run, and update regressions and trilingual docs together.
-- [shinkiemu-upstream](../../.agents/skills/shinkiemu-upstream/SKILL.md) · Send portable engine fixes upstream, adapter changes to the producer and shared interfaces to CoreKit. Build standalone cores in their own repositories and verify the package through Manager. Update reviewed pins only when needed for official builds.
-- **Credit**: Prefer submitting your own PR or ask a maintainer to forward it. Keep authorship, valid trailers and origin links. Credit testing and reporting separately. Respect upstream AI rules and check credit before squashing.
-- [build/core-producers.toml](../../build/core-producers.toml) · [CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit)
-- **Writing or integrating a core**: Follow [shinkiemu-new-core](../../.agents/skills/shinkiemu-new-core/SKILL.md) and [shinkiemu-integrate-existing-core](../../.agents/skills/shinkiemu-integrate-existing-core/SKILL.md).
+- **Main repository PRs (Manager / tools / docs)**: Branch from `main` with focused changes. Describe **behavior changes, reproduction steps, and exact commands run** in the PR body, keeping source changes, regression tests, and trilingual docs in sync. Never commit temporary screenshots, logs, hashes, or runtime artifacts.
+- **Cross-repository routing & upstream collaboration ([shinkiemu-upstream](../../.agents/skills/shinkiemu-upstream/SKILL.md))**:
+  - Portable engine script, rendering, or save fixes → send to the **upstream project** first;
+  - ShinkiEMU host adaptation and packaging → submit to the owning **independent core repository** (see [`build/core-producers.toml`](../../build/core-producers.toml));
+  - Shared C ABI, Rust SDK, or core build tooling → submit to [`ShinkiEMU-CoreKit`](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit);
+  - Directory probing, Manager UI, store/translation/filter providers, and the patch runner → submit to **this repository (`ShinkiEMU`)**;
+  - Compatibility reports, core catalog entries, and Luau patch recipes → submit to [`shinki-metadata`](https://github.com/Project-Shinkirou/shinki-metadata).
+- **Attribution**: Prefer having contributors open their own PRs, or ask a maintainer to forward them. Preserve original authors, valid trailers, and origin links, distinguishing implementation, testing, and reporting. Follow upstream AI policies and verify attribution before merging or squashing.
+- **Building or porting a core**: Read the [Core Development & Engine Porting Guide](core-development.md) alongside the repository skills [shinkiemu-new-core](../../.agents/skills/shinkiemu-new-core/SKILL.md) and [shinkiemu-integrate-existing-core](../../.agents/skills/shinkiemu-integrate-existing-core/SKILL.md).
 
 ## AI / Agent-Assisted Contributions
 
-Thoughtful AI-assisted contributions are welcome, and the repository ships structured workflows under [`.agents/skills/`](../../.agents/skills/). All PRs meet the same engineering bar:
+Thoughtful use of AI coding assistants is welcome, and this repository ships a full set of workflow skills under [`.agents/skills/`](../../.agents/skills/). Every PR meets the same engineering standard:
 
-1. You understand and can explain the changes.
-2. Every reported build, check, and regression was genuinely executed against real backends.
-3. Licensing, upstream attribution, and sensitive-data boundaries are strictly honored.
+1. You understand the changes thoroughly and can respond to review feedback;
+2. Every reported build, check, and regression test was genuinely executed against real backends—never skipped or fabricated;
+3. Licensing, upstream attribution, and sensitive-data boundaries are strictly respected.
 
 ## Licensing & Sensitive Data Boundaries
 
-- Preserve full author attribution, upstream provenance, and licenses; verify redistribution rights before adding dependencies or attachments.
-- **Never commit** commercial game assets, scripts/text, commercial saves, keys, private configs, decoded exports, or unredacted logs. Automated tests use publicly licensed or synthetic fixtures only.
-- Compatibility reports and Luau patches follow the review workflow in [Metadata & Patches](metadata.md).
+- Preserve complete author attribution, upstream provenance, and licenses; verify redistribution rights before adding any dependency or bundled asset.
+- **Never commit** commercial game assets, script text, commercial saves, decryption keys, private configs, decoded exports, or unredacted logs. Automated tests must use publicly licensed or synthetic fixtures only.
+- Compatibility reports and Luau patch submissions follow the review pipeline in [Metadata & Patches](metadata.md).

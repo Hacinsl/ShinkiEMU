@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.2
+description: In-game filter performance overlay, panel motion, Android seamless rotation, and dedicated core details.
+---
+
 # ShinkiEMU Manager 0.1.2
 
 - Enable the in-game performance overlay from the video filter menu. It shows the game and filter output frame rates and CPU and GPU timings for individual filter stages.

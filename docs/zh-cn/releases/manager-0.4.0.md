@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.4.0
+description: OpenHarmony 硬件加速、原生 GPU 后端看门狗、纯 WGSL 滤镜套件与 shinki-pack 移动端装配。
+---
+
 # ShinkiEMU Manager 0.4.0
 
 - **OpenHarmony 硬件加速与原生 GPU 后端优先选择**：基于 `wgpu 30.0.1`（`OhosNdkWindowHandle` EGL/GLES）与 `slint 1.18.1`（`FemtoVGWGPURenderer`）接入 OpenHarmony 硬件加速，异常自动回退 `SoftwareRenderer`。默认图形后端改为平台原生优先（Windows 优先 DX12、macOS/iOS 优先 Metal、Linux/Android 优先 Vulkan），新增设置页切换、启动崩溃自动回退看门狗与当前活动 GPU 适配器展示。

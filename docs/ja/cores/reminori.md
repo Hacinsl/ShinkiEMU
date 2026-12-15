@@ -1,13 +1,23 @@
 ---
 title: ReMinori
-description: ReMinori のフォーマット、ネイティブ動作、制約。
+description: ReMinori コアのフォーマット、対応プラットフォーム、ネイティブ動作、セーブ互換。
 ---
 
 # ReMinori
 
-`plugin_id: ReMinori` · エンジンファミリー: Musica
+`plugin_id: ReMinori` · エンジンファミリー: Musica（`musica`）
 
-上流：[luoyily/ReMinori](https://github.com/luoyily/ReMinori)。適応 fork：[Project-Shinkirou/ReMinori の shinki ブランチ](https://github.com/Project-Shinkirou/ReMinori/tree/shinki)。
+## 概要
+
+| 項目 | 内容 |
+| --- | --- |
+| コア識別子 | `plugin_id: ReMinori` · 表示名 `ReMinori` · エンジンファミリー `musica` |
+| ソース・バージョン | 上流 [luoyily/ReMinori](https://github.com/luoyily/ReMinori/tree/79b00990324404bfbd496e7fa76c690cf040f744)（`main` @ `79b00990`） · 適応リポジトリ [Project-Shinkirou/ReMinori](https://github.com/Project-Shinkirou/ReMinori/tree/7d025f4aa2338f3d89064f193036e54c305f712c)（`shinki-save-policy` @ `7d025f4a`、`release_sequence = 1`）。固定リビジョンは [`build/core-producers.toml`](../../../build/core-producers.toml) および [`build/cores.toml`](../../../build/cores.toml) を参照 |
+| ライセンス | `AGPL-3.0-only`（`LICENSE`、`MODIFICATIONS.md` を保持） |
+| デスクトップ | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | 未対応（ReMinori アダプターのビルドスクリプトが Android 未対応） |
+| iOS | iOS Manager に署名済み Framework として同梱（単独コアパッケージ非対応） |
+| OpenHarmony | 未対応（ネイティブの OpenHarmony ホストおよびコア適応は未実装） |
 
 ## フォーマット
 
@@ -25,6 +35,6 @@ CP932 だけのセーブはネイティブの形式を保ちます。GBK スク�
 
 beta.1/beta.2 で `save_directory` を選択していた場合は、その中のファイルを使用中の `userdata/` に手動でコピーし、既存ファイルは上書きしないでください。
 
-eden 向けの実装なので、minori のすべての作品やリリースに当てはまるわけではありません。[リポジトリ内の Musica コア](shinki-emu-musica.md)の実行部を置き換えるものではなく、両者の設定とセーブの識別はそれぞれ独立しています。ReMinori は上流の AGPL-3.0 の義務を引き継ぎます。
+eden 向けの実装なので、minori のすべての作品やリリースに当てはまるわけではありません。[自社開発 Musica コア](shinki-emu-musica.md)の実行部を置き換えるものではなく、両者の設定とセーブの識別はそれぞれ独立しています。ReMinori は上流の `AGPL-3.0-only` の義務を引き継ぎます。
 
 ビルドとリリースの状況は[コア一覧](https://project-shinkirou.github.io/ja/shinkiemu/cores/)、個々のリリースでの結果は[互換性レポート](https://project-shinkirou.github.io/ja/shinkiemu/compatibility/)を参照してください。[コア ABI](../core-abi.md)と[ユーザーガイド](../user-guide.md)もあわせて参照してください。

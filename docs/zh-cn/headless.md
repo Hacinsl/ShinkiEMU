@@ -5,7 +5,7 @@ description: 核心出帧验收、输入回放、截图基线比较和 Manager �
 
 # 无窗口运行与界面截图
 
-`shinki-emu-headless` 面向自动化核心验收与文档/门户 UI 截图，复用 Manager 的 C ABI v3 loader、原生会话和 CPU 帧租约。输入脚本直接使用已 pin 的 RoukakuEngine `roukaku-headless-protocol` 中的 `roukaku.user_input_sequence.v1`，没有新增第二套输入协议。完整字段说明和脚本样例见[英文接口文档](../en/headless.md)。
+`shinki-emu-headless` 面向自动化核心验收与文档/门户 UI 截图，复用 Manager 的 C ABI v3 loader、原生会话和 CPU 帧租约。输入脚本直接使用工作区已固定 RoukakuEngine 版本的 `roukaku-headless-protocol` 中的 `roukaku.user_input_sequence.v1`，不引入第二套输入协议。
 
 | 场景 | 独立运行器命令 | Manager 内置入口 |
 |---|---|---|
@@ -27,35 +27,56 @@ shinki-emu-headless run --core core-package.zip --game-dir C:/Games/MyGame --fra
 shinki-emu-headless compare --actual artifacts/compare/frame-000180.png --baseline artifacts/run/frame-000180.png --max-channel-delta 4 --changed-pixel-ratio 0.001
 ```
 
-独立运行器和桌面端的 `shinki-emu-manager headless` 都通过 `--core` 接收核心 ZIP、解压目录或动态库路径。用 `--no-default-features` 构建独立运行器可省去 Manager 界面；Manager 的界面截图命令是 `headless-ui`。
+独立运行器和桌面端的 `shinki-emu-manager headless` 都通过 `--core` 接收核心 ZIP、解压目录或动态库路径。ZIP 内的依赖文件会保留在解压后的原生库同级目录中，与 Manager 行为一致。用 `--no-default-features` 构建独立运行器可省去 Manager 界面；Manager 的界面截图命令是 `headless-ui`。
 
-运行器先把整个游戏复制到独立临时目录，再把副本路径交给核心。游戏目录内的存档与配置写入只影响副本；不把原存档目录作为可写路径传给核心。大游戏需要足够的临时空间。符号链接和特殊文件会被拒绝。核心是本机可执行代码，这不是操作系统沙箱；配置中明确指向游戏目录外的路径应改为临时路径。
+运行器先把整个游戏复制到独立临时目录，再把副本路径交给核心。游戏目录内的存档与配置写入只影响副本，原存档目录不会被作为可写路径传给核心。大游戏需要足够的临时空间；符号链接和特殊文件会被拒绝。核心是本机可执行代码，该隔离用于保护常规存储，不是针对不可信代码的操作系统沙箱；配置中明确指向游戏目录外的路径应改为临时路径。
 
-核心在单独子进程中启动，HOME、AppData、XDG、缓存与 TEMP 指向临时位置，原生线程启动后不再修改进程环境。核心声明字符串 `save_root` 时，运行器始终把它绑定到独立临时存档目录，覆盖传入值。输出目录不能位于源游戏内，也不能与基线目录相同。
+核心在单独子进程中启动，HOME、AppData、XDG、缓存与 TEMP 均指向临时位置，原生线程启动后不再修改进程环境。核心声明字符串 `save_root` 时，运行器始终把它绑定到独立临时存档目录，覆盖传入值。输出目录不能位于源游戏内，也不能与基线目录相同。
 
 owner 线程与 Rust 原生工作线程的默认栈预算为 8 MiB；核心调试构建若需要更大的启动临时空间，可显式设置更大的 `RUST_MIN_STACK`，运行器会保留它。核心自行指定的线程栈大小仍由核心负责。
 
 核心的尺寸、位置、模式、可见性与最小化请求作用于一致的虚拟显示状态，不创建系统窗口；状态查询返回该虚拟状态。需要用户回答的原生模态请求明确失败，宿主不会编造对话框答案。
 
-`--configuration` 使用 Manager 原有 JSON 数组，例如 `[{"id":"profile_path","value":{"String":"key.toml"}}]`，字段 ID 以核心声明为准。`--startup-timeout-ms` 默认为 30000，从原生 open 返回后开始等待首个完整 CPU 帧。不会关闭渲染、脚本或视频来通过验收；核心自身需要的 GPU 和音频设备仍需可用。
+`--configuration` 接收 Manager 原有 `ConfigEntry` JSON 数组，例如 `[{"id":"profile_path","value":{"String":"key.toml"}}]`，字段 ID 以所选核心声明为准。`--startup-timeout-ms` 默认为 `30000`，从原生 `open` 返回后开始等待首个完整 CPU 帧。运行器不会静默关闭渲染、脚本、音频或视频来通过验收；核心自身需要的 GPU 和音频设备仍须可用。
 
-无窗口检查逻辑或出帧时，可用 `--audio-device nullaudiodevice` 选择按时钟消费 PCM 的空音频输出。启动器在 probe 前检查核心是否在 `headless_audio_device` 中声明了 `nullaudiodevice`；没有则报 `core does not support the requested headless audio device`，退出码为 1。该参数覆盖 `--configuration` 中的对应字段，并记录在 `run.json`。桌面 Siglus 只在隔离的无窗口子进程里声明该选项，使用 RoukakuEngine 的空音频设备，解码和混音照常运行。这不验证真实声音。Manager 和未传该参数的无窗口运行都使用真实设备；设备故障不会切换到空输出。
+### 运行期控制与产物导出参数
+
+`run`（以及 `shinki-emu-manager headless`）还提供以下运行期验证与导出选项：
+
+- `--core-fps-limit <1..=240>`：在无显示时钟条件下验证核心的可选渲染帧率上限。运行器会在开局前检查核心是否协商了 `shinki.emu.frame_pacing` v1 扩展（不支持则报错退出），在 `open` 成功后将帧率上限换算为最小帧间隔并调用 `FramePacingV1::update`。
+- `--core-render-extent <WxH>`：在 `open` 成功后动态请求变更渲染分辨率（例如 `960x540`，宽高均须大于 0）。核心须支持 `shinki.emu.dynamic_render_extent` v1 扩展，且目标尺寸落在 `Descriptor.render` 声明的合法范围内，否则在打开会话前报错退出。
+- `--copy-out <REL_DIR>`：会话正常关闭后，将隔离临时游戏目录中的指定相对子目录导出到 `<output>/game-copy-out`，便于保留并检查核心在运行过程中生成的存档或状态文件。`<REL_DIR>` 必须是游戏目录内的普通相对路径（不允许 `.`、`..`、冒号或符号链接），且 `<output>/game-copy-out` 已存在时拒绝覆盖。
+
+### 空音频输出与 CrySirror 定时快进
+
+无窗口检查逻辑或出帧时，可用 `--audio-device nullaudiodevice` 选择按时钟消费 PCM 的空音频输出。启动器在 probe 前检查核心是否在 `headless_audio_device` 中声明了 `nullaudiodevice`；没有则报 `core does not support the requested headless audio device`，退出码为 1。该参数覆盖 `--configuration` 中的对应字段，并记录在 `run.json`。
+
+- 桌面 Siglus 只在隔离的无窗口子进程里声明该选项，使用 RoukakuEngine 的空音频设备，解码和混音照常运行。
+- Windows 版 Lucifen 核心和 ADV32 也通过 SDK 的按时钟推进空音频输出支持该选项。
+
+空音频模式不验证真实物理声音。Manager 和未传该参数的无窗口运行仍默认使用真实音频设备；设备故障不会自动回退到空输出。
 
 ```powershell
 shinki-emu-headless run --core siglus-core.zip --game-dir C:/Games/MyGame --audio-device nullaudiodevice --frames 180 --output artifacts/siglus-null
 ```
 
+CrySirror 支持定时回放快进，每个呈现帧最多执行 8 个模拟步进（`1..=8`）。搭配 `--audio-device nullaudiodevice`，并在 `--configuration` 配置文件中传入整数项 `headless_steps_per_frame`：设为 `1` 时使用正常宿主时钟；设为更高值（例如 `4`）时，核心连续执行多个 60 Hz 模拟步进并在每批结束后渲染一帧，回放输入仍按宿主时间线调度。
+
+```json
+[{"id":"headless_steps_per_frame","value":{"Integer":4}}]
+```
+
 ### CrySirror QLIE
 
-QLIE 默认执行原版 DVD 检查。没有光盘时，可在核心设置中启用 `skip_disc_check`。无窗口运行时，把以下内容保存为 JSON 文件，再用 `--configuration` 指向该文件。
+QLIE 默认执行原版 DVD 检查。没有光盘时，可在核心设置中启用 `skip_disc_check`（作用于已识别的 QLIE DVD 验证脚本模块）。无窗口运行时，把以下内容保存为 JSON 文件，再用 `--configuration` 指向该文件：
 
 ```json
 [{"id":"skip_disc_check","value":{"Bool":true}}]
 ```
 
-可用仓库内的 `Source/Tools/shinki-emu-patch/examples/qlie-overlay/qlie-overlay-local.luau` 将汉化资源装入新的游戏目录。补丁输入目录需包含 `release.json`。资源可用 `translation.pack` 提供，也可用清单 `launcher` 字段指定的 Silvana 汉化启动器提供。
+可用仓库内的 `Source/Tools/shinki-emu-patch/examples/qlie-overlay/qlie-overlay-local.luau` 将汉化资源装入新的游戏目录。补丁输入目录需包含 `release.json`，资源可用 `translation.pack` 提供，也可用清单 `launcher` 字段指定的 Silvana 汉化启动器提供。
 
-清单中的 `directory` 填原版资源包所在的 `GameData` 目录名，资源包在游戏根目录时填空字符串。`source_name` 填用于识别版本的原版资源包文件名，`source_sha256` 填其 SHA-256。需要保留原版启动器时，`executable` 填它的文件名。
+清单中的 `directory` 填原版资源包所在的 `GameData` 目录名，资源包在游戏根目录时填空字符串；`source_name` 填用于识别版本的原版资源包文件名，`source_sha256` 填其 SHA-256；需要保留原版启动器时，`executable` 填它的文件名。
 
 ```sh
 shinki-emu-manager patch apply \
@@ -63,7 +84,7 @@ shinki-emu-manager patch apply \
   --source original-game --patch translation-input --output translated-game
 ```
 
-Manager 读取补丁结果时会应用中文字体设置。将补丁输出交给无窗口启动器时，可在 `--configuration` 文件中加入以下字段。Silvana 导入需要启用 `mixed_resource_names`，以解析 GBK 剧本中的日文资源名。
+Manager 读取补丁结果时会应用中文字体设置。将补丁输出交给无窗口启动器时，可在 `--configuration` 文件中加入以下字段。Silvana 导入需要启用 `mixed_resource_names`，以解析 GBK 剧本中保留的 CP932 日文资源名：
 
 ```json
 [
@@ -74,23 +95,43 @@ Manager 读取补丁结果时会应用中文字体设置。将补丁输出交给
 
 ## 时间、回放与基线
 
-C ABI v3 由核心持有游戏时钟，没有确定性单步接口。`--frames` 指首帧之后 60 Hz 的宿主呈现采样数，不代表精确推进相同数量的原生 VM 帧。`--duration-ms` 指最短时间线长度；两者取较大值。报告中的 `acquired_frames` 是实际取得的不同完整帧数量，静态标题画面可以在多个采样点重复。精确重放取决于核心本身的时序与状态。
+C ABI v3 由核心持有游戏时钟与生产线程，没有确定性单步接口。运行器在首个完整 CPU 帧之后按 `16,666,667 ns`（60 Hz）的宿主时间线采样呈现帧：`--frames N` 指 N 个宿主呈现采样点，不代表精确推进 N 个原生 VM 帧；`--duration-ms` 指最短时间线长度，两者取较大值。报告中的 `acquired_frames` 是实际取得的不同完整帧租约数，静态标题画面可以在多个采样点重复。精确跨次重放取决于核心本身的时序与确定性状态，必要时可启用 PNG 容差比较。
 
-`--capture-frame 1,60,180` 按采样号截图；`--capture-ms 2500` 按时间点截图并向上取整。末帧始终导出。`--baseline <目录>` 比较同名 PNG；`--baseline-hash sha256:<64位十六进制>` 断言末帧的规范像素 hash。
+`--capture-frame 1,60,180` 按从 1 开始的采样号截图；`--capture-ms 2500` 按毫秒时间点向上取整到下一个宿主采样点截图。末帧始终导出。`--baseline <目录>` 比较同名 PNG；`--baseline-hash sha256:<64位十六进制>` 断言末帧的规范像素 hash。
 
-脚本是 `InputMessage` JSON 数组，每项包括 `schema`、固定 `session`、递增 `sequence`、不下降的 `tick` 和 `event`。支持 `resume`、`focus`、`keyboard`、`ime_commit`、`pointer_move`、`pointer_button`、`wheel`、`advance_ticks`、`await`、`checkpoint`。点击由移动、按下和释放组成；指针坐标是归一化的 0..65535。按键使用 `Enter`、`KeyA`、`ControlLeft` 等物理名称，按下与释放分别记录。
+`--script replay.json` 加载 `roukaku.user_input_sequence.v1` 协议的 `InputMessage` JSON 数组，每项包含 `schema`、固定 `session`、严格递增的 `sequence`、单调不降的 `tick` 和 `event`。指针坐标使用协议的归一化 `0..65535` 范围，先映射到当前显示帧的光栅像素，再由核心转换为逻辑坐标；逻辑尺寸与光栅尺寸不同时，运行器不重复缩放。一次点击由移动、按下和释放三条消息组成：
 
-归一化指针先映射到当前显示帧的光栅像素，再由核心转换为逻辑坐标；逻辑尺寸与光栅尺寸不同时，运行器不重复缩放。
+```json
+[
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":1,"tick":0,"event":{"type":"advance_ticks","count":30}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":2,"tick":30,"event":{"type":"pointer_move","x":32768,"y":32768}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":3,"tick":30,"event":{"type":"pointer_button","button":"primary","state":"pressed"}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":4,"tick":31,"event":{"type":"pointer_button","button":"primary","state":"released"}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":5,"tick":40,"event":{"type":"keyboard","physical_key":"Enter","logical_key":"Enter","state":"pressed","repeat":false}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":6,"tick":41,"event":{"type":"keyboard","physical_key":"Enter","logical_key":"Enter","state":"released","repeat":false}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":7,"tick":60,"event":{"type":"await","observation":{"kind":"exists","key":"frame"},"timeout_ticks":60}},
+  {"schema":"roukaku.user_input_sequence.v1","session":"game","sequence":8,"tick":60,"event":{"type":"checkpoint","id":"after-confirm"}}
+]
+```
 
-`checkpoint` 的 `id` 同时用作截图名和基线文件名，不能重复或使用保留的 `frame-` 前缀。`await` 支持观察 `frame` 是否存在，以及 `frame.sha256` 是否等于 `value_hash`，在 `timeout_ticks` 内未满足即断言失败。`continue_at_match` 必须为 false；原生时钟无法回退。等待期间仍按计划截图。时间线要留够加载与断言的时间。
+支持的事件类型包括 `resume`、`focus`、`keyboard`、`ime_commit`、`pointer_move`、`pointer_button`、`wheel`、`advance_ticks`、`await`、`checkpoint`；不受支持的协议事件明确失败。键盘使用 Manager 的物理键名（`KeyA`、`Enter`、`ControlLeft`、`ArrowDown`、`F1` 等），按下与释放分别记录。`advance_ticks` 延后后续消息而不打断已排期的定时截图。
 
-## 输出约定
+`checkpoint` 的 `id` 同时用作导出的 `<id>.png` 文件名和 `--baseline` 目录中的比对文件名，必须唯一且为平面文件名，不能使用保留前缀 `frame-`。`await` 支持 `exists`（`key: "frame"`）和 `equals`（`key: "frame.sha256"` 与 `value_hash: "sha256:<64位十六进制>"`），在 `timeout_ticks` 内未满足即断言失败；`continue_at_match` 必须为 `false`，因为原生时钟无法回退。等待期间仍按计划截图，请确保总时间线留够加载与断言所需时长。
 
-核心帧和 Manager 界面截图共用 `<id>.png` 与 `<id>.json`。sidecar 包含尺寸、采样号、像素 hash、PNG 文件 hash 和比较结果。核心成功运行另写 `run.json`；命令失败写 `failure.json`。基线不匹配时保留实际 PNG 和比较 sidecar。
+## 输出约定与退出码
 
-像素统一为从上到下、紧密排列的 RGBA8 sRGB，alpha=255；先处理 BGRA、行间距、倒置行和线性 sRGB，再计算带 `sha256:` 前缀的 SHA-256。PNG 编码差异不会影响像素 hash。默认精确比较；启用容差时，任一通道差值大于 `--max-channel-delta` 的像素计为变化，变化比例不得超过 `--changed-pixel-ratio`。尺寸必须一致。
+核心帧和 Manager 界面截图共用 `<id>.png` 与 `<id>.json`。sidecar 包含尺寸、采样号、规范像素 hash（`pixel_hash`）、PNG 文件 hash（`png_hash`）和可选比较指标。核心成功运行另写 `run.json`；命令失败写 `failure.json`（含诊断信息与退出码）。基线不匹配时保留实际 PNG 和比较 sidecar。
 
-退出码为 0 成功、1 输入/文件/ABI/运行/无帧失败、2 独立程序的命令行语法错误、3 基线或脚本断言失败。Manager 保留已有的语法错误退出码行为。
+规范像素统一为从上到下、紧密排列的 RGBA8 sRGB，alpha=255；先处理 BGRA、行间距、倒置行和线性 sRGB，再计算带 `sha256:` 前缀的 SHA-256。PNG 编码器差异不会影响像素 hash。默认零容差精确比较；启用容差时，任一 RGBA 通道差值大于 `--max-channel-delta` 的像素计为变化，变化像素占比不得超过 `--changed-pixel-ratio`。尺寸必须始终一致。
+
+退出码定义如下：
+
+- `0`：成功
+- `1`：输入、文件、ABI、运行时或无帧失败
+- `2`：独立程序的命令行语法错误（Clap 入口）
+- `3`：基线比对或回放脚本断言失败
+
+Manager 内置入口保留既有的语法错误退出码行为。
 
 ## 截取 Manager 自身界面
 
@@ -101,8 +142,14 @@ shinki-emu-headless ui --page patches --language ja --theme dark --output artifa
 shinki-emu-headless ui --page settings --settings-category library-roots --language zh-CN --output artifacts/ui/dark
 ```
 
-页面为 `library`、`cores`、`patches`、`settings`；语言为 `zh-CN`（也接受 `zh-cn`）、`en`、`ja`；主题为 `dark` 或 `light`。宽高范围为 360..8192，DPR 固定为 1。Manager 命令为 `headless-ui`。
+页面支持 `library`、`cores`、`patches`、`settings`；语言支持 `zh-CN`（同时接受 `zh-cn`）、`en`、`ja`；主题支持 `dark` 与 `light`。宽高范围为 `360..=8192`，DPR 固定为 1。Manager 对应子命令为 `headless-ui`。
 
-实际 `ManagerWindow` 与 `SlintManagerAdapter` 通过已有 OHOS 使用的 `MinimalSoftwareWindow` 软件渲染路径离屏输出，不创建系统窗口，也不启动真实库扫描、账号、商店或网络服务。默认数据是自制演示文字，无商业游戏封面或画面。可用 `--demo-data` 提供 `{"games":[{"title":"自制示例","description":"界面演示"}],"roots":["C:/ShinkiEMU/Demo"]}`，这些字符串只用于显示，不会扫描目录。
+该模式直接用真实 `ManagerWindow` 与 `SlintManagerAdapter` 通过 `MinimalSoftwareWindow` 软件渲染路径离屏输出，不创建系统窗口，也不启动真实库扫描、数据库、账号、商店或网络服务。默认数据是自制演示文字，不含商业游戏封面或画面。可用 `--demo-data` 传入显示用 JSON，例如：
 
-文件名为 `<page>-<language>.png`，附 hash sidecar 和记录数据来源的 `.source.json`；深浅主题使用不同输出目录。设置分类可选 `appearance`、`library-roots`、`network`、`translation`、`input`、`about`。
+```json
+{"games":[{"title":"自制示例","description":"界面演示"}],"roots":["C:/ShinkiEMU/Demo"]}
+```
+
+这些字符串仅用于界面展示，不会扫描目录或加载外部图片。输出文件为 `<page>-<language>.png`、对应 hash sidecar 与记录渲染器和数据来源的 `.source.json`；深浅主题请分别指定输出目录。
+
+`--settings-category` 支持全部 8 个设置分类：`appearance`、`system`、`library-roots`、`network`、`translation`、`input`、`updates`、`about`。

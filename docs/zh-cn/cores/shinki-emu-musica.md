@@ -1,17 +1,29 @@
 ---
-title: Musica
-description: Musica 的格式、原生行为与限制。
+title: Shinki Musica
+description: ShinkiEMU 自研 Musica 核心的格式、平台支持、前端鉴赏、存档规则与限制。
 ---
 
-# Musica
+# Shinki Musica
 
-`plugin_id: shinki.emu.musica` · 引擎家族: Musica
+`plugin_id: shinki.emu.musica` · 引擎家族：Musica（`musica`）
 
-这是 ShinkiEMU 仓库内的自有核心，没有独立外部 fork。实现见 [Source/Families/shinki-emu-musica](https://github.com/Project-Shinkirou/ShinkiEMU/tree/main/Source/Families/shinki-emu-musica)，来源提交见 [ORIGINS](../../../ORIGINS.md)。
+这是 ShinkiEMU 团队在独立仓库维护的自研核心，没有上游外部引擎 fork，实现见 [Project-Shinkirou/shinki-emu-musica](https://github.com/Project-Shinkirou/shinki-emu-musica)，历史来源提交见 [`ORIGINS.md`](../../../ORIGINS.md)。
+
+## 信息总览
+
+| 项目 | 说明 |
+| --- | --- |
+| 核心标识 | `plugin_id: shinki.emu.musica` · 显示名称 `Shinki Musica` · 引擎家族 `musica` |
+| 源码与清单 | 独立自研仓库 [Project-Shinkirou/shinki-emu-musica](https://github.com/Project-Shinkirou/shinki-emu-musica)；构建与打包声明见 [`build/cores.toml`](../../../build/cores.toml) |
+| 许可证 | `GPL-3.0-only`（附带 `LICENSE-GPL-3.0`、`LICENSE-MIT`、`LICENSE-APACHE` 与内置 Noto Sans JP 的 SIL OFL 许可） |
+| 桌面平台 | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（独立动态核心，`android_dynamic`: `minimum_release = "0.1.0-beta.6"`，`requires_context = true`） |
+| iOS | 随 iOS Manager 打包为签名 Framework（不支持独立核心包） |
+| OpenHarmony | 随 OpenHarmony Manager 打包为签名 HAP 库 `libshinki_emu_core_musica.so`，不支持独立核心包安装 |
 
 ## 格式
 
-仓库内的 Musica 核心读取 PAZ 和原生 SC，处理分卷、角色密钥、变换及有界解压。私有 `key.toml` 使用 `shinki.emu.musica.keys.v2`，算法参数和密钥都要明确提供。探测识别不会安装密钥。标准 loose SC 和配置的 PNG 替换文件限制在游戏根目录内。
+自研 Musica 核心读取 PAZ 和原生 SC，处理分卷、角色密钥、变换及有界解压。私有 `key.toml` 使用 `shinki.emu.musica.keys.v2`，算法参数和密钥都要明确提供。探测识别不会安装密钥。标准 loose SC 和配置的 PNG 替换文件限制在游戏根目录内。
 
 ## 原生行为与限制
 
@@ -130,4 +142,4 @@ Windows 上，`serial_key` 指定 HKLM 注册表键，对其 ANSI `SerialCode` �
 
 [ReMinori](reminori.md) 是另一个实现，执行器、配置和存档各自独立。
 
-构建/发布情况见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。
+构建与发布状态见[核心目录](https://project-shinkirou.github.io/zh-cn/shinkiemu/cores/)，具体发行版实测结果见[兼容性报告](https://project-shinkirou.github.io/zh-cn/shinkiemu/compatibility/)。另见[核心 ABI](../core-abi.md)和[用户指南](../user-guide.md)。

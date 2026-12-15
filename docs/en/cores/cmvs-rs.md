@@ -1,34 +1,48 @@
 ---
 title: cmvs-rs
-description: External CMVS/CVNS adapter, upstream coverage and configuration.
+description: Upstream coverage, platform support, configuration, and host limits of the external CMVS/CVNS core.
 ---
 
 # cmvs-rs
 
-`plugin_id: cmvs-rs` · Engine family: CMVS / CVNS
+`plugin_id: cmvs-rs` · Engine family: CMVS / CVNS (`cmvs`)
 
-This external core adapts [Shizuku-in/cmvs-rs](https://github.com/Shizuku-in/cmvs-rs), through the [Project-Shinkirou fork](https://github.com/Project-Shinkirou/cmvs-rs/tree/shinki). It coexists with ShinkiEMU's own [`shinki.emu.cmvs`](shinki-emu-cmvs.md); selecting one does not replace or configure the other. Their VM, renderer, compatibility and save policies are independent.
+This external core integrates [Shizuku-in/cmvs-rs](https://github.com/Shizuku-in/cmvs-rs) through the adapter repository [Project-Shinkirou/cmvs-rs](https://github.com/Project-Shinkirou/cmvs-rs/tree/shinki). It coexists with ShinkiEMU's first-party [`shinki.emu.cmvs`](shinki-emu-cmvs.md); selecting one does not replace or configure the other. Their VM, renderer, compatibility scope, and save policies are independent.
 
-The standalone adapter pins the upstream engine crates directly. A Windows headless smoke test opened Amatsutsumi and captured nonblank frames. Full-route and cross-platform compatibility remain unverified.
+## Overview
+
+| Field | Details |
+| --- | --- |
+| Core identity | `plugin_id: cmvs-rs` · Display name `cmvs-rs` · Engine family `cmvs` |
+| Source & version | Upstream [Shizuku-in/cmvs-rs](https://github.com/Shizuku-in/cmvs-rs/tree/7887d98425ad15e22f993111d293fbc7a41ab54c) (`main` @ `7887d984`) · Adapter [Project-Shinkirou/cmvs-rs](https://github.com/Project-Shinkirou/cmvs-rs/tree/88c62d6c45fc10c6a359f7f3a3c53d769a070162) (`shinki` @ `88c62d6c`, `release_sequence = 4`); pinned revisions in [`build/core-producers.toml`](../../../build/core-producers.toml) and [`build/cores.toml`](../../../build/cores.toml) |
+| License | `MIT OR Apache-2.0` (retains `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.txt`, `MODIFICATIONS.md`) |
+| Desktop | Windows x64, Linux x64, macOS (Apple Silicon / Intel) |
+| Android | Not currently supported (`cmvs-desktop` and `cmvs-audio` native backends lack Android Activity and audio lifecycle support) |
+| iOS | Not currently supported (`cmvs-native` lacks iOS font hosting, native audio, and session lifecycle support) |
+| OpenHarmony | Not currently supported (`cmvs-audio` lacks an OHAudio backend, and the adapter lacks OpenHarmony lifecycle support) |
+
+The standalone adapter pins the upstream engine crates directly. A Windows headless smoke test opened *Amatsutsumi* and captured nonblank frames. Full-route and cross-platform compatibility remain unverified.
 
 ## Coverage
 
-Only upstream-registered CMVS/CVNS releases are supported. The [upstream game registry](https://github.com/Shizuku-in/cmvs-rs/blob/7887d98425ad15e22f993111d293fbc7a41ab54c/crates/cmvs-profile-research/profiles/games.txt) and [status report](https://github.com/Shizuku-in/cmvs-rs/blob/7887d98425ad15e22f993111d293fbc7a41ab54c/docs/games/README.md) describe the actual formats and per-release limits. A PS2A probe match identifies an engine installation, not a supported or playable release. Upstream rejects unregistered data or executables during open; the adapter keeps this check and adds no title whitelist.
+Only upstream-registered CMVS/CVNS releases are supported. See the [upstream game registry](https://github.com/Shizuku-in/cmvs-rs/blob/7887d98425ad15e22f993111d293fbc7a41ab54c/crates/cmvs-profile-research/profiles/games.txt) and [upstream status report](https://github.com/Shizuku-in/cmvs-rs/blob/7887d98425ad15e22f993111d293fbc7a41ab54c/docs/games/README.md) for specific release versions, format branches, and runtime limits. A PS2A probe match indicates only that engine data was found, not that the release is supported or playable. Upstream rejects unregistered data or executables at open; the adapter keeps that check and adds no title whitelist.
 
-Open maps upstream UnknownGame and UnknownBinary to `NO_MATCH`. I/O, missing-resource and decoding failures remain `CORE_ERROR`.
+Open maps upstream `UnknownGame` and `UnknownBinary` to `NO_MATCH`. I/O, missing-resource, and decoding failures remain `CORE_ERROR`.
 
-The worker uses the upstream runtime, CPU compositor and native audio. Frame leases keep the published canvas valid after close.
+The worker thread reuses the upstream runtime, CPU compositor, and native audio. Published frames remain valid after core close until released by the host.
 
 ## Configuration and saves
 
-- `encoding` defaults to `auto`. Upstream checks `encoding.txt`, then `conversion.json`, then the script. The fallback is Shift-JIS. Explicit choices are `shift-jis`, `gbk` and `utf-8`.
-- `profile`: optional upstream engine profile override, for research; empty uses upstream detection.
-- `font` and `font-face` select a font file and face index. An empty path uses installed CJK fonts, prioritizing Chinese for GBK and Japanese otherwise. If no match exists, the adapter warns and continues without a font.
-- `user-data-dir`: optional upstream user data directory, outside the game directory. Default is empty. It is passed unchanged to upstream; no managed save root or `.shinki` redirection is introduced. Without it, upstream write/save barriers remain active. Existing saves are not migrated or overwritten by the adapter.
-- `block-unreviewed` / `block-presumed`: upstream command gates, both false by default. Allowing a command does not establish compatibility.
+- `encoding`: Defaults to `auto`, checking `encoding.txt`, `conversion.json`, and the script in order before falling back to Shift-JIS. Explicit values are `shift-jis`, `gbk`, and `utf-8`.
+- `profile`: Optional upstream engine profile override for research; leave empty to use upstream detection.
+- `font` and `font-face`: Select a font file and face index. When left empty, system fonts are chosen—preferring Simplified Chinese for GBK and Japanese otherwise. If no usable font is found, the adapter logs a warning and continues.
+- `user-data-dir`: Optional upstream user data directory outside the game directory; defaults to empty. Passed verbatim to upstream without adding a managed save root or redirecting into `.shinki`. When unset, upstream's write/save barriers stay active. The adapter never migrates or overwrites existing saves.
+- `block-unreviewed` / `block-presumed`: Upstream command gates, both `false` by default. Allowing a command does not establish compatibility.
 
 ## Host ABI limits
 
-C ABI v3 has no custom cursor bitmap, monitor enumeration/selection or aspect/filter policy fields. Cosmetic cursor shape requests retain the Host default cursor and emit one diagnostic. Other unavailable requests return `UNSUPPORTED`, with the missing capability in the error. Host dialogs use the window service and can be cancelled; a headless host never invents an answer. No native game window is created by the core.
+C ABI v3 has no custom cursor bitmap, monitor enumeration/selection, or aspect/filter policy fields. Cosmetic cursor shape requests keep the Host default cursor and emit one diagnostic; other unavailable requests return `UNSUPPORTED` with the missing capability in the error. Dialogs use the host window service and can be cancelled; a headless host never invents a user choice. The core creates no native game window.
 
-The adapter retains upstream save formats and licensing notices. [Producer pins](../../../build/core-producers.toml) identify the adapter. Its [lockfile](https://github.com/Project-Shinkirou/cmvs-rs/blob/shinki/Cargo.lock) records the engine sources.
+The adapter preserves upstream save formats and licensing notices. [`build/core-producers.toml`](../../../build/core-producers.toml) pins the adapter commit, and the [adapter lockfile](https://github.com/Project-Shinkirou/cmvs-rs/blob/shinki/Cargo.lock) pins the engine sources.
+
+See the [core directory](https://project-shinkirou.github.io/en/shinkiemu/cores/) for build and release status, and [compatibility reports](https://project-shinkirou.github.io/en/shinkiemu/compatibility/) for per-release test results. See also [Core ABI](../core-abi.md) and [User Guide](../user-guide.md).

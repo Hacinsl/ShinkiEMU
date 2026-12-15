@@ -1,5 +1,6 @@
 ---
 title: ShinkiEMU Manager 0.4.3
+description: Linux x86_64 切换 AppImage、桌面端校验下载更新与核心能力独立展示。
 ---
 
 # ShinkiEMU Manager 0.4.3

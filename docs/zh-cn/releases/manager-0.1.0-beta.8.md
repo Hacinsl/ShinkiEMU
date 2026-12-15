@@ -1,3 +1,8 @@
+---
+title: ShinkiEMU Manager 0.1.0-beta.8
+description: 补丁能力校验、Android 通用 APK 内置 CMVS 核心与全平台交付说明。
+---
+
 # ShinkiEMU Manager 0.1.0-beta.8
 
 新 Musica 补丁需要 Musica 核心 beta.5 或更高版本。Manager 会检查实际加载核心的原生能力，缺少能力时提示更新核心；Yorino 需要 256 和 512 两个能力位。

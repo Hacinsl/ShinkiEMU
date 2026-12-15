@@ -1,17 +1,29 @@
 ---
-title: CMVS
-description: CMVS のフォーマット、ネイティブ動作、制約。
+title: Shinki CMVS
+description: ShinkiEMU 自社開発 CMVS コアのフォーマット、対応プラットフォーム、ネイティブ動作、制約。
 ---
 
-# CMVS
+# Shinki CMVS
 
-`plugin_id: shinki.emu.cmvs` · エンジンファミリー: CMVS
+`plugin_id: shinki.emu.cmvs` · エンジンファミリー: CMVS（`cmvs`）
 
-ShinkiEMU リポジトリ内の自社コアで、独立した外部 fork はありません。実装は [Source/Families/shinki-emu-cmvs](https://github.com/Project-Shinkirou/ShinkiEMU/tree/main/Source/Families/shinki-emu-cmvs)、元のコミットは [ORIGINS](../../../ORIGINS.md) を参照してください。
+ShinkiEMU チームが独立したリポジトリで保守している自社開発コアであり、上流の外部エンジン fork はありません。実装は [Project-Shinkirou/shinki-emu-cmvs](https://github.com/Project-Shinkirou/shinki-emu-cmvs)、過去の由来コミットは [`ORIGINS.md`](../../../ORIGINS.md) を参照してください。外部コア [`cmvs-rs`](cmvs-rs.md) と共存し、実行系、設定、セーブはいずれも独立しています。
+
+## 概要
+
+| 項目 | 内容 |
+| --- | --- |
+| コア識別子 | `plugin_id: shinki.emu.cmvs` · 表示名 `Shinki CMVS` · エンジンファミリー `cmvs` |
+| ソース・マニフェスト | 独立した自社リポジトリ [Project-Shinkirou/shinki-emu-cmvs](https://github.com/Project-Shinkirou/shinki-emu-cmvs)。ビルドとパッケージ宣言は [`build/cores.toml`](../../../build/cores.toml) を参照 |
+| ライセンス | `GPL-3.0-only`（`LICENSE-GPL-3.0`、`LICENSE-MIT`、`LICENSE-APACHE` および同梱の Noto Sans JP の SIL OFL ライセンスを添付） |
+| デスクトップ | Windows x64、Linux x64、macOS（Apple Silicon / Intel） |
+| Android | `aarch64` / `x86_64`（単独の動的コア、`android_dynamic`: `minimum_release = "0.1.0-beta.5"`、`requires_context = true`） |
+| iOS | iOS Manager に署名済み Framework として同梱（単独コアパッケージ非対応） |
+| OpenHarmony | OpenHarmony Manager に署名済み HAP ライブラリ `libshinki_emu_core_cmvs.so`（`arm64-v8a`）として同梱（単独コアパッケージの導入は非対応） |
 
 ## フォーマット
 
-リポジトリ内の CMVS コアは CPZ5 を読み込み、ネイティブのスケジューラーで PS2A を実行します。`cmvs.profile.json` は `shinki.emu.cmvs.profile.v2` を使い、順序付きのアーカイブの役割と、役割ごとに選ぶばらファイルを明示的に設定する必要があります。既定のエントリーは `start.ps3` で、Script slot 0 は `cmvs.cfg` から初期化されます。スクリプト、テクスチャー、ネイティブの検索ドメインは互いに独立しています。選択したばらのリソースが破損していても、アーカイブ内の同名ファイルにひそかに差し替えることはしません。
+自社開発の CMVS コアは CPZ5 を読み込み、ネイティブのスケジューラーで PS2A を実行します。`cmvs.profile.json` は `shinki.emu.cmvs.profile.v2` を使い、順序付きのアーカイブの役割と、役割ごとに選ぶばらファイルを明示的に設定する必要があります。既定のエントリーは `start.ps3` で、Script slot 0 は `cmvs.cfg` から初期化されます。スクリプト、テクスチャー、ネイティブの検索ドメインは互いに独立しています。選択したばらのリソースが破損していても、アーカイブ内の同名ファイルにひそかに差し替えることはしません。
 
 ## ネイティブ動作と制約
 
