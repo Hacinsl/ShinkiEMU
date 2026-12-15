@@ -453,7 +453,7 @@ export component DetailPanel {
                                 icon: Icons.public;
                                 text: @tr("报告兼容性");
                                 enabled: Selection.compat.report-url != "";
-                                clicked => { Platform.open-url(Selection.compat.report-url); }
+                                clicked => { Selection.report-compatibility(Selection.compat.report-url); }
                             }
                         }
                         if Selection.compat.report-url == "" : MaterialText {

@@ -423,10 +423,34 @@ pub(crate) fn ms_ticks(ms: u64) -> Result<u64> {
         .ok_or_else(|| Error::Run("timeline overflows".into()))
 }
 
+fn next_sample_due(due: Instant, now: Instant) -> Result<Instant> {
+    let period = Duration::from_nanos(TICK_DURATION_NS);
+    // Keep the 60 Hz phase through normal jitter. After a missed interval,
+    // resume from now so we never replay a backlog of inputs after suspend.
+    let base = if now.saturating_duration_since(due) >= period {
+        now
+    } else {
+        due
+    };
+    base.checked_add(period)
+        .ok_or_else(|| Error::Run("timeline overflows".into()))
+}
+
+#[test]
+fn sample_clock_preserves_phase_and_discards_suspend_backlog() {
+    let due = Instant::now();
+    let period = Duration::from_nanos(TICK_DURATION_NS);
+    let jitter = Duration::from_millis(2);
+    assert_eq!(next_sample_due(due, due + jitter).unwrap(), due + period);
+    let resumed = due + Duration::from_secs(3600);
+    let next = next_sample_due(due, resumed).unwrap();
+    assert_eq!(next, resumed + period);
+    assert_eq!(next_sample_due(next, next + jitter).unwrap(), next + period);
+}
+
 struct Timeline<'a> {
     session: &'a mut NativeSession,
-    origin: Instant,
-    tick: u64,
+    due: Instant,
     latest: Option<FrameLease>,
     acquired: u64,
 }
@@ -454,23 +478,17 @@ impl Timeline<'_> {
             .as_ref()
             .ok_or_else(|| Error::Run("core produced no frame".into()))
     }
-    fn advance(&mut self, tick: u64) -> Result<()> {
-        let ns = tick
-            .checked_mul(TICK_DURATION_NS)
-            .ok_or_else(|| Error::Run("timeline overflows".into()))?;
-        let due = self
-            .origin
-            .checked_add(Duration::from_nanos(ns))
-            .ok_or_else(|| Error::Run("timeline overflows".into()))?;
-        while Instant::now() < due {
+    fn advance(&mut self) -> Result<()> {
+        while Instant::now() < self.due {
             self.poll()?;
             std::thread::sleep(
-                due.saturating_duration_since(Instant::now())
+                self.due.saturating_duration_since(Instant::now())
                     .min(Duration::from_millis(2)),
             );
         }
-        self.tick = tick;
-        self.poll()
+        self.poll()?;
+        self.due = next_sample_due(self.due, Instant::now())?;
+        Ok(())
     }
 }
 
@@ -483,8 +501,7 @@ fn execute(
 ) -> Result<RunReport> {
     let mut timeline = Timeline {
         session,
-        origin: Instant::now(),
-        tick: 0,
+        due: Instant::now(),
         latest: None,
         acquired: 0,
     };
@@ -498,7 +515,7 @@ fn execute(
         }
         std::thread::sleep(Duration::from_millis(2));
     }
-    timeline.origin = Instant::now();
+    timeline.due = Instant::now();
     let mut report = RunReport {
         schema: "shinki.emu.headless_run.v1",
         core: args.core.clone(),
@@ -514,7 +531,7 @@ fn execute(
     let mut index = 0;
     let mut wait_until = 0;
     for tick in 0..=ticks {
-        timeline.advance(tick)?;
+        timeline.advance()?;
         while index < messages.len() && messages[index].tick <= tick && tick >= wait_until {
             let event = &messages[index].event;
             match event {

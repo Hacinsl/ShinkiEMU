@@ -239,6 +239,14 @@ fn install_selection<C: ManagerController>(
     window: &shinki_emu_manager_ui_slint::ManagerWindow,
 ) {
     let selection = window.global::<Selection>();
+    let weak_window = window.as_weak();
+    selection.on_report_compatibility(move |url| {
+        if let Some(window) = weak_window.upgrade()
+            && let Err(error) = platform::open_compatibility_report(url.as_str())
+        {
+            report_error(&window, &error);
+        }
+    });
     let w = wiring.clone();
     selection.on_choose_emulator(move |plugin_id| {
         let Some(window) = w.window.upgrade() else {

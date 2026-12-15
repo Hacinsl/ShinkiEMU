@@ -162,6 +162,32 @@ pub fn open_url(url: &str) -> Result<(), String> {
     imp::open_url(url)
 }
 
+/// Hand the compatibility form to the system URL handler.
+pub fn open_compatibility_report(url: &str) -> Result<(), String> {
+    if !compatibility_report_url_allowed(url) {
+        return Err("Invalid compatibility report URL".into());
+    }
+    imp::open_url(url)
+}
+
+fn compatibility_report_url_allowed(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("github.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.path() == "/Project-Shinkirou/shinki-metadata/issues/new"
+        && url.fragment().is_none()
+        && url
+            .query_pairs()
+            .filter(|(key, _)| key == "template")
+            .map(|(_, value)| value)
+            .eq(["compatibility.yml"])
+}
+
 /// Whether `path` has one of the extensions in `filters` (case-insensitive).
 pub fn matches_filters(path: &Path, filters: &[FileFilter<'_>]) -> bool {
     filters.is_empty()
@@ -181,6 +207,24 @@ pub fn matches_filters(path: &Path, filters: &[FileFilter<'_>]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compatibility_report_url_allows_only_the_expected_form() {
+        let base = "https://github.com/Project-Shinkirou/shinki-metadata/issues/new";
+        assert!(compatibility_report_url_allowed(&format!(
+            "{base}?template=compatibility.yml&title=Game+%26+Test&vid=v123"
+        )));
+        for invalid in [
+            format!("{base}?template=other.yml"),
+            format!("{base}?template=compatibility.yml&template=other.yml"),
+            format!("{base}?template=compatibility.yml#fragment"),
+            format!("{base}/other?template=compatibility.yml"),
+            format!("{}?template=compatibility.yml", base.replace("github.com", "example.org")),
+            format!("{}?template=compatibility.yml", base.replace("https:", "http:")),
+        ] {
+            assert!(!compatibility_report_url_allowed(&invalid), "{invalid}");
+        }
+    }
 
     #[test]
     fn filters_match_extensions_case_insensitively() {
