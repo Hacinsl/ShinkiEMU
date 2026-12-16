@@ -53,3 +53,7 @@ commit = "c1d0e7d6f30debd62c34d585296de871b7fb918b"
 [CrySirror]
 repo = "https://github.com/Project-Shinkirou/CrySirror"
 commit = "92729b7634e5734efc67580f4e2b04c74d55d819"
+
+[crysirror-nightly]
+repo = "https://github.com/Project-Shinkirou/CrySirror"
+commit = "902baf5aa4d11a779d81dd98dcd260ed6fd09d77"
