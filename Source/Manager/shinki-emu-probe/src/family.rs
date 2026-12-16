@@ -49,6 +49,7 @@ pub enum FamilyExtension {
     AndroidContext,
     FramePacing,
     SessionPause,
+    AudioOutput,
     DynamicRenderExtent,
 }
 

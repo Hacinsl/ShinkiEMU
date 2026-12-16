@@ -9,6 +9,7 @@ fn request() -> NativeOpenRequest {
     let epoch = allocate_session_epoch().unwrap();
     let cancellation = NativeCancellation::new(epoch);
     NativeOpenRequest {
+        null_audio: false,
         game_path: ".".into(),
         session_epoch: epoch,
         configuration: Vec::new(),
@@ -343,5 +344,23 @@ fn optional_presentation_requests_reach_supported_cores_and_skip_legacy_cores() 
                 .any(|call| call.name == "dynamic_extent" && call.key == "1280x720"),
             supported
         );
+    }
+}
+
+#[test]
+fn mixed_audio_is_passed_only_to_negotiated_cores() {
+    for enabled in [false, true] {
+        let mut fixture = Fixture::new("pcm", "fixture", "fixture");
+        fixture.audio_output = enabled;
+        let calls = fixture.calls.clone();
+        let mut plugin = test_native::install(0, fixture);
+        let mut req = request();
+        req.null_audio = true;
+        let mut session = plugin.open(req).unwrap();
+        assert_eq!(
+            calls.lock().iter().filter(|e| e.name == "audio").count(),
+            usize::from(enabled)
+        );
+        session.close().unwrap();
     }
 }

@@ -16,6 +16,25 @@ description: コアの描画確認、入力リプレイ、null 音声、画像�
 > [!NOTE]
 > 過去の [Manager `0.1.0-beta.8` パッケージ](https://github.com/Project-Shinkirou/ShinkiEMU/releases/tag/manager-v0.1.0-beta.8)には単独実行ファイルが含まれていません。以下のコマンドでソースからビルドしてください。
 
+## MCP で遊ぶ
+
+**設定 → システム → MCP サーバー** で Codex TOML または JSON を選び、設定をコピーしてクライアントに追加します。初期設定はオンです。クライアントが必要に応じて起動します。オフにすると Manager での新規ゲーム起動を拒否します。起動中のゲームや単体版には影響しません。
+
+デスクトップ版の `shinki-emu-manager mcp` ではコアを設定済みのゲームの ID または正確なタイトルを指定します。同名の場合は ID を使います。単体版の `shinki-emu-headless mcp --core <path>` では信頼できるコアを指定し、ゲームの絶対パスを渡します。両方とも stdio を使います。UI なしでビルドする場合は `--no-default-features --features mcp` を指定します。
+
+サーバーごとにゲームを一つ起動します。MCP は元のゲームを開くのでプレイヤーのセーブが更新される場合があります。履歴やセーブにはゲーム内の機能を使ってください。サーバー終了時にゲームも終了します。以下の一時隔離と null 音声の指定は一括テスト用です。
+
+座標は返された PNG の左上を原点とするピクセル単位です。呼び出しの間もゲームは進むので、画面遷移中は待機または再撮影してください。
+
+| Tool | Arguments |
+| --- | --- |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
+| `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_close` | `{}` |
+
+記録は任意です。`record: true` の場合、`game_close` の応答テキストを JSON として保存し、同じ開始状態から `run --script` で再生します。チェックポイント名は一意にし、共有前にキー入力を確認してください。
+
 ## ビルドとコア実行
 
 ```powershell

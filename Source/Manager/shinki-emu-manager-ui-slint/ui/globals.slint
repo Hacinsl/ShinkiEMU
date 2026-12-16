@@ -486,6 +486,11 @@ export global Settings {
     in property <bool> log-level-configurable;
     callback log-level-changed(string);
 
+    in property <bool> mcp-enabled;
+    in property <string> mcp-toml;
+    in property <string> mcp-json;
+    callback mcp-enabled-changed(bool);
+
     in-out property <[TranslationProvider]> translation-providers;
     in-out property <bool> translation-enabled;
     in-out property <[string]> models;

@@ -607,6 +607,15 @@ impl LoadedFamilyPlugin {
         }
 
         let mut extensions = Vec::new();
+        if query_optional_table::<abi::Header>(
+            &api,
+            abi::AUDIO_OUTPUT_EXTENSION,
+            abi::AUDIO_OUTPUT_MARKER,
+        )?
+        .is_some()
+        {
+            extensions.push(FamilyExtension::AudioOutput);
+        }
         if pause.is_some() {
             extensions.push(FamilyExtension::SessionPause);
         }
@@ -767,57 +776,70 @@ impl LoadedFamilyPlugin {
         crate::model::validate_game_path(&request.game_path)?;
         let resolved = resolve_config(&self.configuration, &request.configuration)?;
         let entries = super::native_config::entries(&resolved);
-        let raw = abi::OpenRequestDirectoriesV1 {
-            gpu: abi::OpenRequestGpuV1 {
-                text: abi::OpenRequestTextV1 {
-                    base: abi::OpenRequest {
-                        header: if self.directories.is_some() {
-                            abi::Header::of::<abi::OpenRequestDirectoriesV1>()
-                        } else if request.gpu_scene.is_some() {
-                            abi::Header::of::<abi::OpenRequestGpuV1>()
-                        } else {
-                            abi::Header::of::<abi::OpenRequestTextV1>()
+        let audio = self
+            .extensions
+            .contains(&FamilyExtension::AudioOutput)
+            .then(|| crate::audio::Output::open(request.null_audio))
+            .transpose()?;
+        let output_table = audio.as_ref().map(|a| a.service());
+        let raw = abi::OpenRequestAudioV1 {
+            audio_output: output_table
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            directories: abi::OpenRequestDirectoriesV1 {
+                gpu: abi::OpenRequestGpuV1 {
+                    text: abi::OpenRequestTextV1 {
+                        base: abi::OpenRequest {
+                            header: if audio.is_some() {
+                                abi::Header::of::<abi::OpenRequestAudioV1>()
+                            } else if self.directories.is_some() {
+                                abi::Header::of::<abi::OpenRequestDirectoriesV1>()
+                            } else if request.gpu_scene.is_some() {
+                                abi::Header::of::<abi::OpenRequestGpuV1>()
+                            } else {
+                                abi::Header::of::<abi::OpenRequestTextV1>()
+                            },
+                            game_path: abi::Bytes::new(request.game_path.as_bytes()),
+                            session_epoch: request.session_epoch,
+                            configuration: entries.as_ptr(),
+                            configuration_count: entries.len(),
+                            window: native_window(request.initial_window),
+                            host: request.host,
+                            module_owner: self
+                                .inner
+                                .resources
+                                .as_ref()
+                                .map_or(std::ptr::null_mut(), |resources| resources.handle()),
+                            render_extent: request.render_extent.map_or(
+                                abi::Extent::default(),
+                                |(width, height)| abi::Extent { width, height },
+                            ),
                         },
-                        game_path: abi::Bytes::new(request.game_path.as_bytes()),
-                        session_epoch: request.session_epoch,
-                        configuration: entries.as_ptr(),
-                        configuration_count: entries.len(),
-                        window: native_window(request.initial_window),
-                        host: request.host,
-                        module_owner: self
-                            .inner
-                            .resources
+                        text_async: request
+                            .text_async
                             .as_ref()
-                            .map_or(std::ptr::null_mut(), |resources| resources.handle()),
-                        render_extent: request.render_extent.map_or(
-                            abi::Extent::default(),
-                            |(width, height)| abi::Extent { width, height },
-                        ),
+                            .map_or(std::ptr::null(), |service| service),
                     },
-                    text_async: request
-                        .text_async
+                    gpu_scene: request
+                        .gpu_scene
                         .as_ref()
-                        .map_or(std::ptr::null(), |service| service),
+                        .map_or(std::ptr::null(), |service| {
+                            std::ptr::from_ref(service).cast()
+                        }),
                 },
-                gpu_scene: request
-                    .gpu_scene
+                cache_directory: self
+                    .directories
                     .as_ref()
-                    .map_or(std::ptr::null(), |service| {
-                        std::ptr::from_ref(service).cast()
+                    .map_or(abi::Bytes::EMPTY, |paths| {
+                        abi::Bytes::new(paths.cache.as_bytes())
+                    }),
+                data_directory: self
+                    .directories
+                    .as_ref()
+                    .map_or(abi::Bytes::EMPTY, |paths| {
+                        abi::Bytes::new(paths.data.as_bytes())
                     }),
             },
-            cache_directory: self
-                .directories
-                .as_ref()
-                .map_or(abi::Bytes::EMPTY, |paths| {
-                    abi::Bytes::new(paths.cache.as_bytes())
-                }),
-            data_directory: self
-                .directories
-                .as_ref()
-                .map_or(abi::Bytes::EMPTY, |paths| {
-                    abi::Bytes::new(paths.data.as_bytes())
-                }),
         };
         let mut output = MaybeUninit::<abi::OpenResult>::zeroed();
         let mut error = abi::Error::default();
@@ -830,6 +852,9 @@ impl LoadedFamilyPlugin {
         };
         let output = unsafe { output.assume_init() };
         if status != abi::OK {
+            if let Some(ref a) = audio {
+                a.stop();
+            }
             if !output.session.is_null() {
                 unsafe {
                     self.inner.api.cancel.unwrap()(output.session);
@@ -839,6 +864,7 @@ impl LoadedFamilyPlugin {
             return checked("open", status, error).and_then(|_| unreachable!());
         }
         let session = NativeSession {
+            audio,
             surface: shinki_emu_manager_core::SurfaceRecord {
                 logical_width: output.surface.logical.width,
                 logical_height: output.surface.logical.height,
@@ -875,6 +901,7 @@ impl LoadedFamilyPlugin {
     }
 }
 pub struct NativeOpenRequest {
+    pub null_audio: bool,
     pub game_path: String,
     pub session_epoch: u64,
     pub configuration: Vec<ConfigEntry>,
@@ -922,6 +949,7 @@ fn native_button(button: PointerButton) -> u32 {
 }
 
 pub struct NativeSession {
+    audio: Option<Box<crate::audio::Output>>,
     inner: Option<Rc<NativeModule>>,
     handle: abi::Session,
     session_epoch: u64,
@@ -1134,7 +1162,9 @@ impl NativeSession {
         if matches!(control, abi::CONTROL_PAUSE | abi::CONTROL_RESUME) {
             let set = self.inner.as_ref().and_then(|m| m.pause?.set_paused);
             return self.call("session_pause", |_, handle, error| match set {
-                Some(set) => unsafe { set(handle, u32::from(control == abi::CONTROL_PAUSE), error) },
+                Some(set) => unsafe {
+                    set(handle, u32::from(control == abi::CONTROL_PAUSE), error)
+                },
                 None => abi::UNSUPPORTED,
             });
         }
@@ -1178,6 +1208,9 @@ impl NativeSession {
         }
     }
     pub fn close(&mut self) -> FamilyResult<()> {
+        if let Some(a) = &self.audio {
+            a.stop();
+        }
         self.cancellation.cancel();
         let handle = std::mem::replace(&mut self.handle, std::ptr::null_mut());
         let module = self.inner.take();

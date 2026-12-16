@@ -15,6 +15,12 @@ shinki-emu-probe = { path = "../shinki-emu-probe" }
 thiserror.workspace = true
 tracing.workspace = true
 
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+shinki-emu-sdk = { workspace = true, features = ["device-audio"] }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+shinki-emu-sdk = { workspace = true, features = ["runtime"] }
+
 [features]
 test-fixtures = []
 

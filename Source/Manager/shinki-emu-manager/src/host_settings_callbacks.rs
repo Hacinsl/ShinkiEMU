@@ -194,6 +194,29 @@ fn install_settings<C: ManagerController>(
     window: &shinki_emu_manager_ui_slint::ManagerWindow,
 ) {
     let settings = window.global::<Settings>();
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
+    if let Some(library) = wiring.controller.borrow_mut().graphics_library()
+        && let Ok(exe) = std::env::current_exe()
+        && let Some(path) = exe.to_str()
+    {
+        let (toml, json) = shinki_emu_headless::mcp::client_config(path);
+        settings.set_mcp_toml(toml.into());
+        settings.set_mcp_json(json.into());
+        match crate::mcp_enabled(library) {
+            Ok(enabled) => settings.set_mcp_enabled(enabled),
+            Err(error) => report_error(window, &error),
+        }
+        let w = wiring.clone();
+        settings.on_mcp_enabled_changed(move |enabled| {
+            let Some(window) = w.window.upgrade() else { return };
+            if let Some(library) = w.controller.borrow_mut().graphics_library() {
+                match library.set_app_state(crate::MCP_ENABLED_KEY, &enabled) {
+                    Ok(()) => window.global::<Settings>().set_mcp_enabled(enabled),
+                    Err(error) => report_error(&window, &error.to_string()),
+                }
+            }
+        });
+    }
     #[cfg(target_os = "android")]
     {
         match platform::android::storage_access() {

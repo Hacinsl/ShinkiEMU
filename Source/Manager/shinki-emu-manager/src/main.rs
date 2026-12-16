@@ -32,6 +32,9 @@ enum Command {
     /// Run a core and capture frames without creating a window.
     #[cfg(not(target_os = "ios"))]
     Headless(shinki_emu_headless::Arguments),
+    /// Play installed games over MCP stdio, using normal player settings.
+    #[cfg(not(target_os = "ios"))]
+    Mcp,
     /// Render the Manager UI with synthetic data and no OS window.
     HeadlessUi(shinki_emu_headless::ui::Arguments),
     /// Apply trusted offline file patches without starting the GUI or a game session.
@@ -82,6 +85,8 @@ fn main() -> ExitCode {
     if let Some(command) = arguments.command {
         return match command {
             Command::Patch { command } => patch_cli::run(command),
+            #[cfg(not(target_os = "ios"))]
+            Command::Mcp => shinki_emu_headless::mcp::manager(manager_app::mcp_launch),
             #[cfg(not(target_os = "ios"))]
             Command::Headless(arguments) => shinki_emu_headless::run_manager_cli(arguments),
             Command::HeadlessUi(arguments) => shinki_emu_headless::ui::run_cli(arguments),

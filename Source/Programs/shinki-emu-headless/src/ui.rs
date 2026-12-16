@@ -456,6 +456,14 @@ pub fn run(args: Arguments) -> Result<crate::capture::Capture> {
         .window()
         .global::<ui::Library>()
         .set_cover_loading(has_covers);
+    #[cfg(feature = "mcp")]
+    {
+        let settings = adapter.window().global::<ui::Settings>();
+        let (toml, json) = crate::mcp::client_config("shinki-emu-manager");
+        settings.set_mcp_enabled(true);
+        settings.set_mcp_toml(toml.into());
+        settings.set_mcp_json(json.into());
+    }
     adapter.apply(&model);
     let size = slint::PhysicalSize::new(args.width, args.height);
     software.set_size(size);

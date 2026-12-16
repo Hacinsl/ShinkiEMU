@@ -1,6 +1,6 @@
 ---
 name: shinkiemu-community
-description: Use when players want a game supported, report a problem, test one title, volunteer, verify a fix or work on an issue in ShinkiEMU.
+description: Use for interactive ShinkiEMU MCP game play and when players want a game supported, report a problem, test one title, volunteer, verify a fix or work on an issue in ShinkiEMU.
 ---
 
 # Help a player contribute
@@ -14,6 +14,10 @@ Respond in the player's language. Start with what they know. Resolve technical d
 - **Test or verify a fix.** Prefer available official builds or the specified candidate. Use the [headless guide](../../../docs/en/headless.md) for isolated runs. Inspect actual frames and progression. Compare the same scenario before and after a fix when possible. Invite the player to check unresolved audio or controls. Use the [testing reference](../shinkiemu-compat-batch/references/testing.md) for edition matching and the [report format](../shinkiemu-compat-batch/references/report.md) for verified results. For library-wide work use shinkiemu-compat-batch.
 - **Volunteer.** Match interests, available games and devices to concrete open requests. Offer a small choice such as reproducing a bug, checking a candidate or improving documentation. Don't assume coding experience.
 - **Fix.** Trace the failing behavior, use shinkiemu-upstream for third-party changes and the relevant project skill otherwise. Prepare only missing tools needed for this task using the [build guide](../../../docs/en/build-and-release.md). Explain consequential installation choices before system changes. Implement focused fixes, test them and prepare a reviewable diff and PR draft.
+
+## Interactive play over MCP
+
+For player-directed play, follow the [MCP guide](../shinkiemu-maintenance/references/mcp.md). Open the selected game with `game_open`, inspect each returned screenshot, use `game_computer` for player actions, and finish with `game_close`. Normal play can change real saves. Use the isolated runner for reproduction that must leave progress untouched.
 
 ## Local diagnostics
 

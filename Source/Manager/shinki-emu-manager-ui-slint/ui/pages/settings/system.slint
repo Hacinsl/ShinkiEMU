@@ -1,7 +1,9 @@
-import { MaterialPalette, MaterialText, MaterialTypography, TextButton } from "@material";
-import { App, Settings } from "../../globals.slint";
+import { MaterialPalette, MaterialText, MaterialTypography, TextButton, TonalButton } from "@material";
+import { TextEdit } from "std-widgets.slint";
+import { Segments } from "../../components/segments.slint";
+import { App, Settings, Notices } from "../../globals.slint";
 import { ChoiceSelect } from "../../components/select.slint";
-import { PageScroll, SettingGroup, FieldBlock } from "./common.slint";
+import { PageScroll, SettingGroup, FieldBlock, SwitchRow } from "./common.slint";
 import { LanguageChooser } from "./appearance.slint";
 
 export component OutputScalingChooser inherits ChoiceSelect {
@@ -17,11 +19,56 @@ export component OutputScalingChooser inherits ChoiceSelect {
 
 export component SystemSection inherits PageScroll {
     title: @tr("系统");
+    property <int> format-index: 0;
 
     SettingGroup {
         title: @tr("常规");
 
         LanguageChooser { }
+    }
+
+    if Settings.mcp-toml != "" : SettingGroup {
+        title: @tr("MCP 服务");
+
+        SwitchRow {
+            label: @tr("允许本机客户端打开游戏");
+            description: @tr("客户端通过 stdio 按需启动 Manager，可查看游戏画面并操作游戏，可能影响存档。关闭后仅阻止新会话。");
+            value: Settings.mcp-enabled;
+            toggled(on) => { Settings.mcp-enabled-changed(on); }
+        }
+
+        if Settings.mcp-enabled : VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Segments {
+                    width: min(232px, max(128px, parent.width - copy-button.preferred-width - 8px));
+                    label: @tr("客户端配置格式");
+                    items: ["Codex TOML", "JSON"];
+                    index: root.format-index;
+                    selected(i) => { root.format-index = i; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                copy-button := TonalButton {
+                    text: @tr("复制配置");
+                    clicked => {
+                        config-text.select-all();
+                        config-text.copy();
+                        config-text.clear-selection();
+                        Notices.snackbar-text = @tr("已复制 MCP 配置");
+                        Notices.snackbar-action = "";
+                        Notices.snackbar-serial += 1;
+                    }
+                }
+            }
+            config-text := TextEdit {
+                height: root.format-index == 0 ? 100px : 144px;
+                read-only: true;
+                font-family: "Consolas";
+                font-size: 13px;
+                text: root.format-index == 0 ? Settings.mcp-toml : Settings.mcp-json;
+            }
+        }
     }
 
     if Settings.output-scaling-gpu : SettingGroup {

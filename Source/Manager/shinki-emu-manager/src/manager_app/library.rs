@@ -648,15 +648,7 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn game_detections(&self, game_id: &str) -> Result<Vec<EngineDetection>, String> {
-        let mut detections = self
-            .library
-            .app_state::<Vec<EngineDetection>>(&format!("recognition:{game_id}"))
-            .map_err(|error| error.to_string())?
-            .unwrap_or_default();
-        detections.retain(|hit| {
-            hit.declared.is_none() && engine_families::label(&hit.family_id).is_some()
-        });
-        Ok(detections)
+        detections_for(&self.library, game_id)
     }
 
     pub(super) fn installed_candidate(&self, candidate: &Candidate) -> bool {
@@ -686,19 +678,7 @@ impl ShinkiEmuManagerController {
         game: &GameRecord,
         detections: &[EngineDetection],
     ) -> Result<Option<String>, String> {
-        let Some(family) = game
-            .family_id
-            .as_deref()
-            .filter(|family| detections.iter().any(|hit| hit.family_id == *family))
-        else {
-            return Ok(None);
-        };
-        Ok(self.saved_emulator(&game.game_id)?.filter(|id| {
-            self.registry
-                .installed()
-                .resolve(id)
-                .is_none_or(|(_, entry)| entry.family_id == family)
-        }))
+        binding(&self.library, self.registry.installed(), game, detections)
     }
 
     pub(super) fn configurable_emulator(&self, game_id: &str) -> Result<String, String> {
@@ -769,3 +749,107 @@ mod nomedia_tests {
     }
 }
 
+fn detections_for(library: &Library, game_id: &str) -> Result<Vec<EngineDetection>, String> {
+    let mut detections = library
+        .app_state::<Vec<EngineDetection>>(&format!("recognition:{game_id}"))
+        .map_err(|error| error.to_string())?
+        .unwrap_or_default();
+    detections
+        .retain(|hit| hit.declared.is_none() && engine_families::label(&hit.family_id).is_some());
+    Ok(detections)
+}
+fn binding(
+    library: &Library,
+    installed: &recognition::RuntimeInventory,
+    game: &GameRecord,
+    detections: &[EngineDetection],
+) -> Result<Option<String>, String> {
+    let Some(family) = game
+        .family_id
+        .as_deref()
+        .filter(|family| detections.iter().any(|hit| hit.family_id == *family))
+    else {
+        return Ok(None);
+    };
+    Ok(library
+        .game_settings(&game.game_id)
+        .map_err(|e| e.to_string())?
+        .and_then(|s| s.emulator_id)
+        .filter(|id| {
+            installed
+                .resolve(id)
+                .is_none_or(|(_, entry)| entry.family_id == family)
+        }))
+}
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
+pub(crate) fn mcp_launch(
+    name: &str,
+    registry: &mut FamilyProviderRegistry,
+) -> Result<shinki_emu_headless::mcp::Launch, String> {
+    let root = platform_data_dir()?;
+    let db = root.join("library.sqlite3");
+    if !db.is_file() {
+        return Err("Open Manager and add the game first".into());
+    }
+    let library = Library::open(db).map_err(|e| e.to_string())?;
+    if !shinki_emu_manager::mcp_enabled(&library)? {
+        return Err("MCP game access is disabled in Manager Settings > System.".into());
+    }
+    let game = match library.game(name) {
+        Ok(Some(game)) => game,
+        Err(LibraryError::InvalidId) | Ok(None) => {
+            let mut games = library
+                .list_games()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .filter(|g| g.display_title() == name || g.title == name);
+            let first = games
+                .next()
+                .ok_or("Game not found. Supply a library ID or exact title.")?;
+            if games.next().is_some() {
+                return Err("Ambiguous title. Supply the library ID.".into());
+            }
+            first
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    let directory = PathBuf::from(&game.location)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    if shinki_emu_patch::is_staging_path(&directory) {
+        return Err("Private patch staging directory".into());
+    }
+    let installed = recognition::installed(&recognition::directories(&root)?)?;
+    let plugin = binding(
+        &library,
+        &installed,
+        &game,
+        &detections_for(&library, &game.game_id)?,
+    )?
+    .ok_or("Select a core in Manager first")?;
+    owner_worker::activate(registry, &installed, &plugin)?;
+    let descriptor = registry
+        .descriptor(&plugin)
+        .ok_or("SHINKI_EMU_CORE_MISSING")?;
+    if game.family_id.as_deref() != Some(descriptor.family_id.as_str()) {
+        return Err("SHINKI_EMU_FAMILY_BINDING_MISMATCH".into());
+    }
+    if let Some(profile) = shinki_emu_patch::read_output_profile(
+        &directory,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+    .map_err(|e| e.to_string())?
+    {
+        file_patch::require_profile_capabilities(&profile, descriptor)?;
+    }
+    let schema = registry.configuration(&plugin).map_err(|e| e.to_string())?;
+    let configuration = library
+        .family_configuration(&plugin, &game.game_id, &schema)
+        .map_err(|e| e.to_string())?
+        .values;
+    Ok(shinki_emu_headless::mcp::Launch {
+        directory,
+        plugin,
+        configuration,
+    })
+}

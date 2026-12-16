@@ -1,6 +1,7 @@
 //! Manager-side native engine loading and sessions.
 
 use shinki_emu_probe::family;
+mod audio;
 mod family_diagnostics;
 mod family_loader;
 mod family_registry;

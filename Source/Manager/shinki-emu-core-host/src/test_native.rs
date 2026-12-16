@@ -31,6 +31,7 @@ pub struct Fixture {
     pub config_paths: Option<&'static abi::ConfigPathsV1>,
     pub pointer_cancel: bool,
     pub patch_transform: bool,
+    pub audio_output: bool,
     pub presentation_extensions: bool,
     pub calls: Arc<Mutex<Vec<Call>>>,
     pub entered: Option<std::sync::mpsc::Sender<()>>,
@@ -70,6 +71,7 @@ impl Fixture {
             config_paths: None,
             pointer_cancel: false,
             patch_transform: false,
+            audio_output: false,
             presentation_extensions: false,
             calls: Arc::new(Mutex::new(Vec::new())),
             entered: None,
@@ -318,6 +320,23 @@ unsafe extern "C" fn open<const N: usize>(
     out: *mut abi::OpenResult,
     error: *mut abi::Error,
 ) -> abi::Status {
+    let sink = match unsafe { shinki_emu_sdk::host_audio::HostAudioSink::from_request(raw) } {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    if let Some(sink) = sink {
+        use shinki_emu_sdk::runtime::AudioSink;
+        if !matches!(sink.write(vec![0.125; 8192]), Ok(Some(_))) || sink.flush().is_err() {
+            return abi::CORE_ERROR;
+        }
+        let Ok(p) = sink.progress() else {
+            return abi::CORE_ERROR;
+        };
+        if p.accepted_frames < 4096 || p.played_frames > p.accepted_frames {
+            return abi::CORE_ERROR;
+        }
+        fixture::<N, _>(|v| record(&v.calls, "audio", "mixed".into()));
+    }
     let raw = unsafe { &*raw };
     fixture::<N, _>(|v| {
         let entries = match unsafe {
@@ -746,6 +765,13 @@ unsafe extern "C" fn extension<const N: usize>(
         Ok(name) => name,
         Err(_) => return abi::UNSUPPORTED,
     };
+    if name == abi::AUDIO_OUTPUT_EXTENSION
+        && version == abi::AUDIO_OUTPUT_VERSION
+        && fixture::<N, _>(|v| v.audio_output)
+    {
+        unsafe { *out = std::ptr::addr_of!(abi::AUDIO_OUTPUT_MARKER).cast() };
+        return abi::OK;
+    }
     if version == 1 && fixture::<N, _>(|value| value.presentation_extensions) {
         if name == abi::SESSION_PAUSE_EXTENSION {
             unsafe {

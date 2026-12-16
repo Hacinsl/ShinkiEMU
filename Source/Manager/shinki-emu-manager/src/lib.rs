@@ -5,6 +5,15 @@ mod host;
 pub mod modal_service;
 pub mod platform;
 
+pub const MCP_ENABLED_KEY: &str = "mcp.enabled";
+
+/// Keep existing stdio integrations working until the user opts out.
+pub fn mcp_enabled(library: &shinki_emu_manager_core::Library) -> Result<bool, String> {
+    library.app_state::<bool>(MCP_ENABLED_KEY)
+        .map(|value| value.unwrap_or(true))
+        .map_err(|error| error.to_string())
+}
+
 pub const SCAN_DEPTH_KEY: &str = "library.scan_depth";
 pub const DEFAULT_SCAN_DEPTH: usize = 5;
 pub const MAX_CONFIGURED_SCAN_DEPTH: usize = 16;
@@ -29,3 +38,15 @@ pub use host::{
 // application modules and their entrypoints come from the shared binary root.
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 include!("main.rs");
+
+#[cfg(test)]
+#[test]
+fn manager_mcp_access_defaults_to_enabled_and_follows_the_library() {
+    use shinki_emu_manager_core::Library;
+    let mut db = Library::in_memory().unwrap();
+    assert!(mcp_enabled(&db).unwrap());
+    for enabled in [false, true] {
+        db.set_app_state(MCP_ENABLED_KEY, &enabled).unwrap();
+        assert_eq!(mcp_enabled(&db).unwrap(), enabled);
+    }
+}

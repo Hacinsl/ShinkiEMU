@@ -70,6 +70,7 @@ impl ActiveFamilySession {
                 .open_selected(
                     candidate,
                     NativeOpenRequest {
+                        null_audio:false,
                         game_path,
                         configuration,
                         session_epoch: epoch,

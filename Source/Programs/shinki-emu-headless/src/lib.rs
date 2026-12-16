@@ -1,6 +1,8 @@
 //! Windowless native ABI host. Input messages reuse the pinned Roukaku protocol.
 pub mod capture;
 mod files;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 mod script;
 #[cfg(feature = "manager-ui")]
 pub mod ui;
@@ -9,7 +11,9 @@ use clap::Args;
 use roukaku_headless_protocol::TICK_DURATION_NS;
 use serde::Serialize;
 use shinki_emu_abi as abi;
-use shinki_emu_core_host::{LoadedFamilyPlugin, NativeOpenRequest, NativeSession, no_host_services};
+use shinki_emu_core_host::{
+    LoadedFamilyPlugin, NativeOpenRequest, NativeSession, no_host_services,
+};
 use shinki_emu_manager_core::{NativeCancellation, model::*};
 use std::{
     path::PathBuf,
@@ -291,16 +295,19 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
     {
         return Err(Error::Run("SHINKI_EMU_FAMILY_BINDING_MISMATCH".into()));
     }
-    if let Some(device) = &arguments.audio_device {
-        if !plugin.configuration().iter().any(|field| {
+    let legacy_audio = arguments
+        .audio_device
+        .as_ref()
+        .filter(|_| !plugin.extensions().contains(&FamilyExtension::AudioOutput));
+    if let Some(device) = legacy_audio
+        && !plugin.configuration().iter().any(|field| {
             field.id == "headless_audio_device"
-                && matches!(&field.kind,
-                ConfigKind::Enum { choices } if choices.contains(device))
-        }) {
-            return Err(Error::Run(
-                "core does not support the requested headless audio device".into(),
-            ));
-        }
+                && matches!(&field.kind, ConfigKind::Enum { choices } if choices.contains(device))
+        })
+    {
+        return Err(Error::Run(
+            "core does not support the requested headless audio device".into(),
+        ));
     }
     let game_path = game
         .to_str()
@@ -322,7 +329,7 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
         })
         .transpose()?
         .unwrap_or_default();
-    if let Some(device) = &arguments.audio_device {
+    if let Some(device) = legacy_audio {
         configuration.retain(|entry| entry.id != "headless_audio_device");
         configuration.push(ConfigEntry {
             id: "headless_audio_device".into(),
@@ -354,34 +361,28 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
         return Err(Error::Run("core does not support frame pacing".into()));
     }
     if arguments.core_render_extent.is_some_and(|extent| {
-        !plugin.extensions().contains(&FamilyExtension::DynamicRenderExtent)
-            || plugin.manager_descriptor().render.as_ref().is_none_or(|support| !support.contains(extent))
+        !plugin
+            .extensions()
+            .contains(&FamilyExtension::DynamicRenderExtent)
+            || plugin
+                .manager_descriptor()
+                .render
+                .as_ref()
+                .is_none_or(|support| !support.contains(extent))
     }) {
-        return Err(Error::Run("core does not support the requested dynamic render extent".into()));
+        return Err(Error::Run(
+            "core does not support the requested dynamic render extent".into(),
+        ));
     }
     let epoch = allocate_session_epoch()?;
-    let cancellation = NativeCancellation::new(epoch);
-    let mut host = no_host_services(&cancellation);
     let window = files::HeadlessWindow::new(epoch);
-    host.window = window.service();
-    let mut session = plugin.open(NativeOpenRequest {
+    let mut session = plugin.open(open_request(
+        &window,
+        epoch,
         game_path,
-        session_epoch: epoch,
         configuration,
-        initial_window: WindowState {
-            width: 1280,
-            height: 720,
-            scale_factor: 1.0,
-            focused: true,
-            visible: true,
-            suspended: false,
-        },
-        host,
-        text_async: None,
-        gpu_scene: None,
-        cancellation,
-        render_extent: None,
-    })?;
+        arguments.audio_device.is_some(),
+    ))?;
     let result = (|| {
         if let Some(fps) = arguments.core_fps_limit {
             session.update_frame_pacing(abi::FramePacingHint {
@@ -410,8 +411,40 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
     Ok(report)
 }
 
+fn open_request(
+    window: &files::HeadlessWindow,
+    epoch: u64,
+    game_path: String,
+    configuration: Vec<ConfigEntry>,
+    null_audio: bool,
+) -> NativeOpenRequest {
+    let cancellation = NativeCancellation::new(epoch);
+    let mut host = no_host_services(&cancellation);
+    host.window = window.service();
+    NativeOpenRequest {
+        null_audio,
+        game_path,
+        session_epoch: epoch,
+        configuration,
+        initial_window: WindowState {
+            width: 1280,
+            height: 720,
+            scale_factor: 1.0,
+            focused: true,
+            visible: true,
+            suspended: false,
+        },
+        host,
+        text_async: None,
+        gpu_scene: None,
+        cancellation,
+        render_extent: None,
+    }
+}
+
 fn parse_render_extent(value: &str) -> std::result::Result<(u32, u32), String> {
-    value.split_once('x')
+    value
+        .split_once('x')
         .and_then(|(width, height)| Some((width.parse::<u32>().ok()?, height.parse::<u32>().ok()?)))
         .filter(|(width, height)| *width > 0 && *height > 0)
         .ok_or_else(|| "expected a nonzero WIDTHxHEIGHT".into())
@@ -454,7 +487,33 @@ struct Timeline<'a> {
     latest: Option<FrameLease>,
     acquired: u64,
 }
-impl Timeline<'_> {
+impl<'a> Timeline<'a> {
+    fn start(session: &'a mut NativeSession, timeout: u64) -> Result<Self> {
+        let mut timeline = Timeline {
+            session,
+            due: Instant::now(),
+            latest: None,
+            acquired: 0,
+        };
+        let startup = Instant::now();
+        while timeline.latest.is_none() {
+            timeline.poll()?;
+            if startup.elapsed() >= Duration::from_millis(timeout) {
+                return Err(Error::Run(
+                    "timed out waiting for the first completed CPU frame".into(),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        timeline.due = Instant::now();
+        Ok(timeline)
+    }
+    fn send(&mut self, event: &roukaku_headless_protocol::PhysicalInput) -> Result<()> {
+        let frame = self.frame()?;
+        let events = script::events(event, frame)?;
+        self.session.input(&events, Some(frame.identity))?;
+        Ok(())
+    }
     fn poll(&mut self) -> Result<()> {
         let state = self.session.state()?;
         if state.state == abi::SESSION_FAILED {
@@ -482,7 +541,8 @@ impl Timeline<'_> {
         while Instant::now() < self.due {
             self.poll()?;
             std::thread::sleep(
-                self.due.saturating_duration_since(Instant::now())
+                self.due
+                    .saturating_duration_since(Instant::now())
                     .min(Duration::from_millis(2)),
             );
         }
@@ -499,23 +559,7 @@ fn execute(
     captures: &std::collections::BTreeSet<u64>,
     messages: &[roukaku_headless_protocol::InputMessage],
 ) -> Result<RunReport> {
-    let mut timeline = Timeline {
-        session,
-        due: Instant::now(),
-        latest: None,
-        acquired: 0,
-    };
-    let startup = Instant::now();
-    while timeline.latest.is_none() {
-        timeline.poll()?;
-        if startup.elapsed() >= Duration::from_millis(args.startup_timeout_ms) {
-            return Err(Error::Run(
-                "timed out waiting for the first completed CPU frame".into(),
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    timeline.due = Instant::now();
+    let mut timeline = Timeline::start(session, args.startup_timeout_ms)?;
     let mut report = RunReport {
         schema: "shinki.emu.headless_run.v1",
         core: args.core.clone(),
@@ -560,11 +604,7 @@ fn execute(
                     }
                 }
                 _ => {
-                    let events = script::events(event, timeline.frame()?)?;
-                    timeline.session.input(
-                        &events,
-                        timeline.latest.as_ref().map(|frame| frame.identity),
-                    )?;
+                    timeline.send(event)?;
                 }
             }
             index += 1;

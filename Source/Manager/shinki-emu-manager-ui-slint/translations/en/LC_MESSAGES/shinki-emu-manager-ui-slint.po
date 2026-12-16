@@ -3661,3 +3661,24 @@ msgstr "Return to game details"
 
 msgid "方向键移动，底部按钮确认，右侧按钮返回。游戏中按未绑定的 R3 打开菜单。"
 msgstr "Move with the D-pad. The bottom face button confirms and the right one goes back. Press R3 in game to open the menu if unassigned."
+
+msgid "宿主音频输出"
+msgstr "Host audio output"
+
+msgid "MCP 服务"
+msgstr "MCP server"
+
+msgid "允许本机客户端打开游戏"
+msgstr "Allow local clients to open games"
+
+msgid "客户端通过 stdio 按需启动 Manager，可查看游戏画面并操作游戏，可能影响存档。关闭后仅阻止新会话。"
+msgstr "Clients start Manager over stdio on demand. They can see and control games, including saves. Turning this off only blocks new sessions."
+
+msgid "客户端配置格式"
+msgstr "Client configuration format"
+
+msgid "复制配置"
+msgstr "Copy config"
+
+msgid "已复制 MCP 配置"
+msgstr "MCP configuration copied"

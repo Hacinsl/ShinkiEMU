@@ -135,6 +135,7 @@ CrySirror の 33 個の論理コアは 1 つの動的ライブラリを共有し
 | `shinki.module_owner` | `1` | `ModuleOwnerApi`（`create`、`destroy`） | セッションをまたぐ実際のモジュールリソース（共有グラフィックスインスタンス等）に明示的な owner ライフサイクル管理を提供 |
 | `shinki.emu.patch_transform` | `1` | `PatchTransformV1`（`transform`） | ネイティブ owner スレッド上でパッチの `ctx.transform(...)` 向けにファイルハンドルなしの純メモリリソース変換を提供 |
 | `shinki.emu.session_menu` | `1` | `SessionMenuApi`（`items`、`count`、上限 16 項目） | コア独自のゲーム内メニュー項目を宣言し、ホストが `control >= CONTROL_CORE_BASE`（`0x1000`）で呼び出す |
+| `shinki.emu.audio_output` | `1` | `OpenRequestAudioV1` / `AudioOutputV1` | ホストがミックス済み 48 kHz ステレオ f32 PCM を再生します。SDK の `HostAudioSink` で書き込み、フラッシュ、進捗確認とキャンセルができます。未対応の場合は元の出力を使います。 |
 | `shinki.emu.session_pause` | `1` | `SessionPauseV1`（`set_paused`） | ウィンドウのライフサイクル通知とは独立に、owner スレッドでセッションの一時停止（`1`）または再開（`0`）を明示要求 |
 | `shinki.emu.frame_pacing` | `1` | `FramePacingV1`（`update`） | コアへ `FramePacingHint`（リフレッシュ周期、次回リフレッシュオフセット、最小フレーム間隔）を渡し、描画 FPS 制限と表示タイミング同期に利用 |
 | `shinki.emu.dynamic_render_extent` | `1` | `DynamicRenderExtentV1`（`request`） | 実行中に `Descriptor.render` の宣言範囲内で描画解像度の動的変更を要求 |

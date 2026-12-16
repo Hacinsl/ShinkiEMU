@@ -8,16 +8,26 @@ struct Cli {
 }
 #[derive(clap::Subcommand)]
 enum Command {
-    Run(shinki_emu_headless::Arguments),
+    Run(Box<shinki_emu_headless::Arguments>),
+    #[cfg(feature = "mcp")]
+    /// Serve one trusted core over MCP stdio.
+    Mcp {
+        #[arg(long)]
+        core: std::path::PathBuf,
+    },
     Compare(shinki_emu_headless::capture::CompareArguments),
     #[cfg(feature = "manager-ui")]
-    Ui(shinki_emu_headless::ui::Arguments),
+    Ui(Box<shinki_emu_headless::ui::Arguments>),
 }
 fn main() -> std::process::ExitCode {
     match Cli::parse().command {
+        #[cfg(feature = "mcp")]
+        Command::Mcp { core } => {
+            shinki_emu_headless::mcp::serve(shinki_emu_headless::mcp::standalone(core))
+        }
         Command::Compare(arguments) => shinki_emu_headless::capture::compare_cli(arguments),
-        Command::Run(arguments) => shinki_emu_headless::run_cli(arguments),
+        Command::Run(arguments) => shinki_emu_headless::run_cli(*arguments),
         #[cfg(feature = "manager-ui")]
-        Command::Ui(arguments) => shinki_emu_headless::ui::run_cli(arguments),
+        Command::Ui(arguments) => shinki_emu_headless::ui::run_cli(*arguments),
     }
 }

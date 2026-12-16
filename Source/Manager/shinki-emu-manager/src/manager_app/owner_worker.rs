@@ -488,7 +488,7 @@ pub(crate) fn apply_cli_patch(
     result
 }
 
-fn activate(
+pub(super) fn activate(
     registry: &mut FamilyProviderRegistry,
     installed: &recognition::RuntimeInventory,
     plugin_id: &str,

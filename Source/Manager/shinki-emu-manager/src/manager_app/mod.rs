@@ -45,6 +45,8 @@ mod file_patch;
 mod filters;
 mod input;
 mod library;
+#[cfg(not(any(target_os="android",target_os="ios",target_env="ohos")))]
+pub(crate) use library::mcp_launch;
 mod metadata;
 mod metadata_actions;
 mod metadata_auto_link;

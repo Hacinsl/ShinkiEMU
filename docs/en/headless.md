@@ -16,6 +16,25 @@ description: Windowless core acceptance, input replay, baseline comparisons, and
 > [!NOTE]
 > The historical [Manager `0.1.0-beta.8` packages](https://github.com/Project-Shinkirou/ShinkiEMU/releases/tag/manager-v0.1.0-beta.8) did not include the standalone executable. Build the runner from source using the commands below.
 
+## Play over MCP
+
+Under **Settings → System → MCP server**, choose Codex TOML or JSON and copy the entry into your client configuration. Access defaults to enabled. The client launches the server on demand. Turning access off blocks new Manager game sessions. Active games and standalone Headless continue to work.
+
+Start `shinki-emu-manager mcp` with an existing library selection and supply the library ID or exact title. Use an ID for duplicate titles. Or start `shinki-emu-headless mcp --core <path>` with a trusted local core and supply an absolute game directory. Both serve MCP over stdio. For a UI-free build use `--no-default-features --features mcp`.
+
+One game runs per server. MCP uses the real game location and may update player saves. Use the in-game menus for history and saves. Exiting the server closes the game. The isolation and null audio flags below apply to batch runs.
+
+Call these tools in order. Coordinates are pixels from the top left of the returned PNG. The game keeps running between calls. During a transition, wait or request another screenshot.
+
+| Tool | Arguments |
+| --- | --- |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
+| `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_close` | `{}` |
+
+Recording is opt-in. With `record: true`, save the text returned by `game_close` as JSON for `run --script`. Replay from the same starting state. Use unique checkpoint names. Review key events before sharing.
+
 ## Build
 
 ```powershell

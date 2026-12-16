@@ -16,6 +16,25 @@ description: 核心出帧验收、输入回放、截图基线比较和 Manager �
 > [!NOTE]
 > 历史发行版 [Manager `0.1.0-beta.8`](https://github.com/Project-Shinkirou/ShinkiEMU/releases/tag/manager-v0.1.0-beta.8) 不含独立可执行文件。可以用下方命令从源码构建。
 
+## 用 MCP 操作游戏
+
+在桌面版的 **设置 → 系统 → MCP 服务** 中选择 Codex TOML 或 JSON，复制配置并合并到客户端。开关默认开启，客户端连接时按需启动服务。关闭后，Manager 会拒绝新的游戏会话，正在运行的游戏和独立 Headless 不受影响。
+
+桌面版运行 `shinki-emu-manager mcp`，在 `game_open` 中传入已选好核心的游戏库 ID 或完整标题。重名时使用 ID。独立版运行 `shinki-emu-headless mcp --core <核心路径>`，传入游戏目录。只加载可信的本地核心。两个命令都使用 stdio，标准输出留给 MCP 客户端。无界面构建可使用 `--no-default-features --features mcp`。
+
+每个 Server 同时运行一个游戏。操作仅作用于游戏画面。MCP 在原游戏路径使用正常配置，游戏可写入实际存档。回看和存读档请操作游戏内菜单。关闭 Server 会关闭游戏。下文的临时隔离与空音频命令参数仅适用于批量测试。
+
+依次调用以下工具。坐标以返回的 PNG 左上角为原点，按实际像素计算。游戏在调用间继续运行，遇到黑场可再次截图或稍等。
+
+| Tool | Arguments |
+| --- | --- |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
+| `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_close` | `{}` |
+
+默认不记录。传入 `record: true` 后，`game_close` 返回可保存为 JSON 的输入数组。用同一起点执行 `run --script`。检查点名称须唯一。脚本可能包含玩家按键，请在分享前检查。
+
 ## 构建与核心验收
 
 ```powershell
