@@ -423,26 +423,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn crysirror_channels_resolve_to_distinct_packages() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let inventory = Inventory::load(root).unwrap();
-        let stable = inventory.core("CrySirror").unwrap();
-        let nightly = inventory.core("crysirror-nightly").unwrap();
-        assert_eq!(nightly.family_id, stable.family_id);
-        assert!(!nightly.logical_cores.is_empty());
-        for logical in &nightly.logical_cores {
-            assert!(logical.id.starts_with("crysirror-nightly-"));
-            assert_eq!(inventory.core_for_plugin(&logical.id).unwrap().id, nightly.id);
-        }
-        let identity = nightly.identity(root).unwrap().unwrap();
-        assert_eq!(identity.adapter.branch, "nightly");
-        assert_eq!(
-            identity.adapter.repo,
-            stable.identity(root).unwrap().unwrap().adapter.repo
-        );
-    }
-
-    #[test]
     fn family_ids_are_required_and_canonical_but_may_have_multiple_implementations() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let inventory = Inventory::load(root).unwrap();

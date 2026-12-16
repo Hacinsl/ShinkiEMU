@@ -684,7 +684,7 @@ mod tests {
             "platform":"windows-x86_64", "url":format!("{repository}/releases/download/1.0.0/demo.zip"),
             "size":1, "sha256":"a".repeat(64), "license":"MIT", "release_tag":"1.0.0", "repo":repository,
             "runtime":{"display_name":"Demo", "target":"x86_64-pc-windows-msvc", "android_context":"optional",
-                       "implementations":[{"plugin_id":"demo.fvp", "family_id":"fvp"}]}
+                       "implementations":[{"plugin_id":"demo.fvp.alt", "family_id":"fvp"}]}
         });
         fs::write(&release, pretty(&row).unwrap()).unwrap();
         assert!(
@@ -711,6 +711,29 @@ mod tests {
         let catalog = parse_core_repository(&runtime["cores.json"]).unwrap();
         assert_eq!(catalog.entries[0].plugin_id, "demo.fvp");
         assert!(!runtime.contains_key("cores-v2.json"));
+        // Runtime-only packages and implementations can receive compatibility
+        // reports without adding either ID to the Manager build inventory.
+        let inventory = publication_inventory().unwrap();
+        let logical = &catalog.entries[0].runtime.implementations[0].plugin_id;
+        assert!(inventory.core_for_plugin("demo.fvp").is_err());
+        assert!(inventory.core_for_plugin(logical).is_err());
+        let issue = root_path.join("issue.json");
+        event(&issue, "windows", logical);
+        let out = root_path.join("intake");
+        intake::intake_with_root(
+            IntakeKind::Compatibility,
+            DEFAULT_METADATA_REPO,
+            &issue,
+            &out,
+            Some(root_path),
+        )
+        .unwrap();
+        let path = "compatibility/entries/v1/r2/demo.fvp.alt/windows-x86_64-desktop.json";
+        fs::create_dir_all(root_path.join(path).parent().unwrap()).unwrap();
+        fs::copy(out.join("files").join(path), root_path.join(path)).unwrap();
+        let runtime = collect_runtime(root_path, 0, true).unwrap();
+        let db = parse_compatibility_database(&runtime["compatibility.json"]).unwrap();
+        assert_eq!(db.entries[0].emulator, *logical);
         assert_eq!(legacy, collect(root_path, 0, true).unwrap());
     }
 

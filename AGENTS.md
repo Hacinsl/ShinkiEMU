@@ -1,6 +1,6 @@
 # ShinkiEMU
 
-Manager and the engine cores ship independently. Use the current producer pins in `build/core-producers.toml`. Check a core in its own repository and verify the artifact through Manager's consumer path for any ABI or packaging change.
+Manager and the engine cores ship independently. For a standalone v2 core implementing known engine families, use the producer repository and the reviewed `shinki-metadata/engines/producers` and `engines/runtime-cores` records. Do not add per-core Manager registrations, pins or tests for runtime discovery. Existing `build/core-producers.toml` pins apply to the corresponding build recipes. Check a core in its own repository and verify the artifact through Manager's consumer path for any ABI or packaging change.
 
 Choose validation for the affected component and its declared targets. Record unsupported or untested cases with their actual reason. Release acceptance requires real game opens and rendering evidence when a core can run them.
 

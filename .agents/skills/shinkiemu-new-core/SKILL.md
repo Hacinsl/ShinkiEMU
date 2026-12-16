@@ -5,7 +5,7 @@ description: Use to audit, implement or extend a first-party ShinkiEMU engine co
 
 # New ShinkiEMU core
 
-Check [existing producers](../../../build/core-producers.toml) and upstream implementations first. Use [shinkiemu-integrate-existing-core](../shinkiemu-integrate-existing-core/SKILL.md) for an existing upstream engine. Work in the owning core repository.
+Check the [runtime producers](https://github.com/Project-Shinkirou/shinki-metadata/tree/main/engines/producers) and upstream implementations first. For existing engine families, publish a self-describing v2 package and register its producer and runtime release in shinki-metadata without editing Manager. Use [shinkiemu-integrate-existing-core](../shinkiemu-integrate-existing-core/SKILL.md) for an existing upstream engine. Work in the owning core repository.
 
 ## Before implementation
 

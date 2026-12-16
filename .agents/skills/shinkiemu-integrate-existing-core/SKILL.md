@@ -5,7 +5,7 @@ description: Use to port an existing engine into ShinkiEMU, audit upstream capab
 
 # Port an existing engine
 
-Work in the [owning producer](../../../build/core-producers.toml). Prefer a standalone adapter over the upstream public library API. When a fork is needed, isolate host glue and document unavoidable divergence.
+Find the [runtime producer](https://github.com/Project-Shinkirou/shinki-metadata/tree/main/engines/producers) and work in its repository. A standalone v2 implementation of a known family needs no Manager inventory entry or rebuild. Verify the package through an unchanged Manager. Prefer a standalone adapter over the upstream public library API. When a fork is needed, isolate host glue and document unavoidable divergence.
 
 ## Before implementation
 
