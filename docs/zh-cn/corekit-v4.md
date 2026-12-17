@@ -4,14 +4,10 @@
 
 ## 本地构建
 
-在同一父目录准备 CoreKit、Lucifen、RoukakuEngine、CrySirror、NP2kai 和 PPSSPP 的配套实验分支。Manager 可以位于另一目录。开发时使用本地源码，避免在协议调整期间发布临时依赖版本。
-
-从 Manager 根目录运行以下命令。将第一行改为实际的配套仓库父目录。已有链接时核对它的目标。
+Manager 通过 Cargo.lock 固定 CoreKit 和 RoukakuEngine。单独构建核心时，按生产者要求准备同级 CoreKit 目录，版本与 Manager 的 Cargo.toml 一致。
 
 ~~~powershell
 $repos = (Resolve-Path ..).Path
-New-Item -ItemType Directory -Force -Path .work
-New-Item -ItemType Junction -Path .work/CoreKit-v4 -Target "$repos/CoreKit"
 cargo build --locked -p shinki-emu-manager -p shinki-emu-headless
 cargo build --locked --manifest-path "$repos/Lucifen/Cargo.toml" -p shinki-emu-core-shinki-emu-lucifen
 cargo +stable build --locked --release --manifest-path "$repos/CrySirror/Cargo.toml" -p crysirror-shinkiemu
