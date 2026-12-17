@@ -26,14 +26,11 @@ const INPUT_LIMIT: usize = 256;
 
 static API: abi::CoreApi = abi::CoreApi {
     header: abi::Header::of::<abi::CoreApi>(),
-    initialize: Some(initialize),
+    layout: abi::CORE_LAYOUT,
     describe: Some(describe),
-    probe: Some(probe),
     open: Some(open),
     input: Some(input),
-    control: Some(control),
     state: Some(state),
-    frame: Some(frame),
     cancel: Some(cancel),
     close: Some(close),
     extension: Some(extension),
@@ -337,6 +334,13 @@ unsafe extern "C" fn extension(
         return abi::INVALID_ARGUMENT;
     }
     unsafe { output.write(ptr::null()) };
+    const STANDARD: abi::StandardExtensions = abi::standard_extensions!(
+        Some(initialize), Some(probe), Some(control), Some(frame)
+    );
+    if let Some(table)=STANDARD.resolve(unsafe{name.as_slice(128)}.unwrap_or_default(),version) {
+        unsafe {output.write(table)};
+        return abi::OK;
+    }
     if version == abi::SESSION_PAUSE_VERSION
         && unsafe { name.as_slice(128) } == Ok(abi::SESSION_PAUSE_EXTENSION)
     {

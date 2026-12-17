@@ -1,6 +1,5 @@
 use crate::{
-    metadata_cache, metadata_runtime, platform_secret,
-    text_service::TextReplacementBridge,
+    metadata_cache, metadata_runtime, platform_secret, text_service::TextReplacementBridge,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -13,25 +12,24 @@ use metadata_runtime::{
     MetadataCommand, MetadataCommandKind, MetadataPayload, MetadataRuntime, WorkMetadata,
 };
 use platform_secret::ManagerSecretStore;
+use shinki_emu_core_distribution::core_package;
+use shinki_emu_core_host::{FamilyProviderRegistry, NativeOpenRequest, NativeSession};
 use shinki_emu_manager::modal_service::ModalBridge;
 use shinki_emu_manager::{HostExit, ManagerController, run_manager_with_initial_state};
 use shinki_emu_manager_core::model::{
-    FamilyEvent, FamilyStatus, KeyCode, KeyModifiers, KeyState, ProbeRequest, WindowState,
+    FamilyEvent, FamilyStatus, KeyCode, KeyModifiers, KeyState, WindowState,
 };
-use shinki_emu_core_host::{FamilyProviderRegistry, NativeOpenRequest, NativeSession};
-use shinki_emu_probe::family::{FamilyPluginDescriptor, FamilyProbeSelection};
-use shinki_emu_manager_core::{GameRecord, GameRelease, GamepadDeadzone, GamepadInput, Library, PlaySessionEndReason, default_vn_preset, input_key_code as key_code};
-use shinki_emu_manager_ui_slint::{
-    AppearanceViewModel, ConfigFieldViewModel, GamepadBindingViewModel, ManagerViewModel,
+use shinki_emu_manager_core::{
+    GameRecord, GameRelease, GamepadInput, Library, PlaySessionEndReason, default_vn_preset,
+    input_key_code as key_code,
 };
+use shinki_emu_manager_ui_slint::{AppearanceViewModel, ConfigFieldViewModel, ManagerViewModel};
 use shinki_emu_metadata::{
-    BangumiPlayStatus, BangumiPlayUpdate, CompatibilityEntry, CoverAsset, MetadataProviderId,
-    MetadataRecord, MetadataRelease, MetadataSearchQuery, plain_description, unique_exact_match,
+    CoverAsset, MetadataProviderId, MetadataRecord, MetadataRelease, plain_description,
 };
-use shinki_emu_translation::{OpenAiApi, SecretResolver, TranslationProfile, TranslationProvider};
+use shinki_emu_probe::family::FamilyPluginDescriptor;
 use shinki_emu_render::{self as stage_renderer, FrameMailbox, HostWake, ManagerStageRenderer};
-use shinki_emu_core_distribution::core_package;
-
+use shinki_emu_translation::{SecretResolver, TranslationProfile, TranslationProvider};
 
 mod background;
 mod connection_test;
@@ -110,6 +108,7 @@ struct PendingMetadata {
 }
 
 struct ShinkiEmuManagerController {
+    navigation: shinki_emu_manager_domain::LibraryController,
     library: Library,
     registry: owner::FamilyOwner,
     candidates: BTreeMap<String, Candidate>,
@@ -121,8 +120,6 @@ struct ShinkiEmuManagerController {
     config_path_error: Option<family_config::ConfigPathError>,
     probe_choices: BTreeMap<String, Vec<Candidate>>,
     missing_local_games: BTreeSet<String>,
-    selected_case_id: Option<String>,
-    search_query: String,
     diagnostic: String,
     /// The diagnostic text last written by `report_retired_configuration`; new
     /// retired-path notices append while `diagnostic` still equals it.
@@ -143,12 +140,6 @@ struct ShinkiEmuManagerController {
     deferred_game_launch: Option<String>,
     host_wake: Option<HostWake>,
     physical_keys: Vec<KeyCode>,
-    library_sort: String,
-    compatibility_filter: String,
-    engine_filter: String,
-    playability_filter: String,
-    metadata_filter: String,
-    play_status_filter: String,
     metadata_catalog: Option<metadata_cache::MetadataCatalog>,
     metadata_sync: metadata_sync::SyncState,
     pinned_releases: BTreeMap<String, GameRelease>,
@@ -284,8 +275,15 @@ pub(super) fn run_application() -> Result<(), Box<dyn std::error::Error>> {
         let mailbox = FrameMailbox::new();
         let controller = ShinkiEmuManagerController::open(mailbox.clone())?;
         shinki_emu_manager::startup::mark("cached_controller_ready");
-        let exit =
-            run_manager_with_initial_state(controller, ManagerStageRenderer::new(mailbox, shinki_emu_manager::filter_platform::configured_dxc_path(), shinki_emu_manager::filter_platform::options()), false)?;
+        let exit = run_manager_with_initial_state(
+            controller,
+            ManagerStageRenderer::new(
+                mailbox,
+                shinki_emu_manager::filter_platform::configured_dxc_path(),
+                shinki_emu_manager::filter_platform::options(),
+            ),
+            false,
+        )?;
         if matches!(exit, HostExit::Restart) {
             shinki_emu_manager::platform::restart()?;
         }

@@ -73,6 +73,55 @@ impl<T: DetectionTree> Scan<'_, T> {
         siglus: &SelectedRoot,
     ) -> ScanResult<()> {
         self.checkpoint()?;
+        if path.parent() == Some(Path::new("")) && head.len() >= 32 {
+            // PSP PRX uses a processor-specific ELF type. Reject generic ELF files.
+            if (extension(path, "prx") || extension(path, "elf"))
+                && head.starts_with(b"\x7fELF\x01\x01\x01")
+                && head[16..20] == [0xa0, 0xff, 8, 0]
+                && source.length >= 52
+                && u32le(head, 28) < source.length
+            {
+                self.matched("psp", "psp-umd")?;
+                return Ok(());
+            }
+            if extension(path, "pbp") && head.starts_with(b"\0PBP") && head.len() >= 40 {
+                let offsets: Vec<_> = (8..40).step_by(4).map(|i| u32le(head, i)).collect();
+                if offsets[0] >= 40
+                    && offsets.is_sorted()
+                    && offsets[7] <= source.length
+                    && offsets[6] < offsets[7]
+                {
+                    self.matched("psp", "psp-umd")?;
+                    return Ok(());
+                }
+            }
+            let disk = (extension(path, "d88")
+                && source.length >= 688
+                && u32le(head, 28) == source.length
+                && matches!(head[27], 0 | 0x10 | 0x20))
+                || (extension(path, "nhd") && head.starts_with(b"T98HDDIMAGE.R0"))
+                || (["hdi", "fdi"].iter().any(|ext| extension(path, ext))
+                    && u32le(head, 8) >= 32
+                    && u32le(head, 8) + u32le(head, 12) == source.length
+                    && matches!(u32le(head, 16), 256 | 512 | 1024))
+                || (extension(path, "hdm")
+                    && source.length == 1261568
+                    && matches!(head[0], 0xeb | 0xe9));
+            if disk {
+                self.matched("pc98", "pc98-disk")?;
+                return Ok(());
+            }
+        }
+        if path.parent() == Some(Path::new("")) && source.length >= 0x8800 && extension(path, "iso")
+        {
+            // UMD volume descriptor, sector 16. Ordinary ISO 9660 discs must not match.
+            let mut volume = [0; 40];
+            self.read_at(source, 0x8000, &mut volume)?;
+            if volume.starts_with(b"\x01CD001\x01") && volume[8..40].starts_with(b"PSP GAME") {
+                self.matched("psp", "psp-umd")?;
+                return Ok(());
+            }
+        }
         if head.starts_with(b"MajiroArcV") {
             require(path.parent() == Some(Path::new("")) && extension(path, "arc"))?;
             require(crysirror::majiro_archive(head, source.length))?;

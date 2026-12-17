@@ -1,3 +1,5 @@
+> This checkout targets the experimental CoreKit v4. See [the v4 build and migration notes](docs/zh-cn/corekit-v4.md) before using the release instructions below.
+
 <div align="center">
 
 <picture>

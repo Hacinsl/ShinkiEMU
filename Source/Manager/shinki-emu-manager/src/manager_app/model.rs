@@ -1,19 +1,20 @@
 use super::*;
-use shinki_emu_probe::detection::EngineDetection;
+use shinki_emu_manager_domain::library::{self, GameView};
+use shinki_emu_manager_domain::{GameSearchContext, matches_game_query, parse_search_terms};
 use shinki_emu_manager_ui_slint::tr;
 use shinki_emu_manager_ui_slint::{
-    AppViewModel, BangumiViewModel, ChoiceViewModel, CoresViewModel, EngineActionViewModel,
-    ExcludedViewModel, GameCardViewModel, GameSettingsViewModel, LibraryViewModel, MatchViewModel,
-    NoticeViewModel, NoticesViewModel, OnboardingViewModel, PatchGameViewModel, PatchViewModel,
-    PlaySessionViewModel, ReleaseViewModel, SelectedGameViewModel, SelectionViewModel,
-    SessionViewModel, SettingsViewModel, describe_error,
+    AppViewModel, BangumiViewModel, CoresViewModel, EngineActionViewModel, ExcludedViewModel,
+    GameCardViewModel, GameSettingsViewModel, LibraryViewModel, NoticeViewModel, NoticesViewModel,
+    OnboardingViewModel, PatchGameViewModel, PatchViewModel, SelectionViewModel, SessionViewModel,
+    SettingsViewModel, describe_error,
 };
+use shinki_emu_probe::detection::EngineDetection;
 
 impl ShinkiEmuManagerController {
     pub(super) fn model(&mut self) -> Result<ManagerViewModel, String> {
         let now_ms = unix_time_ms()?;
         let locale = shinki_emu_manager_ui_slint::i18n::current().id();
-        let query_terms = parse_search_terms(self.search_query.trim());
+        let query_terms = parse_search_terms(self.navigation.search_query.trim());
         let patch_query_terms = parse_search_terms(self.patch_query.trim());
         let shinki_emu_manager_core::LibrarySnapshot {
             mut games,
@@ -29,10 +30,10 @@ impl ShinkiEmuManagerController {
         let mut selected = None;
         let mut metadata = None;
         let mut launch_title = None;
+        let filters = self.navigation.filters();
         let mut rows = Vec::new();
         let mut patch_games = Vec::new();
-        let mut engine_labels: BTreeMap<String, String> = BTreeMap::new();
-        let mut has_unrecognized_engine = false;
+        let mut engines = library::Engines::default();
         let mut patch = PatchViewModel {
             total_games: total_count,
             query: self.patch_query.clone(),
@@ -53,39 +54,9 @@ impl ShinkiEmuManagerController {
                 self.effective_primary_metadata_provider(),
             )?;
             let has_metadata = records.iter().any(Option::is_some);
-            let title = game
-                .user_title
-                .as_deref()
-                .or_else(|| {
-                    records
-                        .iter()
-                        .flatten()
-                        .find_map(|record| record.localized_title(locale))
-                })
-                .or_else(|| {
-                    records
-                        .iter()
-                        .flatten()
-                        .map(|record| record.title.as_str())
-                        .find(|title| !title.trim().is_empty())
-                })
-                .unwrap_or(&game.title)
-                .to_owned();
+            let title = library::title(&game, &records, locale);
             let detections = self.game_detections(&game.game_id)?;
-            if detections.is_empty() && game.family_id.is_none() {
-                has_unrecognized_engine = true;
-            } else {
-                if let Some(family) = recognized_family(&game, &detections) {
-                    engine_labels
-                        .entry(family.to_owned())
-                        .or_insert_with(|| self.engine_label(family));
-                }
-                for hit in &detections {
-                    engine_labels
-                        .entry(hit.family_id.clone())
-                        .or_insert_with(|| self.engine_label(&hit.family_id));
-                }
-            }
+            engines.add(&game, &detections);
             let emulator = self.recognized_emulator(&game, &detections)?;
             let folder_name = self.game_folder_name(&game);
             let engine_label = self.recognized_engine_label(&game, &detections);
@@ -106,13 +77,14 @@ impl ShinkiEmuManagerController {
                 })
                 .collect();
             let pinned = self.pinned_releases.get(&game.game_id);
+            let ids: Vec<_> = linked.iter().map(|v| v.remote_id.as_str()).collect();
             let search_ctx = GameSearchContext {
                 game: &game,
                 records: &records,
                 title: &title,
                 folder_name: &folder_name,
-                linked,
-                pinned,
+                linked: &ids,
+                pinned: pinned.map(|p| (p.release_id.as_str(), p.title.as_str())),
                 detections: &detections,
                 engine_label: &engine_label,
                 emulator: emulator.as_deref(),
@@ -120,15 +92,15 @@ impl ShinkiEmuManagerController {
                 candidate_labels: &candidate_labels,
             };
             let vndb_linked = Self::vndb_id(linked).is_some();
-            let patch_link_matches = match self.patch_link_filter.as_str() {
-                "linked" => vndb_linked,
-                "unlinked" => !vndb_linked,
-                _ => true,
-            };
-            let patch_listed = patch_link_matches
-                && matches_game_query(&search_ctx, &patch_query_terms);
+            let patch_listed = shinki_emu_manager_domain::patches::listed(
+                &search_ctx,
+                &patch_query_terms,
+                &self.patch_link_filter,
+                vndb_linked,
+            );
             let library_listed = matches_game_query(&search_ctx, &query_terms);
-            let is_selected = self.selected_case_id.as_deref() == Some(game.game_id.as_str());
+            let is_selected =
+                self.navigation.selected_case_id.as_deref() == Some(game.game_id.as_str());
             let patch_selected = self.patch_game_id.as_deref() == Some(game.game_id.as_str());
             if self
                 .active
@@ -181,45 +153,10 @@ impl ShinkiEmuManagerController {
             if !library_listed {
                 continue;
             }
-            if !self.engine_filter.is_empty() {
-                let engine_matches = if self.engine_filter == "unrecognized" {
-                    detections.is_empty() && game.family_id.is_none()
-                } else {
-                    recognized_family(&game, &detections) == Some(self.engine_filter.as_str())
-                        || detections
-                            .iter()
-                            .any(|hit| hit.family_id == self.engine_filter)
-                };
-                if !engine_matches {
-                    continue;
-                }
-            }
-            if !match self.metadata_filter.as_str() {
-                "linked" => !linked.is_empty(),
-                "unlinked" => linked.is_empty(),
-                _ => true,
-            } {
-                continue;
-            }
             let stats = play_stats
                 .get(&game.game_id)
                 .ok_or("SHINKI_EMU_LIBRARY_SNAPSHOT_STATS")?;
-            let played = stats.total_duration_ms > 0 || stats.last_played_unix_ms.is_some();
-            if !match self.play_status_filter.as_str() {
-                "played" => played,
-                "unplayed" => !played,
-                _ => true,
-            } {
-                continue;
-            }
             let compatibility_status = self.compatibility_status(&game.game_id, linked);
-            if self.compatibility_filter != "all"
-                && (self.compatibility_filter == "unknown" && !compatibility_status.is_empty()
-                    || self.compatibility_filter != "unknown"
-                        && self.compatibility_filter != compatibility_status)
-            {
-                continue;
-            }
             let has_core = emulator
                 .as_deref()
                 .is_some_and(|plugin| self.plugin_available(plugin))
@@ -232,62 +169,30 @@ impl ShinkiEmuManagerController {
                     });
             let (problem, provider_access) =
                 self.game_problem(&game, &detections, emulator.as_deref());
-            if !match self.playability_filter.as_str() {
-                "ready" => problem.is_empty(),
-                "missing_core" => !detections.is_empty() && !has_core,
-                "unrecognized" => detections.is_empty(),
-                _ => true,
-            } {
-                continue;
-            }
+            let view = GameView {
+                game: &game,
+                hits: &detections,
+                stats,
+                now_ms,
+            };
             let card = GameCardViewModel {
                 subtitle: self.engine_and_emulator(&game, &detections, emulator.as_deref()),
                 version: versions
                     .get(&game.game_id)
                     .map(|(_, label)| label.clone())
                     .unwrap_or_default(),
-                title: game.display_title().into(),
-                id: game.game_id,
                 cover_uri,
-                missing_core: !has_core,
-                ready: problem.is_empty(),
                 problem,
                 provider_access: provider_access.into(),
-                play_time: human_duration(stats.total_duration_ms),
-                last_played: stats
-                    .last_played_unix_ms
-                    .map(|value| human_relative(value, now_ms))
-                    .unwrap_or_default(),
                 compat: compatibility_status,
+                ..Default::default()
             };
-            rows.push((card, stats.total_duration_ms, stats.last_played_unix_ms));
+            rows.extend(view.card(&filters, !linked.is_empty(), has_core, card));
         }
-        let cmp_ascii = |left: &str, right: &str| {
-            left.bytes()
-                .map(|b| b.to_ascii_lowercase())
-                .cmp(right.bytes().map(|b| b.to_ascii_lowercase()))
-        };
-        rows.sort_by(
-            |(left, left_duration, left_played), (right, right_duration, right_played)| {
-                let by_title = || cmp_ascii(&left.title, &right.title);
-                left.missing_core.cmp(&right.missing_core).then_with(|| {
-                    match self.library_sort.as_str() {
-                        "recent" => right_played
-                            .unwrap_or(i64::MIN)
-                            .cmp(&left_played.unwrap_or(i64::MIN))
-                            .then_with(by_title),
-                        "play_time" => right_duration
-                            .cmp(left_duration)
-                            .then_with(|| left.id.cmp(&right.id)),
-                        _ => by_title().then_with(|| left.id.cmp(&right.id)),
-                    }
-                })
-            },
-        );
-        if self.selected_case_id.is_some() && selected.is_none() {
+        if self.navigation.selected_case_id.is_some() && selected.is_none() {
             return Err("SHINKI_EMU_GAME_NOT_FOUND".into());
         }
-        let cards = rows.into_iter().map(|(card, _, _)| card).collect();
+        let cards = self.navigation.cards(rows);
         let selection = match &selected {
             Some((game, folder_name, detections, emulator)) => {
                 let linked = identities
@@ -307,16 +212,7 @@ impl ShinkiEmuManagerController {
                     (detections, emulator.as_deref()),
                 )?;
                 view.game.folder_name.clone_from(folder_name);
-                if let Some((vn_id, _)) = versions.get(&game.game_id) {
-                    view.other_versions = versions
-                        .iter()
-                        .filter(|(id, (other, _))| other == vn_id && *id != &game.game_id)
-                        .map(|(id, (_, label))| ChoiceViewModel {
-                            id: id.clone(),
-                            label: label.clone(),
-                        })
-                        .collect();
-                }
+                view.other_versions = library::other_versions(&versions, &game.game_id);
                 view
             }
             None => SelectionViewModel::default(),
@@ -325,9 +221,7 @@ impl ShinkiEmuManagerController {
             Some((game, _, _, emulator)) => self.game_settings_view(game, emulator.as_deref())?,
             None => GameSettingsViewModel::default(),
         };
-        patch_games.sort_by(|left, right| {
-            cmp_ascii(&left.title, &right.title).then_with(|| left.id.cmp(&right.id))
-        });
+        shinki_emu_manager_domain::patches::sort(&mut patch_games);
         patch.games = patch_games;
         let (prepare_state, prepare_label, can_cancel_prepare) = self.prepare_view();
         let roots: Vec<String> = self
@@ -337,33 +231,7 @@ impl ShinkiEmuManagerController {
             .into_iter()
             .map(|root| root.path)
             .collect();
-        if !self.engine_filter.is_empty()
-            && self.engine_filter != "unrecognized"
-            && !engine_labels.contains_key(&self.engine_filter)
-        {
-            engine_labels.insert(
-                self.engine_filter.clone(),
-                self.engine_label(&self.engine_filter),
-            );
-        }
-        let mut engine_choices: Vec<ChoiceViewModel> = engine_labels
-            .into_iter()
-            .map(|(id, label)| ChoiceViewModel { id, label })
-            .collect();
-        engine_choices.sort_by(|left, right| {
-            cmp_ascii(&left.label, &right.label).then_with(|| left.id.cmp(&right.id))
-        });
-        if has_unrecognized_engine || self.engine_filter == "unrecognized" {
-            engine_choices.push(ChoiceViewModel {
-                id: "unrecognized".into(),
-                label: tr!("未识别引擎").into(),
-            });
-        }
-        let active_filter_count = i32::from(self.compatibility_filter != "all")
-            + i32::from(!self.engine_filter.is_empty())
-            + i32::from(self.playability_filter != "all")
-            + i32::from(self.metadata_filter != "all")
-            + i32::from(self.play_status_filter != "all");
+        let engine_choices = engines.choices(&self.navigation);
         let mut inventory_notice = None;
         let cores = self.cores_model(&mut inventory_notice)?;
         Ok(ManagerViewModel {
@@ -379,23 +247,19 @@ impl ShinkiEmuManagerController {
             library: LibraryViewModel {
                 games: cards,
                 total_count,
-                query: self.search_query.clone(),
-                sort: self.library_sort.clone(),
-                compat_filter: self.compatibility_filter.clone(),
-                engine_filter: self.engine_filter.clone(),
-                playability_filter: self.playability_filter.clone(),
-                metadata_filter: self.metadata_filter.clone(),
-                play_status_filter: self.play_status_filter.clone(),
-                active_filter_count,
                 engine_choices,
                 prepare_state: prepare_state.into(),
                 prepare_label: prepare_label.into(),
                 prepare_detail: self.startup_status(),
-                last_scan: self.last_scan.as_ref().map(|s| s.summary()).unwrap_or_default(),
+                last_scan: self
+                    .last_scan
+                    .as_ref()
+                    .map(|s| s.summary())
+                    .unwrap_or_default(),
                 prepare_progress: None,
                 can_refresh: self.can_refresh_library(),
                 can_cancel_prepare,
-                selected_id: self.selected_case_id.clone().unwrap_or_default(),
+                ..self.navigation.view()
             },
             selection,
             game_settings,
@@ -452,25 +316,16 @@ impl ShinkiEmuManagerController {
         detections: &[EngineDetection],
         emulator: Option<&str>,
     ) -> String {
-        let engine = self.recognized_engine_label(game, detections);
-        match self.launch_candidate_for_game(game, emulator) {
-            Some(candidate) => format!("{engine} · {}", self.emulator_label(&candidate.plugin_id)),
-            None => engine,
-        }
+        library::subtitle(
+            game,
+            detections,
+            self.launch_candidate_for_game(game, emulator)
+                .map(|c| self.emulator_label(&c.plugin_id)),
+        )
     }
 
     fn recognized_engine_label(&self, game: &GameRecord, detections: &[EngineDetection]) -> String {
-        if let Some(family) = recognized_family(game, detections) {
-            return self.engine_label(family);
-        }
-        if detections.is_empty() {
-            return tr!("未识别引擎").into();
-        }
-        detections
-            .iter()
-            .map(|item| self.engine_label(&item.family_id))
-            .collect::<Vec<_>>()
-            .join(" / ")
+        library::engine_name(game, detections)
     }
 
     /// `(vID, label)` for every installed copy whose VNDB work is linked by
@@ -481,37 +336,21 @@ impl ShinkiEmuManagerController {
         games: &[GameRecord],
         identities: &BTreeMap<String, Vec<shinki_emu_manager_core::ExternalIdentityRecord>>,
     ) -> BTreeMap<String, (String, String)> {
-        let mut works: BTreeMap<&str, Vec<&GameRecord>> = BTreeMap::new();
-        for game in games {
-            if let Some(vn_id) = identities
+        library::versions(games.iter().filter_map(|game| {
+            let vn = identities
                 .get(&game.game_id)
-                .and_then(|linked| Self::vndb_id(linked))
-            {
-                works.entry(vn_id).or_default().push(game);
-            }
-        }
-        let mut labels = BTreeMap::new();
-        for (vn_id, copies) in works.into_iter().filter(|(_, copies)| copies.len() > 1) {
-            for game in copies {
-                let location = self.display_game_location(&game.location);
-                let label = match self.pinned_releases.get(&game.game_id) {
-                    Some(release) if !release.title.is_empty() => release.title.clone(),
-                    #[cfg(target_os = "android")]
-                    _ if shinki_emu_manager::platform::android_tree::is_library_uri(
-                        &game.location,
-                    ) =>
-                    {
-                        game.title.clone()
-                    }
-                    _ => Path::new(location).file_name().map_or_else(
-                        || location.to_owned(),
-                        |name| name.to_string_lossy().into_owned(),
-                    ),
-                };
-                labels.insert(game.game_id.clone(), (vn_id.to_owned(), label));
-            }
-        }
-        labels
+                .and_then(|linked| Self::vndb_id(linked))?;
+            let pinned = self
+                .pinned_releases
+                .get(&game.game_id)
+                .map(|v| v.title.clone());
+            Some((
+                game.game_id.clone(),
+                vn.into(),
+                pinned,
+                self.game_folder_name(game),
+            ))
+        }))
     }
 
     fn game_folder_name(&self, game: &GameRecord) -> String {
@@ -547,112 +386,64 @@ impl ShinkiEmuManagerController {
         let history = self
             .library
             .session_history(&game.game_id)
-            .map_err(|error| error.to_string())?
-            .into_iter()
-            .map(|session| PlaySessionViewModel {
-                started: local_time_label(session.start_unix_ms),
-                duration: human_duration(session.duration_ms),
-                ended_by: match session.ended_by {
-                    Some(PlaySessionEndReason::Leave) => tr!("返回游戏库").into(),
-                    Some(PlaySessionEndReason::Finished) => tr!("游戏已结束").into(),
-                    Some(PlaySessionEndReason::Shutdown) => tr!("关闭程序").into(),
-                    Some(PlaySessionEndReason::Crash) => tr!("异常结束").into(),
-                    None => tr!("进行中").into(),
-                },
-            })
-            .collect();
+            .map_err(|e| e.to_string())?;
         let (detections, selected_plugin) = routing;
         let candidate = self.launch_candidate_for_game(game, selected_plugin);
         let native_eligible = self.mapped_game_directory(game).is_some();
         let choices = self
             .probe_selection_for_game(&game.game_id)
             .unwrap_or_default();
-        let engine_id = recognized_family(game, detections);
         let missing_core = native_eligible
             && selected_plugin.map_or_else(
                 || !detections.is_empty() && choices.is_empty(),
                 |plugin| !self.plugin_available(plugin),
             );
         let (problem, provider_access) = self.game_problem(game, detections, selected_plugin);
-        let joined = |values: &[String]| values.join(", ");
-        let releases = self.release_views(&game.game_id);
         let pinned = self.pinned_releases.get(&game.game_id);
-        let release_title = pinned.map_or("", |pin| {
-            releases
-                .iter()
-                .find(|release| release.release_id == pin.release_id)
-                .map(|release| release.title.trim())
-                .filter(|title| !title.is_empty())
-                .unwrap_or_else(|| pin.title.trim())
-        });
+        let info = library::SelectionInfo {
+            record: metadata,
+            vn: Self::vndb_id(linked),
+            linked: !linked.is_empty(),
+            plugin: selected_plugin,
+            emulator: selected_plugin
+                .map(|id| self.emulator_label(id))
+                .unwrap_or_default(),
+            choices: self.emulator_choices(&game.game_id),
+            bound: candidate.is_some(),
+            missing_core,
+            can_open: !self.patch_busy()
+                && !self.startup_busy()
+                && native_eligible
+                && !shinki_emu_patch::is_staging_path(Path::new(&game.location)),
+            releases: self
+                .releases
+                .get(&game.game_id)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            pinned: pinned.map(|r| (r.release_id.as_str(), r.title.as_str())),
+            history: &history,
+        };
+        let mut view = GameView {
+            game,
+            hits: detections,
+            stats,
+            now_ms,
+        }
+        .selection(info, local_time_label);
+        view.game.problem = problem;
+        view.game.provider_access = provider_access.into();
         let pending = self
             .pending_metadata
             .values()
             .find(|pending| pending.game_id.as_deref() == Some(game.game_id.as_str()));
         let status = self.metadata_status.get(&game.game_id);
         Ok(SelectionViewModel {
-            vndb_id: Self::vndb_id(linked).unwrap_or_default().into(),
-            has_work_link: !linked.is_empty(),
-            game: SelectedGameViewModel {
-                id: game.game_id.clone(),
-                title: game.display_title().into(),
-                folder_name: String::new(),
-                release_title: release_title.into(),
-                engine: self.recognized_engine_label(game, detections),
-                engine_id: engine_id.unwrap_or_default().into(),
-                emulator: selected_plugin
-                    .map(|id| self.emulator_label(id))
-                    .unwrap_or_default(),
-                emulator_id: selected_plugin.unwrap_or_default().into(),
-                launchable: !self.patch_busy()
-                    && !self.startup_busy()
-                    && native_eligible
-                    && !shinki_emu_patch::is_staging_path(Path::new(&game.location))
-                    && candidate.is_some(),
-                missing_core,
-                problem,
-                provider_access: provider_access.into(),
-                play_time: human_duration(stats.total_duration_ms),
-                last_played: stats
-                    .last_played_unix_ms
-                    .map(|value| human_relative(value, now_ms))
-                    .unwrap_or_default(),
-                developer: metadata
-                    .map(|record| joined(&record.developers))
-                    .unwrap_or_default(),
-                release_date: metadata
-                    .and_then(|record| record.release_date.clone())
-                    .unwrap_or_default(),
-                platforms: metadata
-                    .map(|record| joined(&record.platforms))
-                    .unwrap_or_default(),
-                description: metadata
-                    .and_then(|record| record.description.clone())
-                    .unwrap_or_default(),
-                tags: metadata
-                    .map(|record| joined(&record.tags))
-                    .unwrap_or_default(),
-                aliases: metadata
-                    .map(|record| joined(&record.alternate_titles))
-                    .unwrap_or_default(),
-            },
-            emulator_choices: if choices.len() > 1 || candidate.is_none() {
-                self.emulator_choices(&game.game_id)
-            } else {
-                Vec::new()
-            },
             compat: self.compat_view(&game.game_id, linked, now_ms),
-            releases,
-            pinned_release: pinned
-                .map(|release| release.release_id.clone())
-                .unwrap_or_default(),
             releases_busy: pending.is_some_and(|pending| pending.fetching_releases),
             release_error: match status {
                 Some(MetadataStatus::ReleaseError(message)) => message.clone(),
                 _ => String::new(),
             },
-            other_versions: Vec::new(),
-            history,
             bangumi: BangumiViewModel {
                 status: self.bangumi_play_status.clone(),
                 rating: self.bangumi_rating,
@@ -663,62 +454,18 @@ impl ShinkiEmuManagerController {
             metadata_status: status
                 .filter(|status| !matches!(status, MetadataStatus::ReleaseError(_)))
                 .map(|status| status.text().to_owned())
-                .or_else(|| {
-                    metadata.map(|record| {
-                        tr!(
-                            "已关联 {provider}：{title}",
-                            provider = record.provider.as_str(),
-                            title = record.localized_title(locale).unwrap_or(&record.title)
-                        )
-                    })
-                })
-                .unwrap_or_default(),
+                .unwrap_or_else(|| std::mem::take(&mut view.metadata_status)),
             metadata_error: matches!(status, Some(MetadataStatus::Error(_))),
             matches: self
                 .match_candidates
                 .iter()
                 .filter(|(_, (game_id, _))| *game_id == game.game_id)
-                .map(|(candidate_id, (_, record))| MatchViewModel {
-                    id: candidate_id.clone(),
-                    provider: record.provider.as_str().into(),
-                    title: record
-                        .localized_title(locale)
-                        .unwrap_or(&record.title)
-                        .to_owned(),
-                    aliases: record.alternate_titles.join(" / "),
-                    release_date: record.release_date.clone().unwrap_or_default(),
-                    developer: record.developers.join(" / "),
+                .map(|(id, (_, record))| {
+                    shinki_emu_manager_domain::works::candidate(id, record, locale)
                 })
                 .collect(),
+            ..view
         })
-    }
-
-    fn release_views(&self, game_id: &str) -> Vec<ReleaseViewModel> {
-        let mut releases: Vec<_> = self
-            .releases
-            .get(game_id)
-            .into_iter()
-            .flatten()
-            .map(|release| ReleaseViewModel {
-                release_id: release.release_id.clone(),
-                title: release.title.clone().unwrap_or_default(),
-                platforms: release.platforms.clone(),
-                released: release.released.clone(),
-            })
-            .collect();
-        // Older persisted pins contain only an id and, since schema 7, a title.
-        if let Some(pinned) = self.pinned_releases.get(game_id)
-            && !releases
-                .iter()
-                .any(|release| release.release_id == pinned.release_id)
-        {
-            releases.push(ReleaseViewModel {
-                release_id: pinned.release_id.clone(),
-                title: pinned.title.clone(),
-                ..Default::default()
-            });
-        }
-        releases
     }
 
     fn game_settings_view(
@@ -757,12 +504,8 @@ impl ShinkiEmuManagerController {
             configuration_state = "unprepared";
         }
         Ok(GameSettingsViewModel {
-            game_id: game_id.into(),
-            title: game.display_title().into(),
-            emulator_choices: self.emulator_choices(game_id),
             configuration_state: configuration_state.into(),
             configuration_error,
-            emulator_id: selected_plugin.unwrap_or_default().into(),
             render: self.game_render_view(game_id)?,
             fields: if pending_profile {
                 Vec::new()
@@ -771,11 +514,12 @@ impl ShinkiEmuManagerController {
             },
             recommended_available: recommended.is_some(),
             recommended_summary: recommended.unwrap_or_default(),
-            input_override: override_mapping.is_some(),
-            bindings: override_mapping
-                .as_ref()
-                .map(view_fields::binding_views)
-                .unwrap_or_default(),
+            ..shinki_emu_manager_domain::lifecycle::game_settings_view(
+                game,
+                self.emulator_choices(game_id),
+                selected_plugin,
+                override_mapping.as_ref(),
+            )
         })
     }
 
@@ -1010,10 +754,12 @@ impl ShinkiEmuManagerController {
             .map(|meta| {
                 meta.menu
                     .iter()
-                    .map(|item| EngineActionViewModel {
-                        control: item.control as i32,
-                        label: item.label.clone(),
-                        icon: menu_icon_name(item.icon).into(),
+                    .map(|item| {
+                        shinki_emu_manager_domain::lifecycle::engine_action(
+                            item.control,
+                            &item.label,
+                            item.icon,
+                        )
                     })
                     .collect()
             })
@@ -1021,123 +767,14 @@ impl ShinkiEmuManagerController {
     }
 }
 
-fn recognized_family<'a>(
-    game: &'a GameRecord,
-    detections: &'a [EngineDetection],
-) -> Option<&'a str> {
-    game.family_id
-        .as_deref()
-        .filter(|family| detections.iter().any(|hit| hit.family_id == *family))
-        .or_else(|| match detections {
-            [hit] => Some(hit.family_id.as_str()),
-            _ => None,
-        })
-}
-
-struct GameSearchContext<'a> {
-    game: &'a GameRecord,
-    records: &'a [Option<MetadataRecord>],
-    title: &'a str,
-    folder_name: &'a str,
-    linked: &'a [shinki_emu_manager_core::ExternalIdentityRecord],
-    pinned: Option<&'a GameRelease>,
-    detections: &'a [EngineDetection],
-    engine_label: &'a str,
-    emulator: Option<&'a str>,
-    emulator_label: &'a str,
-    candidate_labels: &'a [(&'a str, String)],
-}
-
-fn parse_search_terms(query: &str) -> Vec<String> {
-    query
-        .split_whitespace()
-        .map(|term| term.to_lowercase())
-        .collect()
-}
-
-fn contains_term(haystack: &str, term_lower: &str) -> bool {
-    if haystack.is_empty() || term_lower.is_empty() {
-        return term_lower.is_empty();
-    }
-    if term_lower.is_ascii() && haystack.is_ascii() {
-        haystack
-            .as_bytes()
-            .windows(term_lower.len())
-            .any(|part| part.eq_ignore_ascii_case(term_lower.as_bytes()))
-    } else {
-        haystack.to_lowercase().contains(term_lower)
-    }
-}
-
-fn matches_game_term(ctx: &GameSearchContext<'_>, term_lower: &str) -> bool {
-    let contains = |text: &str| contains_term(text, term_lower);
-    contains(ctx.title)
-        || (ctx.title != ctx.game.title && contains(&ctx.game.title))
-        || contains(&ctx.game.game_id)
-        || contains(ctx.folder_name)
-        || contains(ctx.engine_label)
-        || ctx
-            .game
-            .family_id
-            .as_deref()
-            .is_some_and(contains)
-        || ctx.detections.iter().any(|hit| {
-            contains(&hit.family_id)
-                || shinki_emu_probe::engine_families::label(&hit.family_id)
-                    .is_some_and(contains)
-        })
-        || ctx.emulator.is_some_and(contains)
-        || contains(ctx.emulator_label)
-        || ctx
-            .candidate_labels
-            .iter()
-            .any(|(id, label)| contains(id) || contains(label))
-        || ctx
-            .linked
-            .iter()
-            .any(|identity| contains(&identity.remote_id))
-        || ctx
-            .pinned
-            .is_some_and(|pin| contains(&pin.release_id) || contains(&pin.title))
-        || ctx.records.iter().flatten().any(|record| {
-            contains(&record.title)
-                || record.alternate_titles.iter().any(|alias| contains(alias))
-                || record
-                    .localized_titles
-                    .iter()
-                    .any(|entry| contains(&entry.title))
-                || record.developers.iter().any(|dev| contains(dev))
-                || record.tags.iter().any(|tag| contains(tag))
-                || record.engine.as_deref().is_some_and(contains)
-        })
-}
-
-fn matches_game_query(ctx: &GameSearchContext<'_>, terms: &[String]) -> bool {
-    terms
-        .iter()
-        .all(|term| matches_game_term(ctx, term.as_str()))
-}
-
-fn menu_icon_name(icon: u32) -> &'static str {
-    match icon {
-        shinki_emu_abi::MENU_ICON_QUICK_SAVE => "quick-save",
-        shinki_emu_abi::MENU_ICON_QUICK_LOAD => "quick-load",
-        shinki_emu_abi::MENU_ICON_SAVE => "save",
-        shinki_emu_abi::MENU_ICON_LOAD => "load",
-        shinki_emu_abi::MENU_ICON_AUTO => "auto",
-        shinki_emu_abi::MENU_ICON_SKIP => "skip",
-        shinki_emu_abi::MENU_ICON_BACKLOG => "backlog",
-        shinki_emu_abi::MENU_ICON_SETTINGS => "settings",
-        _ => "generic",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shinki_emu_manager_core::{ExternalIdentityRecord, MetadataSnapshotRecord, MetadataSnapshotState};
-use shinki_emu_probe::{detection::EngineDetection};
+    use shinki_emu_manager_core::{
+        ExternalIdentityRecord, MetadataSnapshotRecord, MetadataSnapshotState,
+    };
     use shinki_emu_metadata::LocalizedTitle;
+    use shinki_emu_probe::detection::EngineDetection;
 
     fn sample_controller() -> (tempfile::TempDir, ShinkiEmuManagerController) {
         let root = tempfile::tempdir().unwrap();
@@ -1229,14 +866,102 @@ use shinki_emu_probe::{detection::EngineDetection};
             .start_play_session("game-clannad", 1_700_000_010_000)
             .unwrap();
         app.library
-            .end_play_session(
-                &session_id,
-                1_700_000_190_000,
-                PlaySessionEndReason::Leave,
-            )
+            .end_play_session(&session_id, 1_700_000_190_000, PlaySessionEndReason::Leave)
             .unwrap();
 
         (root, app)
+    }
+
+    #[test]
+    fn sqlite_and_document_hosts_render_the_same_library_and_selection() {
+        use serde_json::json;
+        use shinki_emu_manager_core::RenderSupport;
+        use shinki_emu_manager_domain::documents;
+        let (_root, mut app) = sample_controller();
+        let snapshot = app.library.library_snapshot().unwrap();
+        let mut games = Vec::new();
+        for game in &snapshot.games {
+            let id = &game.game_id;
+            let hits = app.game_detections(id).unwrap();
+            let rows = ShinkiEmuManagerController::metadata_from_snapshot(
+                id,
+                snapshot
+                    .identities
+                    .get(id)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                &snapshot.metadata,
+                MetadataProviderId::Vndb,
+            )
+            .unwrap();
+            let stats = app.library.play_stats(id).unwrap();
+            let pin = app.pinned_releases.get(id);
+            let record = rows.into_iter().flatten().next();
+            let releases = pin
+                .map(|r| vec![json!({"release_id":r.release_id,"title":r.title,"platforms":[]})])
+                .unwrap_or_default();
+            games.push(json!({
+                "name":app.game_folder_name(game),"id":id,"hits":hits,"added":game.added_at_unix_ms,"relative":game.location,
+                "time":stats.last_played_unix_ms,"duration":stats.total_duration_ms,"sessions":stats.session_count,
+                "history":app.library.session_history(id).unwrap(),
+                "metadata":{"record":record,"vn":record.as_ref().map(|r|&r.remote_id),
+                    "pinned":pin.map(|r|&r.release_id),"releases":releases}
+            }));
+        }
+        let canvas = RenderSupport {
+            min: (1, 1),
+            max: (4096, 4096),
+            default: None,
+            preserve_aspect: false,
+        };
+        let document = json!({"installed":[],"sources":[],"games":games,"options":{},"now":unix_time_ms().unwrap()});
+        app.navigation.select("game-clannad");
+        for query in [
+            "key siglus",
+            "クラナド nakige",
+            "Key_CLANNAD_HD v4",
+            "r12345 full voice",
+            "团子 siglus",
+            "unmatched",
+        ] {
+            let native = app.search(query).unwrap();
+            let mut web = ManagerViewModel::default();
+            documents::project(
+                &document,
+                &app.navigation,
+                &mut web,
+                &canvas,
+                "wasm32-unknown-unknown",
+                None,
+                local_time_label,
+            )
+            .unwrap();
+            let ids = |model: &ManagerViewModel| {
+                model
+                    .library
+                    .games
+                    .iter()
+                    .map(|g| {
+                        (
+                            g.id.clone(),
+                            g.title.clone(),
+                            g.subtitle.clone(),
+                            g.play_time.clone(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ids(&native), ids(&web), "query={query}");
+            assert_eq!(native.library.engine_choices, web.library.engine_choices);
+            assert_eq!(native.selection.game.title, web.selection.game.title);
+            assert_eq!(native.selection.game.aliases, web.selection.game.aliases);
+            assert_eq!(native.selection.history, web.selection.history);
+            assert_eq!(
+                native.selection.pinned_release,
+                web.selection.pinned_release
+            );
+            assert_eq!(native.selection.releases, web.selection.releases);
+        }
     }
 
     #[test]

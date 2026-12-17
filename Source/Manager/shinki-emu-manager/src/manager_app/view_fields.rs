@@ -2,12 +2,6 @@ use super::*;
 use shinki_emu_manager_ui_slint::ChoiceViewModel;
 
 impl ShinkiEmuManagerController {
-    pub(super) fn engine_label(&self, family_id: &str) -> String {
-        shinki_emu_probe::engine_families::label(family_id)
-            .unwrap_or(family_id)
-            .to_owned()
-    }
-
     pub(super) fn emulator_label(&self, plugin_id: &str) -> String {
         let Some((package, _)) = self.registry.installed().resolve(plugin_id) else {
             return plugin_id.to_owned();
@@ -30,15 +24,7 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn appearance_view(&self) -> AppearanceViewModel {
-        AppearanceViewModel {
-            theme_mode: self.appearance.theme_mode.clone(),
-            density: self.appearance.density.clone(),
-            cover_size: self.appearance.cover_size.clone(),
-            view_mode: self.appearance.view_mode.clone(),
-            reduce_motion: self.appearance.reduce_motion,
-            cover_badges: self.appearance.cover_badges,
-            language: self.appearance.language.clone(),
-        }
+        shinki_emu_manager_domain::lifecycle::appearance_view(&self.appearance)
     }
 
     pub(super) fn emulator_choices(&self, game_id: &str) -> Vec<ChoiceViewModel> {
@@ -53,15 +39,4 @@ impl ShinkiEmuManagerController {
     }
 }
 
-pub(super) fn binding_views(
-    mapping: &shinki_emu_manager_core::InputMapping,
-) -> Vec<GamepadBindingViewModel> {
-    GamepadInput::DISPLAY_ORDER
-        .iter()
-        .map(|button| GamepadBindingViewModel {
-            id: button.as_str().into(),
-            label: button.label().into(),
-            key: mapping.gamepad.get(button).cloned().unwrap_or_default(),
-        })
-        .collect()
-}
+pub(super) use shinki_emu_manager_domain::lifecycle::binding_views;

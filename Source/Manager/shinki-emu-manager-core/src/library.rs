@@ -7,8 +7,6 @@
 use std::{path::Path, time::Duration};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, config::DbConfig, params};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use shinki_emu_translation::TranslationProfile;
 use thiserror::Error;
 
@@ -136,23 +134,7 @@ CREATE TABLE app_state (
 );
 "#;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct GameRecord {
-    pub game_id: String,
-    pub title: String,
-    pub user_title: Option<String>,
-    pub location: String,
-    pub family_id: Option<String>,
-    pub content_fingerprint: Option<String>,
-    pub added_at_unix_ms: i64,
-}
-
-impl GameRecord {
-    pub fn display_title(&self) -> &str {
-        self.user_title.as_deref().unwrap_or(&self.title)
-    }
-}
+pub use crate::records::GameRecord;
 
 #[derive(Debug, Error)]
 pub enum LibraryError {
@@ -548,13 +530,7 @@ pub(crate) fn validate_id(value: &str) -> Result<(), LibraryError> {
     Ok(())
 }
 
-fn is_safe_identifier(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':'))
-}
+use crate::records::is_safe_identifier;
 
 fn validate_title(value: &str) -> Result<(), LibraryError> {
     if value.trim().is_empty() || value.chars().count() > MAX_TITLE_CHARS || value.contains('\0') {

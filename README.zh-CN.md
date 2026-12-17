@@ -1,3 +1,5 @@
+> 当前实验分支使用全新 CoreKit v4。请先阅读[本地构建、迁移与 Luau 使用说明](docs/zh-cn/corekit-v4.md)。下方正式版指引仍对应发布版本。
+
 <div align="center">
 
 <picture>

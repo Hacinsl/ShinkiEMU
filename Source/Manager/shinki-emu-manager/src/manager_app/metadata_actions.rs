@@ -2,49 +2,62 @@ use super::*;
 use shinki_emu_manager_ui_slint::tr;
 
 impl ShinkiEmuManagerController {
-    pub(super) fn search_metadata(
-        &mut self,
-        query: &str,
-    ) -> Result<ManagerViewModel, String> {
+    pub(super) fn search_metadata(&mut self, query: &str) -> Result<ManagerViewModel, String> {
         let query = query.trim();
         let game = self.selected_game()?;
         if shinki_emu_metadata::is_vndb_vn_id(query) {
-            self.queue_metadata(&game, MetadataProviderId::Vndb, MetadataCommandKind::Fetch(query.into()), "manual")?;
-            self.match_candidates.retain(|_, (id, _)| id != &game.game_id);
+            self.queue_metadata(
+                &game,
+                MetadataProviderId::Vndb,
+                MetadataCommandKind::Fetch(query.into()),
+                "manual",
+            )?;
+            self.match_candidates
+                .retain(|_, (id, _)| id != &game.game_id);
             self.diagnostic.clear();
             return self.model();
         }
         self.queue_metadata(
             &game,
             MetadataProviderId::Vndb,
-            MetadataCommandKind::Search(MetadataSearchQuery {
-                title: query.into(),
-                aliases: Vec::new(),
-                developer: None,
-                release_date: None,
-                limit: 10,
-            }),
+            MetadataCommandKind::Search(shinki_emu_manager_domain::works::query_for_title(query)),
             "search",
         )?;
         self.match_candidates
             .retain(|_, (game_id, _)| game_id != &game.game_id);
-        self.metadata_status
-            .insert(game.game_id, MetadataStatus::Message(tr!("正在搜索…").into()));
+        self.metadata_status.insert(
+            game.game_id,
+            MetadataStatus::Message(tr!("正在搜索…").into()),
+        );
         self.diagnostic.clear();
         self.model()
     }
 
     pub(super) fn refresh_metadata(&mut self) -> Result<ManagerViewModel, String> {
         let game = self.selected_game()?;
-        let identities = self.library.external_identities(&game.game_id)
+        let identities = self
+            .library
+            .external_identities(&game.game_id)
             .map_err(|error| error.to_string())?;
-        let (provider, identity) = [MetadataProviderId::Vndb, MetadataProviderId::Nextmoe, MetadataProviderId::Bangumi]
-            .into_iter()
-            .find_map(|provider| identities.iter()
+        let (provider, identity) = [
+            MetadataProviderId::Vndb,
+            MetadataProviderId::Nextmoe,
+            MetadataProviderId::Bangumi,
+        ]
+        .into_iter()
+        .find_map(|provider| {
+            identities
+                .iter()
                 .find(|identity| identity.provider == provider.as_str())
-                .map(|identity| (provider, identity)))
-            .ok_or_else(|| "SHINKI_EMU_METADATA_NOT_LINKED".to_owned())?;
-        self.queue_metadata(&game, provider, MetadataCommandKind::Fetch(identity.remote_id.clone()), "manual")?;
+                .map(|identity| (provider, identity))
+        })
+        .ok_or_else(|| "SHINKI_EMU_METADATA_NOT_LINKED".to_owned())?;
+        self.queue_metadata(
+            &game,
+            provider,
+            MetadataCommandKind::Fetch(identity.remote_id.clone()),
+            "manual",
+        )?;
         self.model()
     }
 
@@ -54,7 +67,7 @@ impl ShinkiEmuManagerController {
             .get(candidate_id)
             .cloned()
             .ok_or_else(|| "SHINKI_EMU_METADATA_MATCH_NOT_PENDING".to_owned())?;
-        if self.selected_case_id.as_deref() != Some(game_id.as_str()) {
+        if self.navigation.selected_case_id.as_deref() != Some(game_id.as_str()) {
             return Err("SHINKI_EMU_METADATA_MATCH_GAME_MISMATCH".into());
         }
         let game = self.game(&game_id)?;
@@ -84,10 +97,13 @@ impl ShinkiEmuManagerController {
         if let Err(error) = remove_work_cover(&self.data_dir, &game.game_id) {
             tracing::warn!(event = "shinki.emu.metadata.cover_update_failed", diagnostic_code = %error);
         }
-        self.match_candidates.retain(|_, (id, _)| id != &game.game_id);
+        self.match_candidates
+            .retain(|_, (id, _)| id != &game.game_id);
         self.mark_auto_link_attempted(&game.game_id)?;
-        self.metadata_status
-            .insert(game.game_id, MetadataStatus::Message(tr!("已解除关联").into()));
+        self.metadata_status.insert(
+            game.game_id,
+            MetadataStatus::Message(tr!("已解除关联").into()),
+        );
         self.model()
     }
 
@@ -118,10 +134,7 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn save_bangumi_token(&mut self, token: &str) -> Result<ManagerViewModel, String> {
-        let token = token.trim();
-        if token.is_empty() {
-            return Err("SHINKI_EMU_BANGUMI_TOKEN_REQUIRED".into());
-        }
+        let token = shinki_emu_manager_domain::works::bangumi_token(token)?;
         ManagerSecretStore::open()
             .map_err(|error| error.to_string())?
             .store(BANGUMI_SECRET_REFERENCE, token)
@@ -151,19 +164,6 @@ impl ShinkiEmuManagerController {
         rating: i32,
         note: &str,
     ) -> Result<ManagerViewModel, String> {
-        let status_value = match status {
-            "wish" => BangumiPlayStatus::Wish,
-            "doing" => BangumiPlayStatus::Doing,
-            "collect" => BangumiPlayStatus::Collect,
-            "on_hold" => BangumiPlayStatus::OnHold,
-            "dropped" => BangumiPlayStatus::Dropped,
-            _ => return Err("SHINKI_EMU_BANGUMI_PLAY_STATUS_INVALID".into()),
-        };
-        let rating = if rating == 0 {
-            None
-        } else {
-            Some(u8::try_from(rating).map_err(|_| "SHINKI_EMU_BANGUMI_RATING_INVALID")?)
-        };
         let game = self.selected_game()?;
         let identities = self
             .library
@@ -178,14 +178,9 @@ impl ShinkiEmuManagerController {
             .remote_id
             .parse::<u32>()
             .map_err(|_| "SHINKI_EMU_BANGUMI_REMOTE_ID_INVALID".to_owned())?;
-        let update = BangumiPlayUpdate {
-            subject_id,
-            status: status_value,
-            rating,
-            note: (!note.trim().is_empty()).then(|| note.trim().into()),
-            private: true,
-        };
-        update.validate().map_err(|error| error.to_string())?;
+        let update =
+            shinki_emu_manager_domain::works::bangumi_update(subject_id, status, rating, note)?;
+        let rating = update.rating;
         self.queue_metadata(
             &game,
             MetadataProviderId::Bangumi,
@@ -204,8 +199,7 @@ impl ShinkiEmuManagerController {
             .library
             .external_identities(&game.game_id)
             .map_err(|error| error.to_string())?;
-        let remote_id = Self::vndb_id(&identities)
-            .ok_or("SHINKI_EMU_VNDB_IDENTITY_REQUIRED")?;
+        let remote_id = Self::vndb_id(&identities).ok_or("SHINKI_EMU_VNDB_IDENTITY_REQUIRED")?;
         self.queue_metadata(
             &game,
             MetadataProviderId::Vndb,

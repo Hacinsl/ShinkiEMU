@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+  />
+  <link rel="icon" href="shinkiemu-icon.svg" />
+  <meta name="manager-version" content="__MANAGER_VERSION__" />
+  <title>ShinkiEMU Web</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* splash */
+  </style>
+  <style>
+    html,
+    body {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body {
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+      background: #f4f8ff;
+    }
+    /* Winit sets inline pixel sizes on startup. Keep the CSS box fluid so
+       its ResizeObserver can report real changes to the Slint layout. */
+    #canvas {
+      grid-area: 1 / 1;
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      outline: none;
+      touch-action: none;
+    }
+    #posters {
+      grid-area: 1 / 1;
+      position: relative;
+      pointer-events: none;
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+    }
+    #canvas[hidden] + #posters, #canvas[hidden] {
+      display: none;
+    }
+    body.menu-open #stage, body.menu-open #posters { visibility: hidden; }
+    #effect { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+    #perf { position:fixed; top:12px; left:12px; padding:6px; color:white; background:#000a; pointer-events:none }
+    #perf:empty { display:none }
+    #stage {
+      height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    #screen {
+      min-width: 0;
+      min-height: 0;
+    }
+    dialog {
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    dialog input {
+      max-width: 100%;
+    }
+    dialog menu {
+      flex-wrap: wrap;
+    }
+    #status,
+    #tools {
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      border-radius: 18px;
+      background: #242333;
+      color: white;
+      padding: 10px 16px;
+      max-width: 80vw;
+    }
+    #readonly, #vault, #manual {
+      border: 0;
+      padding: 0 5px;
+      color: inherit;
+      font: inherit;
+      background: transparent;
+      text-decoration: underline;
+    }
+    #status {
+      z-index: 2;
+      white-space: pre-line;
+    }
+    #subtitle {
+      position:fixed; left:50%; bottom:6%; transform:translateX(-50%); background:#081427df;
+      color:white; font:500 clamp(16px,2vw,28px)/1.5 system-ui; padding:10px 20px;
+      border-radius:12px; white-space:pre-wrap; max-width:88%; pointer-events:none;
+    }
+    #subtitle:empty {display:none}
+    html[data-dark] .system-dialog { --fg:#e9f1ff; --bg:#14233c; color-scheme:dark; }
+    .system-dialog { --fg:#162d4b; --bg:#f6f9ff; color-scheme:light; width:min(420px,90vw); box-sizing:border-box; color:var(--fg); background:var(--bg); border:1px solid #89a2c740; border-radius:20px; padding:22px; }
+    .system-dialog h2 { margin:0 0 10px; font-size:20px }
+    .system-dialog p { font-size:14px; line-height:1.6 }
+    .system-dialog textarea, .system-dialog input { font:inherit; width:100%; padding:10px; box-sizing:border-box; border:1px solid #8297b4; border-radius:9px; background:transparent; color:inherit }
+    .system-dialog menu { display:flex; justify-content:flex-end; gap:10px; padding:0; margin:16px 0 0 }
+    .system-dialog button { color:inherit; background:transparent; font:inherit; border:0; border-radius:24px; padding:8px 14px }
+    .system-dialog button[type=submit] { background:#0479bd; color:white }
+    .system-dialog::backdrop { background:#07142685 }
+    .system-dialog pre { white-space:pre-wrap; word-break:break-word; max-height:55vh; overflow:auto }
+    #luau-list {display:grid;gap:8px;margin:16px 0;max-height:30vh;overflow:auto}
+    #luau-list label {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+    #luau-list input {width:auto}
+    #luau-dialog menu {flex-wrap:wrap}
+    #luau-dialog input[type=file] {display:none}
+    #luau-url {margin-top:8px}
+    #luau-error {color:#c44;overflow-wrap:anywhere}
+    #lock-form input + input { margin-top: 10px; }
+    #vault-error {color:#b03228}
+    html[data-dark] #vault-error {color:#ffa49e}
+    body.menu-open #subtitle {display:none}
+    #status:empty {
+      display: none;
+    }
+    #tools {
+      opacity: 0.25;
+      bottom: auto;
+      top: calc(env(safe-area-inset-top) + 8px);
+      right: calc(env(safe-area-inset-right) + 12px);
+    }
+    #tools button {
+      min-width: 36px;
+      min-height: 32px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    #tools button:hover {
+      background: #ffffff24;
+    }
+    @media (pointer: coarse) {
+      #tools {
+        opacity: 0.86;
+        padding: 2px 6px;
+      }
+      #tools button {
+        min-width: 44px;
+        min-height: 44px;
+      }
+    }
+    #tools:hover,
+    #tools:focus-within {
+      opacity: 1;
+    }
+    button {
+      cursor: pointer;
+    }
+    #about {
+      grid-area: 2 / 1;
+      text-align: right;
+      font: 12px system-ui;
+      color: #54678a;
+      background: #f2f5fd;
+      padding: 6px 14px;
+      line-height: 16px;
+    }
+    #status {
+      overflow-wrap: anywhere;
+      bottom: calc(env(safe-area-inset-bottom) + 32px);
+    }
+    @media (max-width: 599px) {
+      #about {
+        text-align: center;
+      }
+      #about a {
+        padding: 6px 4px;
+      }
+      #status {
+        bottom: calc(env(safe-area-inset-bottom) + 114px);
+      }
+    }
+    @media (max-height: 460px) {
+      #about {
+        padding-block: 2px;
+      }
+    }
+    html[data-dark] body,
+    html[data-dark] #about {
+      background: #101a28;
+      color: #adc6e7;
+    }
+    #about a {
+      color: inherit;
+    }
+    body:has(#stage:not([hidden])) #about {
+      display: none;
+    }
+  </style>
+  <div id="splash" aria-labelledby="brand-title" role="region">
+    <div class="vista" aria-hidden="true"><!-- mirage --></div>
+    <main>
+      <img
+        class="crest"
+        src="shinkiemu-mark.svg"
+        width="128"
+        height="128"
+        alt=""
+      />
+      <h1 id="brand-title">Shinki<span>EMU</span></h1>
+      <div
+        class="meter"
+        role="progressbar"
+        aria-labelledby="phase"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <div></div>
+      </div>
+      <div class="readout">
+        <span id="phase" role="status">Loading…</span><span id="amount"></span>
+      </div>
+      <button id="retry" hidden>Retry</button>
+      <noscript>JavaScript is required to run ShinkiEMU.</noscript>
+    </main>
+    <a class="project" href="https://project-shinkirou.github.io/"
+      ><img
+        src="shinkirou-mark.svg"
+        width="30"
+        height="30"
+        alt=""
+      />Project-Shinkirou</a
+    >
+  </div>
+  <canvas id="canvas" tabindex="0"></canvas>
+  <div id="stage" hidden>
+    <canvas id="screen" tabindex="0"></canvas>
+    <canvas id="effect" hidden></canvas>
+    <span id="perf"></span>
+    <div id="tools">
+      <button id="translate" aria-label="Translate">文</button>
+      <button id="full" aria-label="Fullscreen">⛶</button>
+      <button id="pause" aria-label="游戏菜单 / Game menu">☰</button>
+      <button id="exit">退出 / Exit</button>
+    </div>
+  </div>
+  <dialog id="locker" class="system-dialog">
+    <form id="lock-form">
+      <h2 id="lock-title"></h2>
+      <p id="lock-detail"></p>
+      <input id="password" type="password" required autocomplete="current-password" />
+      <input id="confirm-password" type="password" autocomplete="new-password" />
+      <div role="alert" id="vault-error"></div>
+      <menu><button type="button" id="lock-cancel"></button><button type="submit" id="lock-submit"></button></menu>
+    </form>
+  </dialog>
+  <dialog id="files" class="system-dialog">
+    <h2 id="files-title"></h2><pre id="files-list"></pre>
+    <form method="dialog"><menu><button type="submit">OK</button></menu></form>
+  </dialog>
+  <dialog class="system-dialog" id="translator">
+    <form id="translate-form">
+      <h2 id="translate-title"></h2>
+      <p id="translate-info"></p>
+      <textarea required id="segment" rows="4" maxlength="6000"></textarea>
+      <pre id="translated" role="status"></pre>
+      <menu><button type="button" id="translate-close"></button><button type="submit" id="translate-go"></button></menu>
+    </form>
+  </dialog>
+  <output id="subtitle"></output>
+  <output id="status" hidden>Loading…</output>
+  <input type="file" webkitdirectory multiple hidden id="folder" />
+  <input type="file" id="script" accept=".luau,.lua" hidden />
+  <input type="file" id="package" accept=".zip" hidden />
+  <input type="file" id="cover" accept="image/png,image/jpeg,image/webp" hidden />
+  <input type="file" id="font" accept=".ttf,.otf,.ttc" hidden />
+  <dialog id="prompt">
+    <form method="dialog">
+      <h2 id="prompt-title"></h2>
+      <p id="prompt-text"></p>
+      <div id="prompt-fields"></div>
+      <menu id="prompt-buttons"></menu>
+    </form>
+  </dialog>
+  <dialog id="luau-dialog" class="system-dialog">
+    <h2>Luau</h2>
+    <p id="luau-info"></p>
+    <div id="luau-list"></div>
+    <input id="luau-id" placeholder="Extension ID" maxlength="128" aria-label="Extension ID" />
+    <input id="luau-url" type="url" placeholder="https://…/catalog.json" aria-label="Catalog URL" />
+    <input id="luau-picker" type="file" accept=".luau,.zip" hidden />
+    <div id="luau-error" role="alert"></div>
+    <form method="dialog"><menu>
+      <button type="button" id="luau-file"></button>
+      <button type="button" id="luau-fetch"></button>
+      <button type="submit">OK</button>
+    </menu></form>
+  </dialog>
+  <footer id="about">
+    <button type="button" id="luau">Luau</button> ·
+    <button type="button" id="vault"></button> ·
+    <button type="button" id="manual"></button> ·
+    <button type="button" id="readonly">Read-only import</button> ·
+    <a
+      target="_blank"
+      rel="noopener"
+      href="https://github.com/Project-Shinkirou/ShinkiEMU/tree/codex/experimental-wasm/Platforms/Web"
+      >Source</a
+    >
+    · <a href="LICENSE-GPL-3.0" target="_blank" rel="noopener">GPL-3.0</a> ·
+    <a id="help" href="#help">?</a>
+  </footer>
+  <script type="module" src="startup.js"></script>
+</html>

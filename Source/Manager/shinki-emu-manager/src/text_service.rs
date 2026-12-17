@@ -2,7 +2,10 @@ use crossbeam_channel::{Sender, bounded};
 use mlua::LuaSerdeExt;
 use parking_lot::{Condvar, Mutex};
 use shinki_emu_abi as abi;
-use shinki_emu_manager_core::{extensions::LocalExtension, model::{FamilyError, FamilyResult}};
+use shinki_emu_manager_core::{
+    extensions::LocalExtension,
+    model::{FamilyError, FamilyResult},
+};
 use shinki_emu_translation::{
     AsyncTranslationService, SecretResolver, TranslationClient, TranslationPoll,
     TranslationProfile, TranslationSegment, TranslationSession,
@@ -53,9 +56,11 @@ struct State {
     changed: Condvar,
     provider: Option<AsyncTranslationService<dyn SecretResolver>>,
     extensions: Vec<LocalExtension>,
+    callbacks: Mutex<Option<shinki_emu_core_host::callbacks::CallQueue>>,
     queue: Sender<Job>,
 }
 enum Job {
+    Open(Arc<State>),
     Text(Arc<State>, Key, Vec<Item>),
     Stop,
 }
@@ -102,8 +107,17 @@ fn worker() -> FamilyResult<Arc<Worker>> {
             let _ = ready.send(Ok(runtime.handle().clone()));
             let mut compiled = None;
             while let Ok(job) = receiver.recv() {
-                let Job::Text(state, key, items) = job else {
-                    break;
+                let (state, key, items) = match job {
+                    Job::Stop => break,
+                    Job::Text(s, k, i) => (s, k, i),
+                    Job::Open(s) => {
+                        let key = Key {
+                            session: s.epoch,
+                            context: 1,
+                            request: 0,
+                        };
+                        (s, key, Vec::new())
+                    }
                 };
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     execute(&lua, &runtime, &state, key, items, &mut compiled)
@@ -153,6 +167,7 @@ impl TextReplacementBridge {
                     enabled: true,
                     source: TRANSLATION_LUA.into(),
                     configuration: serde_json::json!({}),
+                    ..Default::default()
                 },
             );
             Some(AsyncTranslationService::new(
@@ -178,10 +193,30 @@ impl TextReplacementBridge {
                 changed: Condvar::new(),
                 provider,
                 extensions,
+                callbacks: Mutex::new(None),
                 queue: worker.sender.clone(),
             }),
             _worker: worker,
         })
+    }
+    pub(crate) fn bind_callbacks(&self, queue: Option<shinki_emu_core_host::callbacks::CallQueue>) {
+        *self.state.callbacks.lock() = queue;
+        if self
+            .state
+            .extensions
+            .iter()
+            .any(|e| e.id != "builtin-translation")
+        {
+            self.state.active.fetch_add(1, Ordering::AcqRel);
+            if self
+                .state
+                .queue
+                .try_send(Job::Open(self.state.clone()))
+                .is_err()
+            {
+                self.state.active.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
     }
     pub(crate) fn sink(&self) -> abi::TextService {
         abi::TextService {
@@ -228,11 +263,86 @@ fn stale_context(state: &State, key: Key) -> bool {
         || state.context.load(Ordering::Acquire) != key.context
 }
 fn cancelled(state: &State, key: Key) -> bool {
+    if key.request == 0 {
+        return state.closed.load(Ordering::Acquire)
+            || state.context.load(Ordering::Acquire) > key.context;
+    }
     stale_context(state, key) || state.request.load(Ordering::Acquire) != key.request
 }
 struct CompiledScripts {
     epoch: u64,
     chunks: Vec<(mlua::Function, mlua::Value)>,
+}
+fn invoke_core(
+    state: &State,
+    key: Key,
+    tx: &std::sync::mpsc::SyncSender<shinki_emu_core_host::callbacks::Call>,
+    name: &str,
+    payload: serde_json::Value,
+) -> mlua::Result<serde_json::Value> {
+    use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+
+    let args = serde_json::to_vec(&payload).map_err(mlua::Error::external)?;
+    if args.len() > abi::CALLBACK_MAX_BYTES || cancelled(state, key) {
+        return Err(mlua::Error::runtime("callback unavailable"));
+    }
+    let (reply, rx) = sync_channel(1);
+    tx.try_send(shinki_emu_core_host::callbacks::Call {
+        method: name.to_owned(),
+        parent: key.request,
+        epoch: key.context,
+        args,
+        reply,
+    })
+    .map_err(|_| mlua::Error::runtime("callback queue unavailable"))?;
+    // Only the script worker waits. Never block the session owner.
+    let deadline = std::time::Instant::now() + Duration::from_millis(500);
+    loop {
+        if cancelled(state, key) || std::time::Instant::now() >= deadline {
+            return Err(mlua::Error::runtime("callback expired"));
+        }
+        match rx.recv_timeout(Duration::from_millis(5)) {
+            Ok(Ok(bytes)) => {
+                let result: serde_json::Value =
+                    serde_json::from_slice(&bytes).map_err(mlua::Error::external)?;
+                return Ok(result);
+            }
+            Err(RecvTimeoutError::Timeout) => continue,
+            _ => return Err(mlua::Error::runtime("callback rejected")),
+        }
+    }
+}
+fn on_open(state: &State, key: Key, entry: &LocalExtension) -> mlua::Result<()> {
+    let queue = state.callbacks.lock().clone();
+    let names = queue
+        .as_ref()
+        .map(|q| {
+            q.methods
+                .iter()
+                .filter(|m| m.version == 1)
+                .map(|m| m.name.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut invocation = shinki_emu_manager_core::luau::Invocation::open(entry, names)?;
+    let mut reply = Ok(serde_json::Value::Null);
+    while entry.active() && !cancelled(state, key) {
+        let Some(call) = invocation.resume(reply)? else {
+            break;
+        };
+        let q = queue
+            .as_ref()
+            .ok_or_else(|| mlua::Error::runtime("callback unavailable"))?;
+        let name = call["name"]
+            .as_str()
+            .ok_or_else(|| mlua::Error::runtime("invalid binding"))?;
+        if !entry.active() {
+            break;
+        }
+        reply = invoke_core(state, key, &q.tx, name, call["args"].clone())
+            .map_err(|err| err.to_string());
+    }
+    Ok(())
 }
 fn execute(
     lua: &mlua::Lua,
@@ -245,9 +355,25 @@ fn execute(
     if cancelled(state, key) {
         return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
     }
+    if key.request == 0 {
+        for extension in &state.extensions {
+            if extension.id != "builtin-translation"
+                && extension.active()
+                && on_open(state, key, extension).is_err()
+            {
+                tracing::warn!(extension=%extension.id,"Extension activation failed");
+            }
+        }
+        return Ok(Completed {
+            key,
+            bytes: Vec::new(),
+            ranges: Vec::new(),
+        });
+    }
     let cancellation = state.clone();
+    let interrupts = AtomicUsize::new(0);
     lua.set_interrupt(move |_| {
-        if cancelled(&cancellation, key) {
+        if cancelled(&cancellation, key) || interrupts.fetch_add(1, Ordering::Relaxed) > 100_000 {
             Err(mlua::Error::RuntimeError(
                 "SHINKI_EMU_TEXT_CANCELLED".into(),
             ))
@@ -305,7 +431,9 @@ fn execute(
                             &id,
                             TranslationSegment {
                                 text,
-                                speaker: speaker.clone().filter(|_| kind != Some(abi::TEXT_SPEAKER)),
+                                speaker: speaker
+                                    .clone()
+                                    .filter(|_| kind != Some(abi::TEXT_SPEAKER)),
                                 ruby: None,
                             },
                         )
@@ -341,12 +469,44 @@ fn execute(
         })?;
         api.set("translate", translate)?;
         lua.globals().set("shinki", api)?;
-        for (chunk, configuration) in &compiled
+        let core = lua.create_table()?;
+        if let Some(queue) = state.callbacks.lock().clone() {
+            for method in queue.methods.iter().filter(|m| m.version == 1 && m.pure) {
+                let name = method.name.clone();
+                let tx = queue.tx.clone();
+                let call = scope.create_function(move |lua, value: mlua::Value| {
+                    let payload = lua.from_value(value)?;
+                    lua.to_value(&invoke_core(state, key, &tx, &name, payload)?)
+                })?;
+                core.set(method.name.as_str(), call)?;
+            }
+        }
+        core.set_readonly(true);
+        lua.globals().set("core", core)?;
+        for ((chunk, configuration), extension) in compiled
             .as_ref()
             .expect("compiled for current epoch")
             .chunks
+            .iter()
+            .zip(&state.extensions)
         {
-            let transform: mlua::Function = chunk.call(())?;
+            if !extension.active() {
+                continue;
+            }
+            let resources = lua.to_value(&extension.resources)?;
+            lua.globals().set("resources", resources)?;
+            let entry: mlua::Value = chunk.call(())?;
+            let transform: mlua::Function = match entry {
+                mlua::Value::Function(f) => f,
+                mlua::Value::Table(hooks) => {
+                    match hooks.get::<Option<mlua::Function>>("on_text")? {
+                        Some(f) => f,
+                        None => continue,
+                    }
+                }
+                _ => return Err(mlua::Error::runtime("expected extension function or table")),
+            };
+            let original = items.clone();
             for item in &mut items {
                 let input = lua.create_table()?;
                 input.set("id", item.id)?;
@@ -363,10 +523,19 @@ fn execute(
                 }
                 item.text = output;
             }
+            if !extension.active() {
+                items = original;
+            }
         }
         Ok(())
     });
     lua.remove_interrupt();
+    lua.globals()
+        .set("resources", mlua::Value::Nil)
+        .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
+    lua.globals()
+        .set("core", mlua::Value::Nil)
+        .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
     lua.globals()
         .set("shinki", mlua::Value::Nil)
         .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
@@ -705,7 +874,9 @@ fn translation_error(value: shinki_emu_translation::TranslationError) -> FamilyE
         E::InvalidProfile(_) => "SHINKI_EMU_TEXT_PROFILE",
         E::InvalidRequest(_) => "SHINKI_EMU_TEXT_REQUEST",
         E::ContextLimit => "SHINKI_EMU_TEXT_CONTEXT_LIMIT",
-        E::SecretUnavailable | E::InvalidApiKey | E::HttpStatus(401 | 403) => "SHINKI_EMU_TEXT_AUTH",
+        E::SecretUnavailable | E::InvalidApiKey | E::HttpStatus(401 | 403) => {
+            "SHINKI_EMU_TEXT_AUTH"
+        }
         E::Timeout => "SHINKI_EMU_TEXT_TIMEOUT",
         E::HttpStatus(429) => "SHINKI_EMU_TEXT_RATE_LIMITED",
         E::HttpStatus(_) | E::Transport => "SHINKI_EMU_TEXT_NETWORK",
@@ -722,5 +893,67 @@ pub(crate) struct ExtensionRuntime {
 impl ExtensionRuntime {
     pub(crate) fn new() -> FamilyResult<Self> {
         Ok(Self { _worker: worker()? })
+    }
+}
+
+#[cfg(test)]
+mod callback_tests {
+    use super::*;
+    use shinki_emu_core_host::callbacks::{CallQueue, Method};
+
+    struct NoSecrets;
+    impl SecretResolver for NoSecrets {
+        fn resolve(&self, _: &str) -> Result<String, shinki_emu_translation::TranslationError> {
+            panic!("a local callback must not access credentials")
+        }
+    }
+
+    #[test]
+    fn a_script_can_use_false_as_data_and_request_an_action() {
+        let (tx, rx) = std::sync::mpsc::sync_channel(2);
+        let bridge = TextReplacementBridge::new(
+            987654,
+            None,
+            Arc::new(NoSecrets),
+            vec![LocalExtension {
+                id: "exercise".into(),
+                enabled: true,
+                configuration: serde_json::json!({}),
+                source: r#"return {on_open=function()
+              local enabled=core.is_ready()
+              if enabled == false then core.show({page="menu"}) end
+            end}"#
+                    .into(),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+        bridge.bind_callbacks(Some(CallQueue {
+            methods: vec![
+                Method {
+                    name: "is_ready".into(),
+                    version: 1,
+                    pure: true,
+                },
+                Method {
+                    name: "show".into(),
+                    version: 1,
+                    pure: false,
+                },
+            ],
+            tx,
+        }));
+        let first = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(first.method, "is_ready");
+        assert_eq!(first.parent, 0);
+        first.reply.send(Ok(b"false".to_vec())).unwrap();
+        let action = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_eq!(action.method, "show");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&action.args).unwrap()["page"],
+            "menu"
+        );
+        action.reply.send(Ok(b"true".to_vec())).unwrap();
+        bridge.close().unwrap();
     }
 }

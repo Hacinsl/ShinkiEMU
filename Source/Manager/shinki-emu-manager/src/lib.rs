@@ -15,8 +15,8 @@ pub fn mcp_enabled(library: &shinki_emu_manager_core::Library) -> Result<bool, S
 }
 
 pub const SCAN_DEPTH_KEY: &str = "library.scan_depth";
-pub const DEFAULT_SCAN_DEPTH: usize = 5;
-pub const MAX_CONFIGURED_SCAN_DEPTH: usize = 16;
+pub use shinki_emu_probe::scan::DEFAULT_SCAN_DEPTH;
+pub use shinki_emu_manager_domain::MAX_CONFIGURED_SCAN_DEPTH;
 pub mod startup;
 pub mod filter_platform;
 pub mod window_service;

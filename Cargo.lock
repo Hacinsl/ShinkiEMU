@@ -2686,6 +2686,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "gbm"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce852e998d3ca5e4a97014fb31c940dc5ef344ec7d364984525fd11e8a547e6a"
+dependencies = [
+ "bitflags 2.13.2",
+ "drm 0.14.1",
+ "drm-fourcc",
+ "gbm-sys",
+ "libc",
+]
+
+[[package]]
+name = "gbm-sys"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c13a5f2acc785d8fb6bf6b7ab6bfb0ef5dad4f4d97e8e70bb8e470722312f76f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "gdk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3474,6 +3496,8 @@ dependencies = [
  "calloop 0.14.5",
  "cfg_aliases",
  "drm 0.14.1",
+ "gbm",
+ "glutin",
  "i-slint-common",
  "i-slint-core",
  "i-slint-renderer-femtovg",
@@ -3483,6 +3507,7 @@ dependencies = [
  "libseat",
  "memmap2",
  "nix",
+ "raw-window-handle",
  "wgpu",
  "xkbcommon",
 ]
@@ -7960,12 +7985,10 @@ dependencies = [
 [[package]]
 name = "shinki-emu-abi"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=a9b43c7915ca8143b532daebb1bcb36c624367fb#a9b43c7915ca8143b532daebb1bcb36c624367fb"
 
 [[package]]
 name = "shinki-emu-build"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=a9b43c7915ca8143b532daebb1bcb36c624367fb#a9b43c7915ca8143b532daebb1bcb36c624367fb"
 dependencies = [
  "anyhow",
  "cc",
@@ -8166,6 +8189,7 @@ dependencies = [
  "shinki-emu-headless",
  "shinki-emu-http",
  "shinki-emu-manager-core",
+ "shinki-emu-manager-domain",
  "shinki-emu-manager-ui-slint",
  "shinki-emu-metadata",
  "shinki-emu-patch",
@@ -8199,17 +8223,42 @@ name = "shinki-emu-manager-core"
 version = "0.1.0"
 dependencies = [
  "encoding_rs",
+ "hex",
+ "mlua",
  "parking_lot 0.13.0",
  "rusqlite",
  "schemars",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "shinki-emu-abi",
  "shinki-emu-translation",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "uuid",
+ "zip 9.1.0",
+]
+
+[[package]]
+name = "shinki-emu-manager-domain"
+version = "0.1.0"
+dependencies = [
+ "pollster 1.0.1",
+ "semver",
+ "serde",
+ "serde_json",
+ "shinki-emu-abi",
+ "shinki-emu-manager-core",
+ "shinki-emu-manager-ui-slint",
+ "shinki-emu-metadata",
+ "shinki-emu-patch-model",
+ "shinki-emu-probe",
+ "shinki-emu-self-update",
+ "shinki-emu-translation",
+ "slint",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -8228,6 +8277,26 @@ dependencies = [
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
  "tracing",
+]
+
+[[package]]
+name = "shinki-emu-manager-web"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "shinki-emu-core-distribution",
+ "shinki-emu-manager-domain",
+ "shinki-emu-manager-ui-slint",
+ "shinki-emu-metadata",
+ "shinki-emu-probe",
+ "shinki-emu-translation",
+ "slint",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -8292,6 +8361,7 @@ dependencies = [
  "libc",
  "md-5 0.11.0",
  "mlua",
+ "nom 7.1.3",
  "parking_lot 0.13.0",
  "rc4",
  "rcgen",
@@ -8305,14 +8375,23 @@ dependencies = [
  "shinki-emu-abi",
  "shinki-emu-http",
  "shinki-emu-metadata",
+ "shinki-emu-patch-model",
  "tempfile",
  "time",
  "tokio",
  "tokio-rustls",
  "toml 1.1.8+spec-1.1.0",
  "toml_parser",
+ "url",
  "windows",
  "zip 9.1.0",
+]
+
+[[package]]
+name = "shinki-emu-patch-model"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -8321,6 +8400,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "pollster 1.0.1",
  "schemars",
  "serde",
  "serde_json",
@@ -8352,7 +8432,6 @@ dependencies = [
 [[package]]
 name = "shinki-emu-sdk"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=a9b43c7915ca8143b532daebb1bcb36c624367fb#a9b43c7915ca8143b532daebb1bcb36c624367fb"
 dependencies = [
  "cc",
  "cpal",
@@ -8432,6 +8511,7 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "futures-util",
+ "http",
  "keyring",
  "keyring-core",
  "reqwest 0.13.5",
@@ -8442,6 +8522,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

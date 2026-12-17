@@ -24,6 +24,27 @@ impl Sample {
 
 const SAMPLES: &[Sample] = &[
     Sample {
+        name: "disk.d88",
+        engine: "pc98",
+        length: 1024,
+        bytes: &[(27, &[0x20])],
+        words: &[(28, 1024)],
+    },
+    Sample {
+        name: "demo.prx",
+        engine: "psp",
+        length: 128,
+        bytes: &[(0, b"\x7fELF\x01\x01\x01"), (16, &[0xa0, 0xff, 8, 0])],
+        words: &[(28, 52)],
+    },
+    Sample {
+        name: "disc.iso",
+        engine: "psp",
+        length: 0x8800,
+        bytes: &[(0x8000, b"\x01CD001\x01\0PSP GAME")],
+        words: &[],
+    },
+    Sample {
         name: "script.arc",
         engine: "kaguya",
         length: 64,
@@ -561,4 +582,14 @@ fn public_formats_require_both_lc_script_archive_members() {
     );
     fs::write(&archive, [0; 8]).unwrap();
     assert!(detect().is_empty());
+}
+
+#[test]
+fn reject_non_psp_or_truncated_media() {
+    let mut iso = vec![0u8; 0x8800];
+    iso[0x8000..0x8007].copy_from_slice(b"\x01CD001\x01");
+    assert!(detect_single("disc.iso", &iso).is_empty());
+    let mut disk = vec![0u8; 688];
+    disk[28..32].copy_from_slice(&1024_u32.to_le_bytes());
+    assert!(detect_single("disk.d88", &disk).is_empty());
 }

@@ -298,6 +298,7 @@ impl ManagerController for ShinkiEmuManagerController {
             .filter(|active| active.opened && active.closing.is_none())
             .map(|active| active.epoch)
     }
+    fn take_caption(&self)->Option<String>{self.mailbox.take_caption()}
     fn has_pending_game_launch(&self) -> bool {
         #[cfg(target_os = "android")]
         if self.deferred_game_launch.is_some() {

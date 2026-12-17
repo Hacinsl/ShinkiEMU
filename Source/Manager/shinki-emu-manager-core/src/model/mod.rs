@@ -22,3 +22,10 @@ pub fn validate_dimensions(width: u32, height: u32) -> FamilyResult<()> {
     }
     Ok(())
 }
+
+/// Owned by the renderer during open. Each value is published independently.
+#[derive(Clone, Copy)]
+pub struct GpuServices {
+    pub scene: shinki_emu_abi::GpuSceneServiceV2,
+    pub upscale: Option<shinki_emu_abi::AssetUpscaleV1>,
+}

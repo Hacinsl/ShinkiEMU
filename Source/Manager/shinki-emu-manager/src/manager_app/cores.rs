@@ -4,54 +4,17 @@ use shinki_emu_core_distribution::core_package::{
     self, CorePackageV2, InstallIntent, InstallSource, PendingKind, ReplacementConsent,
 };
 use shinki_emu_manager::diagnostics;
-use shinki_emu_probe::family::INDEPENDENT_FAMILY_ABI_FINGERPRINT;
 use shinki_emu_probe::family::{FamilyCapability, FamilyExtension};
-use shinki_emu_probe::{engine_families};
 use shinki_emu_manager_ui_slint::tr;
 use shinki_emu_manager_ui_slint::{
-    ChoiceViewModel, CoreBatchViewModel, CoreDownloadViewModel, CoreEngineViewModel,
-    CoreImplementationViewModel, CoreReplacementViewModel, CoreViewModel, CoresViewModel,
+    CoreBatchViewModel, CoreDownloadViewModel,
+    CoreReplacementViewModel, CoreViewModel, CoresViewModel,
     describe_error,
 };
 use shinki_emu_metadata::{CoreIdentity, RuntimeDescriptor, RuntimeRelease, target_platform};
-use std::cmp::Ordering;
 use std::io::{self, Read, Seek, SeekFrom};
 
-/// One 全部更新 run: every member ends succeeded, failed or cancelled.
-#[derive(Debug, Default)]
-pub(super) struct CoreBatch {
-    members: BTreeMap<String, BatchMember>,
-    succeeded: BTreeSet<String>,
-    failed: BTreeSet<String>,
-    cancelled: BTreeSet<String>,
-    /// The end-of-run snackbar was shown.
-    summarized: bool,
-}
-
-#[derive(Debug)]
-struct BatchMember {
-    source: String,
-    size: u64,
-}
-
-impl CoreBatch {
-    fn is_done(&self, plugin_id: &str) -> bool {
-        self.succeeded.contains(plugin_id)
-            || self.failed.contains(plugin_id)
-            || self.cancelled.contains(plugin_id)
-    }
-
-    fn finished(&self) -> bool {
-        self.members.keys().all(|id| self.is_done(id))
-    }
-
-    /// A failed or cancelled member retried on its own leaves the run.
-    fn forget(&mut self, plugin_id: &str) {
-        if self.failed.remove(plugin_id) || self.cancelled.remove(plugin_id) {
-            self.members.remove(plugin_id);
-        }
-    }
-}
+pub(super) use shinki_emu_manager_domain::cores::{CoreBatch,BatchMember};
 
 fn phase_name(phase: Phase) -> &'static str {
     match phase {
@@ -80,17 +43,7 @@ fn require_online_core_downloads() -> Result<(), String> {
     }
 }
 
-pub(super) fn core_engine_choices() -> Vec<ChoiceViewModel> {
-    let mut engines: Vec<_> = engine_families::entries()
-        .iter()
-        .map(|&(id, label)| ChoiceViewModel {
-            id: id.into(),
-            label: label.into(),
-        })
-        .collect();
-    engines.sort_unstable_by(|a, b| a.label.cmp(&b.label).then_with(|| a.id.cmp(&b.id)));
-    engines
-}
+pub(super) use shinki_emu_manager_domain::cores::core_engine_choices;
 
 fn local_core_installs() -> bool {
     !cfg!(any(target_os = "ios", target_env = "ohos"))
@@ -138,49 +91,7 @@ fn apply_core_source(card: &mut CoreViewModel, source: Option<&InstallSource>) {
     };
 }
 
-fn apply_runtime(card: &mut CoreViewModel, runtime: &RuntimeDescriptor) {
-    card.name.clone_from(&runtime.display_name);
-    let families: BTreeSet<_> = runtime
-        .implementations
-        .iter()
-        .map(|item| item.family_id.as_str())
-        .collect();
-    let mut names = Vec::new();
-    for family in families {
-        if let Some(label) = engine_families::label(family) {
-            card.engine_ids.push(family.into());
-            names.push(label);
-            card.engines.push(CoreEngineViewModel {
-                family_id: family.into(),
-                name: label.into(),
-                implementations: runtime
-                    .implementations
-                    .iter()
-                    .filter(|item| item.family_id == family)
-                    .map(|item| CoreImplementationViewModel {
-                        id: item.plugin_id.clone(),
-                        ..CoreImplementationViewModel::default()
-                    })
-                    .collect(),
-            });
-        } else {
-            card.ignored_families.push(family.into());
-        }
-    }
-    if let Some(family) = card.engine_ids.first() {
-        card.engine_id.clone_from(family);
-    }
-    card.engine = names.join(" / ");
-}
-
-fn apply_upstream(card: &mut CoreViewModel, identity: Option<&CoreIdentity>) {
-    if let Some(identity) = identity {
-        let upstream = &identity.upstream;
-        card.upstream_repo.clone_from(&upstream.repo);
-        card.upstream_revision = format!("{} @ {}", upstream.ref_name, &upstream.commit[..8]);
-        card.upstream_commit_url = format!("{}/commit/{}", upstream.repo, upstream.commit);
-    }
-}
+use shinki_emu_manager_domain::cores::{apply_runtime, apply_upstream, downloadable};
 
 fn apply_package(card: &mut CoreViewModel, package: &CorePackageV2) {
     apply_runtime(card, &package.manifest.runtime);
@@ -273,9 +184,11 @@ impl InstallSlots {
             return false;
         }
         self.records().any(|package| {
-            &package.receipt.source != source
-                || (*source == InstallSource::Local
-                    && package.receipt.archive_sha256 != archive_sha256)
+            shinki_emu_manager_domain::cores::requires_confirmation(
+                &package.receipt.source == source,
+                *source == InstallSource::Local,
+                package.receipt.archive_sha256 == archive_sha256,
+            )
         })
     }
 
@@ -342,17 +255,6 @@ impl InstallSlots {
     }
 }
 
-fn core_state_rank(state: &str) -> u8 {
-    match state {
-        "failed" | "unavailable" => 0,
-        "pending-install" | "pending-update" | "pending-removal" => 1,
-        "loading" => 2,
-        "loaded" => 3,
-        "installed" => 4,
-        _ => 5,
-    }
-}
-
 fn capability_label(capability: FamilyCapability) -> &'static str {
     match capability {
         FamilyCapability::CpuFrame => tr!("CPU 帧输出"),
@@ -382,63 +284,13 @@ fn extension_label(extension: FamilyExtension) -> &'static str {
     }
 }
 
-/// Short commits only in the Manager's core list. The identity still owns
-/// the full commits used to compare versions, select packages, and verify installs.
-fn core_card_version(version: &str, identity: Option<&CoreIdentity>) -> String {
-    let Some(identity) = identity else {
-        return version.to_owned();
-    };
-    format!(
-        "{}@{} (adapter {})",
-        identity.upstream.ref_name,
-        &identity.upstream.commit[..8],
-        &identity.adapter.commit[..8],
-    )
-}
-
+use shinki_emu_manager_domain::{core_card_version, release_order};
 fn release_matches_target(entry: &RuntimeRelease) -> bool {
-    entry.runtime.target == env!("SHINKI_EMU_BUILD_TARGET")
-        && target_platform(&entry.runtime.target) == Some(entry.platform.as_str())
-        && entry.abi == INDEPENDENT_FAMILY_ABI_FINGERPRINT
-        && entry
-            .runtime
-            .implementations
-            .iter()
-            .any(|item| engine_families::label(&item.family_id).is_some())
-}
-
-fn release_order(
-    left: (&str, Option<&CoreIdentity>),
-    right: (&str, Option<&CoreIdentity>),
-) -> Ordering {
-    match (left.1, right.1) {
-        (Some(left), Some(right)) => left.release_sequence.cmp(&right.release_sequence),
-        (Some(_), None) => Ordering::Greater,
-        (None, Some(_)) => Ordering::Less,
-        (None, None) => match (
-            semver::Version::parse(left.0),
-            semver::Version::parse(right.0),
-        ) {
-            (Ok(left), Ok(right)) => left.cmp_precedence(&right),
-            _ => Ordering::Equal,
-        },
-    }
-}
-
-fn order_releases(left: &RuntimeRelease, right: &RuntimeRelease) -> Ordering {
-    release_order(
-        (&left.version, left.identity.as_ref()),
-        (&right.version, right.identity.as_ref()),
-    )
-    .then_with(|| left.version.cmp(&right.version))
+    shinki_emu_manager_domain::matches_target(entry, env!("SHINKI_EMU_BUILD_TARGET"))
 }
 
 fn newer_release(entry: &RuntimeRelease, installed: &recognition::InstalledCore) -> bool {
-    release_order(
-        (&entry.version, entry.identity.as_ref()),
-        (&installed.version, installed.identity.as_ref()),
-    )
-    .is_gt()
+    shinki_emu_manager_domain::cores::newer_release(entry, &installed.version, installed.identity.as_ref())
 }
 
 fn usable_native_ids<'a>(
@@ -475,17 +327,7 @@ impl ShinkiEmuManagerController {
         }
         self.online_feeds()
             .map(|(origin, entries)| {
-                let mut latest = BTreeMap::<&str, &RuntimeRelease>::new();
-                for entry in entries.iter().filter(|entry| release_matches_target(entry)) {
-                    latest
-                        .entry(entry.plugin_id.as_str())
-                        .and_modify(|previous| {
-                            if order_releases(entry, previous).is_gt() {
-                                *previous = entry;
-                            }
-                        })
-                        .or_insert(entry);
-                }
+                let latest = shinki_emu_manager_domain::latest_releases(entries, env!("SHINKI_EMU_BUILD_TARGET"));
                 (origin, latest)
             })
             .collect()
@@ -495,12 +337,8 @@ impl ShinkiEmuManagerController {
         if !online_core_downloads() {
             return None;
         }
-        self.online_feeds()
-            .find(|(id, _)| *id == source)?
-            .1
-            .iter()
-            .filter(|entry| entry.plugin_id == package_id && release_matches_target(entry))
-            .max_by(|left, right| order_releases(left, right))
+        let (_, entries) = self.online_feeds().find(|(id, _)| *id == source)?;
+        downloadable(entries, env!("SHINKI_EMU_BUILD_TARGET"), package_id)
     }
 
     pub(super) fn core_release(&self, plugin_id: &str) -> (&str, Option<&CoreIdentity>) {
@@ -638,12 +476,7 @@ impl ShinkiEmuManagerController {
             for logical in logical_ids.into_iter().filter(|_| staged_update.is_none()) {
                 let (_, implementation) =
                     inventory.resolve(logical).expect("resolved implementation");
-                let family = engine_families::label(&implementation.family_id)
-                    .expect("known implementation");
-                card.implementations.push(ChoiceViewModel {
-                    id: logical.into(),
-                    label: format!("{family} · {logical}"),
-                });
+                shinki_emu_manager_domain::cores::add_implementation(&mut card,logical,&implementation.family_id);
                 if let Some(descriptor) = self.registry.descriptor(logical)
                     && let Some(view) = card
                         .engines
@@ -805,16 +638,9 @@ impl ShinkiEmuManagerController {
                 {
                     continue;
                 }
-                let mut card = CoreViewModel {
-                    id: id.into(),
-                    version: core_card_version(&entry.version, entry.identity.as_ref()),
-                    state: "available".into(),
-                    replace_action: installed.is_some() || staged_source.is_some(),
-                    download: self.download_view(id, origin),
-                    ..CoreViewModel::default()
-                };
-                apply_runtime(&mut card, &entry.runtime);
-                apply_upstream(&mut card, entry.identity.as_ref());
+                let mut card=shinki_emu_manager_domain::cores::release_card(
+                    entry, false, installed.is_some()||staged_source.is_some(),self.download_view(id,origin)
+                );
                 apply_core_source(&mut card, Some(&source));
                 items.push(card);
             }
@@ -871,14 +697,7 @@ impl ShinkiEmuManagerController {
                     .unwrap_or_default();
             }
         }
-        items.sort_unstable_by(|a, b| {
-            core_state_rank(&a.state)
-                .cmp(&core_state_rank(&b.state))
-                .then_with(|| a.name.cmp(&b.name))
-                .then_with(|| a.stem.cmp(&b.stem))
-                .then_with(|| a.id.cmp(&b.id))
-                .then_with(|| a.origin_id.cmp(&b.origin_id))
-        });
+        shinki_emu_manager_domain::cores::sort_cards(&mut items);
         Ok(CoresViewModel {
             items,
             engines: core_engine_choices(),
@@ -1016,44 +835,13 @@ impl ShinkiEmuManagerController {
         let Some(batch) = &self.core_batch else {
             return CoreBatchViewModel::default();
         };
-        let count = |set: &BTreeSet<String>| i32::try_from(set.len()).unwrap_or(i32::MAX);
-        let done: f64 = batch
-            .members
-            .iter()
-            .map(|(id, member)| {
-                if batch.is_done(id) {
-                    return 1.0;
-                }
-                match self.core_downloads.progress(id) {
-                    Some(progress)
-                        if matches!(progress.phase, Phase::Verifying | Phase::Installing) =>
-                    {
-                        1.0
-                    }
-                    Some(progress) if member.size > 0 => {
-                        progress.received as f64 / member.size as f64
-                    }
-                    _ => 0.0,
-                }
-            })
-            .sum();
-        CoreBatchViewModel {
-            state: if batch.finished() {
-                "finished"
-            } else {
-                "running"
+        batch.view(|id,member|{
+            match self.core_downloads.progress(id) {
+                Some(progress) if matches!(progress.phase,Phase::Verifying|Phase::Installing)=>1.0,
+                Some(progress) if member.size>0=>progress.received as f64/member.size as f64,
+                _=>0.0
             }
-            .into(),
-            total: i32::try_from(batch.members.len()).unwrap_or(i32::MAX),
-            succeeded: count(&batch.succeeded),
-            failed: count(&batch.failed),
-            cancelled: count(&batch.cancelled),
-            progress: if batch.members.is_empty() {
-                0.0
-            } else {
-                (done / batch.members.len() as f64).clamp(0.0, 1.0) as f32
-            },
-        }
+        })
     }
 
     fn queue_core_download(
@@ -1162,7 +950,7 @@ impl ShinkiEmuManagerController {
     }
 
     fn can_batch_update(&self, item: &CoreViewModel) -> bool {
-        !item.update_version.is_empty() && !self.core_downloads.is_running(&item.id)
+        shinki_emu_manager_domain::cores::batch_target(item,self.core_downloads.is_running(&item.id))
     }
 
     /// The currently installed source and package must still match the batch choice.
@@ -1222,13 +1010,7 @@ impl ShinkiEmuManagerController {
             .core_batch
             .as_ref()
             .filter(|batch| batch.finished())
-            .map(|batch| {
-                batch
-                    .failed
-                    .iter()
-                    .map(|id| (id.clone(), batch.members[id].source.clone()))
-                    .collect()
-            })
+            .map(CoreBatch::retry)
             .unwrap_or_default();
         self.start_core_batch(failed)
     }

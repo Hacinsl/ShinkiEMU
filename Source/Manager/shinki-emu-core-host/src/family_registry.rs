@@ -409,48 +409,21 @@ impl FamilyProviderRegistry {
         )
     }
 
+    /// Open the selected implementation once. Native probing is an optional
+    /// diagnostic, never a precondition for an already resolved binding.
     pub fn open_selected(
         &mut self,
-        candidate: &crate::family::FamilyProbeCandidate,
+        descriptor: &FamilyPluginDescriptor,
         request: NativeOpenRequest,
     ) -> Result<NativeSession, FamilyLoadError> {
-        let checked = self
-            .descriptors
-            .choose_probe(
-                std::slice::from_ref(candidate),
-                &candidate.report.plugin_id,
-                &candidate.report.game_id,
-            )
-            .map_err(|error| FamilyLoadError::PolicyError(error.to_string()))?;
-        if checked.descriptor != candidate.descriptor {
+        if self.descriptor(&descriptor.plugin_id) != Some(descriptor) {
             return Err(FamilyLoadError::PolicyError(
                 "SHINKI_EMU_FAMILY_PROVIDER_CHANGED".into(),
             ));
         }
-        let fresh = self.probe_selected(
-            &ProbeRequest {
-                game_path: request.game_path.clone(),
-            },
-            &checked.report.plugin_id,
-        )?;
-        let FamilyProbeSelection::Selected(fresh) = fresh else {
-            return Err(FamilyLoadError::PolicyError(
-                "SHINKI_EMU_FAMILY_FRESH_PROBE_NO_MATCH".into(),
-            ));
-        };
-        if fresh.report.game_id != checked.report.game_id
-            || fresh.report.family_id != checked.report.family_id
-            || fresh.report.format != checked.report.format
-        {
-            return Err(FamilyLoadError::PolicyError(
-                "SHINKI_EMU_FAMILY_FRESH_PROBE_CHANGED".into(),
-            ));
-        }
-        let provider = self
-            .providers
-            .get_mut(&checked.report.plugin_id)
-            .ok_or(FamilyLoadError::Provider)?;
-        provider
+        self.providers
+            .get_mut(&descriptor.plugin_id)
+            .ok_or(FamilyLoadError::Provider)?
             .open(request)
             .map_err(FamilyLoadError::ProviderError)
     }

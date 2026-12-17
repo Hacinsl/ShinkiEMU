@@ -38,7 +38,7 @@ impl ActiveFamilySession {
             Vec<shinki_emu_manager_core::model::ConfigEntry>,
             u64,
         ),
-        candidate: &shinki_emu_probe::family::FamilyProbeCandidate,
+        candidate: &FamilyPluginDescriptor,
         registry: &mut FamilyProviderRegistry,
         mailbox: FrameMailbox,
         initial_window: WindowState,
@@ -47,8 +47,7 @@ impl ActiveFamilySession {
         services: SessionServices,
     ) -> Result<Self, String> {
         let (game, configuration, epoch) = game_config;
-        if candidate.descriptor.family_id != candidate.report.family_id
-            || game.family_id.as_deref() != Some(candidate.report.family_id.as_str())
+        if game.family_id.as_deref() != Some(candidate.family_id.as_str())
         {
             return Err("SHINKI_EMU_FAMILY_BINDING_MISMATCH".into());
         }
@@ -80,6 +79,7 @@ impl ActiveFamilySession {
                             .text
                             .as_ref()
                             .map(TextReplacementBridge::async_sink),
+                        caption: Some(mailbox.caption_service()),
                         gpu_scene: mailbox.gpu_service(),
                         cancellation: services.cancellation,
                         render_extent,
@@ -103,11 +103,14 @@ impl ActiveFamilySession {
                 return Err(error);
             }
         };
+        if let Some(text)=&services.text {
+            text.bind_callbacks(session.callback_queue());
+        }
         let surface = session.surface();
         let mut active = Self {
             surface,
             session_epoch: epoch,
-            plugin_id: candidate.descriptor.plugin_id.clone(),
+            plugin_id: candidate.plugin_id.clone(),
             session: Some(session),
             text: services.text,
             modal: services.modal,
@@ -116,7 +119,6 @@ impl ActiveFamilySession {
             status: FamilyStatus::Running,
             next_poll: Instant::now(),
             render_support: candidate
-                .descriptor
                 .render
                 .clone()
                 .filter(|_| adaptive_extent),

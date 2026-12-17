@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 ORG = "Project-Shinkirou"
 CATALOG = "https://project-shinkirou.github.io/data/shinkiemu/v2/cores/index.json"
-ABI = "shinki.emu.native.c.v3"
+ABI = "shinki.emu.native.c.v4"
 SCHEMA = "shinki.emu.core_package.v2"
 PLATFORMS = {
     "ios": ("ios-aarch64-device-sideload.ipa", "aarch64-apple-ios", "ios-aarch64"),

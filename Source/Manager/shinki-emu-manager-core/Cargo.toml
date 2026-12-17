@@ -8,15 +8,29 @@ license.workspace = true
 [lib]
 doctest = false
 
+[features]
+luau = ["dep:mlua"]
+
+[[bin]]
+name = "shinki-extension-worker"
+path = "src/extension_worker.rs"
+required-features = ["luau"]
+
 [dependencies]
+mlua = { workspace = true, optional = true }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 shinki-emu-abi.workspace = true
 encoding_rs.workspace = true
 parking_lot = "0.13.0"
 shinki-emu-translation = { path = "../../Providers/shinki-emu-translation" }
 rusqlite.workspace = true
-schemars.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

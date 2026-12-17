@@ -162,6 +162,20 @@ component SectionHost {
     in property <bool> show-title;
     property <string> category: App.settings-category == "" ? "appearance" : App.settings-category;
 
+    if root.category == "browser" : ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width - 32px;
+            padding: 16px;
+            spacing: 20px;
+            alignment: start;
+            if root.show-title : MaterialText { text: @tr("浏览器功能"); style: MaterialTypography.title-large; }
+            MaterialText { text: @tr("只读导入的存档保存在浏览器中。清除网站数据前，请在游戏设置中导出存档。"); wrap: word-wrap; }
+            MaterialText { text: @tr("商店登录和本地翻译进程需要桌面版。跨域下载需要来源网站允许。"); wrap: word-wrap; }
+            MaterialText { text: @tr("联网匹配会向资料源发送游戏标题。游戏文件和存档保留在本地。部分滤镜和文件补丁仍需桌面版。"); wrap: word-wrap; }
+        }
+    }
     if root.category == "appearance" : AppearanceSection {
         x: 0px;
         y: 0px;
@@ -233,7 +247,17 @@ component SectionHost {
 export component SettingsPage {
     in property <bool> compact;
 
-    property <[Category]> categories: [
+    property <[Category]> categories: App.web ? [
+        { id: "appearance", label: @tr("外观"), icon: Icons.palette },
+        { id: "input", label: @tr("输入与手柄"), icon: Icons.sports-esports },
+        { id: "library-roots", label: @tr("库目录"), icon: Icons.folder-open },
+        { id: "network", label: @tr("联网与资料"), icon: Icons.public },
+        { id: "system", label: @tr("系统"), icon: Icons.settings },
+        { id: "about", label: @tr("关于"), icon: Icons.info },
+        { id: "translation", label: @tr("实时翻译"), icon: Icons.translate },
+        { id: "updates", label: @tr("管理器更新"), icon: Icons.refresh },
+        { id: "browser", label: @tr("浏览器功能"), icon: Icons.info },
+    ] : [
         { id: "appearance", label: @tr("外观"), icon: Icons.palette },
         { id: "system", label: @tr("系统"), icon: Icons.settings },
         { id: "library-roots", label: @tr("库目录"), icon: Icons.folder-open },
@@ -250,6 +274,7 @@ export component SettingsPage {
 
     pure function category-label(id: string) -> string {
         return id == "appearance" ? @tr("外观")
+            : id == "browser" ? @tr("浏览器功能")
             : id == "system" ? @tr("系统")
             : id == "library-roots" ? @tr("库目录")
             : id == "network" ? @tr("联网与资料")

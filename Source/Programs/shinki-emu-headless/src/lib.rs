@@ -313,14 +313,6 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
         .to_str()
         .ok_or_else(|| Error::Run("game path must be UTF-8".into()))?
         .to_owned();
-    if plugin
-        .probe(ProbeRequest {
-            game_path: game_path.clone(),
-        })?
-        .is_none()
-    {
-        return Err(Error::Run("core probe did not recognize the game".into()));
-    }
     let mut configuration = arguments
         .configuration
         .as_ref()
@@ -436,6 +428,7 @@ fn open_request(
         },
         host,
         text_async: None,
+        caption: None,
         gpu_scene: None,
         cancellation,
         render_extent: None,
@@ -563,7 +556,7 @@ fn execute(
     let mut report = RunReport {
         schema: "shinki.emu.headless_run.v1",
         core: args.core.clone(),
-        abi: "shinki.emu.native.c.v3",
+        abi: "shinki.emu.native.c.v4",
         clock: "60hz_host_observation_native_owned_game_time",
         audio_device: args.audio_device.clone().unwrap_or_else(|| "native".into()),
         presented_samples: ticks,

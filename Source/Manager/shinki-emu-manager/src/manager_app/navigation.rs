@@ -1,5 +1,4 @@
 use super::*;
-use shinki_emu_manager_ui_slint::tr;
 
 impl ShinkiEmuManagerController {
     pub(super) fn launch_candidate_for_game(
@@ -25,22 +24,19 @@ impl ShinkiEmuManagerController {
             return Err("SHINKI_EMU_FAMILY_SESSION_ALREADY_ACTIVE".into());
         }
         if case_id.is_empty() {
-            self.selected_case_id = None;
+            self.navigation.select("");
         } else {
             if self.missing_local_games.contains(case_id) {
                 return Err("SHINKI_EMU_GAME_NOT_FOUND".into());
             }
             self.game(case_id)?;
-            self.selected_case_id = Some(case_id.into());
+            self.navigation.select(case_id);
         }
         self.model()
     }
 
     pub(super) fn search(&mut self, query: &str) -> Result<ManagerViewModel, String> {
-        if query.chars().count() > 256 {
-            return Err("SHINKI_EMU_SEARCH_QUERY_BOUNDS".into());
-        }
-        self.search_query = query.into();
+        self.navigation.search(query)?;
         self.model()
     }
 
@@ -57,18 +53,10 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn ensure_game_launch_ready(&self) -> Result<(), String> {
-        if self.patch_busy() {
-            return Err(format!(
-                "SHINKI_EMU_PATCH_INVALID_REQUEST: {}",
-                tr!("文件补丁转换或导入期间不能启动游戏")
-            ));
-        }
         tracing::info!(event = "shinki.emu.manager.launch.opening");
-        self.ensure_owner_idle()?;
-        if self.startup_busy() || !self.cores_ready() {
-            return Err("SHINKI_EMU_FAMILY_INITIALIZING".into());
-        }
-        Ok(())
+        shinki_emu_manager_domain::lifecycle::ready(
+            self.patch_busy(), || self.ensure_owner_idle(), self.startup_busy() || !self.cores_ready()
+        )
     }
 
     fn try_launch(&mut self, case_id: &str) -> Result<ManagerViewModel, String> {
@@ -125,15 +113,10 @@ impl ShinkiEmuManagerController {
                 }
                 None => "SHINKI_EMU_FAMILY_PROVIDER_SELECTION_REQUIRED",
             })?;
-        if !self.plugin_available(&candidate.plugin_id) {
-            return Err("SHINKI_EMU_CORE_MISSING".into());
-        }
-        if !self.installed_candidate(&candidate)
-            || saved_plugin.as_deref() != Some(candidate.plugin_id.as_str())
-            || game.family_id.as_deref() != Some(candidate.family_id.as_str())
-        {
-            return Err("SHINKI_EMU_FAMILY_BINDING_MISMATCH".into());
-        }
+        shinki_emu_manager_domain::lifecycle::check_binding(
+            &candidate, saved_plugin.as_deref(), game.family_id.as_deref(),
+            self.plugin_available(&candidate.plugin_id),self.installed_candidate(&candidate)
+        )?;
         let session_mapping = self.game_input_mapping(case_id)?;
         let Some(descriptor) = self.registry.descriptor(&candidate.plugin_id).cloned() else {
             self.request_activation(recognition::NativeAction::Launch {
@@ -156,10 +139,12 @@ impl ShinkiEmuManagerController {
         }
         let epoch = shinki_emu_manager_core::model::allocate_session_epoch()
             .map_err(|error| error.to_string())?;
-        let text = if descriptor
+        let profile = if descriptor
             .has_capability(shinki_emu_probe::family::FamilyCapability::TextReplacement)
         {
-            let profile = self.launch_translation_profile()?;
+            self.launch_translation_profile()?
+        }else{None};
+        let text = {
             let extensions =
                 shinki_emu_manager_core::extensions::ExtensionStore::new(&self.data_dir).list()?;
             if profile.is_some() || extensions.iter().any(|extension| extension.enabled) {
@@ -179,8 +164,6 @@ impl ShinkiEmuManagerController {
             } else {
                 None
             }
-        } else {
-            None
         };
         let wake = self
             .host_wake
@@ -241,7 +224,7 @@ impl ShinkiEmuManagerController {
             window_service: None,
             cancellation: shinki_emu_manager_core::NativeCancellation::new(epoch),
         })?;
-        self.selected_case_id = Some(case_id.into());
+        self.navigation.select(case_id);
         self.session_mapping = Some(session_mapping);
         self.pending_events.clear();
         let mut active = owner::ActiveSessionView::opening(epoch, case_id.into());
@@ -278,10 +261,7 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn set_library_sort(&mut self, mode: &str) -> Result<ManagerViewModel, String> {
-        if !matches!(mode, "title" | "recent" | "play_time") {
-            return Err("SHINKI_EMU_LIBRARY_SORT_INVALID".into());
-        }
-        self.library_sort = mode.into();
+        self.navigation.set_library_sort(mode)?;
         self.model()
     }
 
@@ -289,24 +269,12 @@ impl ShinkiEmuManagerController {
         &mut self,
         filter: &str,
     ) -> Result<ManagerViewModel, String> {
-        if !matches!(
-            filter,
-            "all" | "unknown" | "perfect" | "completable" | "flawed" | "boot_only" | "unplayable"
-        ) {
-            return Err("SHINKI_EMU_COMPATIBILITY_FILTER_INVALID".into());
-        }
-        self.compatibility_filter = filter.into();
+        self.navigation.set_compatibility_filter(filter)?;
         self.model()
     }
 
     pub(super) fn set_engine_filter(&mut self, filter: &str) -> Result<ManagerViewModel, String> {
-        if !filter.is_empty()
-            && filter != "unrecognized"
-            && shinki_emu_probe::engine_families::label(filter).is_none()
-        {
-            return Err("SHINKI_EMU_ENGINE_FILTER_INVALID".into());
-        }
-        self.engine_filter = filter.into();
+        self.navigation.set_engine_filter(filter)?;
         self.model()
     }
 
@@ -314,18 +282,12 @@ impl ShinkiEmuManagerController {
         &mut self,
         filter: &str,
     ) -> Result<ManagerViewModel, String> {
-        if !matches!(filter, "all" | "ready" | "missing_core" | "unrecognized") {
-            return Err("SHINKI_EMU_PLAYABILITY_FILTER_INVALID".into());
-        }
-        self.playability_filter = filter.into();
+        self.navigation.set_playability_filter(filter)?;
         self.model()
     }
 
     pub(super) fn set_metadata_filter(&mut self, filter: &str) -> Result<ManagerViewModel, String> {
-        if !matches!(filter, "all" | "linked" | "unlinked") {
-            return Err("SHINKI_EMU_METADATA_FILTER_INVALID".into());
-        }
-        self.metadata_filter = filter.into();
+        self.navigation.set_metadata_filter(filter)?;
         self.model()
     }
 
@@ -333,20 +295,12 @@ impl ShinkiEmuManagerController {
         &mut self,
         filter: &str,
     ) -> Result<ManagerViewModel, String> {
-        if !matches!(filter, "all" | "played" | "unplayed") {
-            return Err("SHINKI_EMU_PLAY_STATUS_FILTER_INVALID".into());
-        }
-        self.play_status_filter = filter.into();
+        self.navigation.set_play_status_filter(filter)?;
         self.model()
     }
 
     pub(super) fn reset_library_filters(&mut self) -> Result<ManagerViewModel, String> {
-        self.search_query.clear();
-        self.compatibility_filter = "all".into();
-        self.engine_filter.clear();
-        self.playability_filter = "all".into();
-        self.metadata_filter = "all".into();
-        self.play_status_filter = "all".into();
+        self.navigation.reset_library_filters()?;
         self.model()
     }
 }

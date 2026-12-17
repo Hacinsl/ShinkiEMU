@@ -13,7 +13,6 @@ use roukaku_headless_protocol::{
     ButtonState, InputMessage, PhysicalInput as Input, PointerButton, USER_INPUT_SEQUENCE_SCHEMA,
 };
 use shinki_emu_core_host::FamilyProviderRegistry;
-use shinki_emu_probe::family::FamilyProbeSelection;
 use std::{path::Path, sync::mpsc};
 use tokio::sync::oneshot;
 
@@ -185,17 +184,8 @@ fn play(
         .to_str()
         .ok_or_else(|| err("game path must be UTF-8"))?
         .to_owned();
-    let FamilyProbeSelection::Selected(chosen) = registry
-        .probe_selected(
-            &ProbeRequest {
-                game_path: path.clone(),
-            },
-            &launch.plugin,
-        )
-        .map_err(err)?
-    else {
-        return Err(err("selected core did not recognize game"));
-    };
+    let chosen = registry.descriptor(&launch.plugin).cloned()
+        .ok_or_else(|| err("selected core is unavailable"))?;
     let epoch = allocate_session_epoch()?;
     let window = files::HeadlessWindow::new(epoch);
     let mut session = registry

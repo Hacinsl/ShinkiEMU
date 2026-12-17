@@ -10,9 +10,8 @@ use std::{
 };
 
 pub(super) use shinki_emu_manager_ui_slint::{
-    App, Cores, Dialogs, Filters, GameSettings, Library, Logs, ManagerViewModel, Network, Notices,
-    Onboarding, Patch, Performance, Selection, Session, Settings, SlintManagerAdapter,
-    describe_error, report_error,
+    App, Cores, Dialogs, Filters, GameSettings, Library, Logs, ManagerViewModel, Performance,
+    Selection, Session, Settings, SlintManagerAdapter, describe_error, report_error,
 };
 use slint::ComponentHandle;
 use thiserror::Error;
@@ -39,6 +38,9 @@ mod modals;
 mod pointer;
 #[path = "host_settings_callbacks.rs"]
 mod settings_callbacks;
+#[cfg(target_env = "ohos")]
+#[path = "host_software_frame.rs"]
+mod software_frame;
 #[path = "host_store_callbacks.rs"]
 mod store_callbacks;
 #[path = "host_web_login.rs"]
@@ -47,16 +49,16 @@ mod web_login;
 mod window_commands;
 #[path = "host_events.rs"]
 mod window_events;
-#[cfg(target_env = "ohos")]
-#[path = "host_software_frame.rs"]
-mod software_frame;
 #[path = "host_wiring.rs"]
 mod wiring;
 
 type HostCallback = Box<dyn FnMut()>;
 type HostCallbackSlot = std::rc::Rc<std::cell::RefCell<Option<HostCallback>>>;
 
-use shinki_emu_render::{HostWake, ShinkiUnderlayRenderer, WgpuFrameContext, StageTextureUpdate, FilterApplyState, FilterEvent};
+use shinki_emu_render::{
+    FilterApplyState, FilterEvent, HostWake, ShinkiUnderlayRenderer, StageTextureUpdate,
+    WgpuFrameContext,
+};
 
 pub trait ManagerController: 'static {
     fn graphics_library(&mut self) -> Option<&mut shinki_emu_manager_core::Library> {
@@ -138,6 +140,7 @@ pub trait ManagerController: 'static {
         event: shinki_emu_manager_core::model::FamilyEvent,
     ) -> Result<(), String>;
     fn is_game_active(&self) -> bool;
+    fn take_caption(&self) -> Option<String> { None }
     #[cfg(target_env = "ohos")]
     fn input_session_epoch(&self) -> Option<u64>;
     /// A launch waiting for the game viewport or its selected core.
@@ -489,16 +492,7 @@ pub fn close_requested<C: ManagerController>(controller: &mut C) -> CloseDecisio
     }
 }
 
-
-
-/// Zero-based indices in the user-visible chain, before backend expansion.
-pub enum FilterChainEdit<'a> {
-    Restore,
-    Select(i32),
-    Add(&'a str),
-    Remove(i32),
-    Move { from: i32, to: i32 },
-}
+pub use shinki_emu_manager_domain::effects::FilterChainEdit;
 pub type FilterApply<'a> = &'a mut dyn FnMut(&FilterSettings) -> Result<FilterApplyState, String>;
 
 fn fire_host_callback(slot: &HostCallbackSlot) {
@@ -544,25 +538,16 @@ pub fn run_manager<C: ManagerController, R: ShinkiUnderlayRenderer>(
     run_manager_with_initial_state(controller, renderer, false)
 }
 
-const FOLLOW_REFRESH_RATE: &str = "refresh-rate";
-
-fn presentation_interval_ns(limit: &str, refresh_period_ns: u64) -> u64 {
-    match limit {
-        FOLLOW_REFRESH_RATE => refresh_period_ns,
-        "30" => 1_000_000_000_u64.div_ceil(30),
-        "60" => 1_000_000_000_u64.div_ceil(60),
-        "120" => 1_000_000_000_u64.div_ceil(120),
-        _ => 0,
-    }
-}
-
-fn valid_presentation_limit(limit: &str) -> bool {
-    matches!(limit, "unlimited" | FOLLOW_REFRESH_RATE | "30" | "60" | "120")
-}
+use shinki_emu_manager_domain::effects::{
+    FOLLOW_REFRESH_RATE, presentation_interval_ns, valid_presentation_limit,
+};
 
 #[test]
 fn refresh_rate_presentation_limit_preserves_the_monitor_period() {
-    assert_eq!(presentation_interval_ns(FOLLOW_REFRESH_RATE, 6_944_444), 6_944_444);
+    assert_eq!(
+        presentation_interval_ns(FOLLOW_REFRESH_RATE, 6_944_444),
+        6_944_444
+    );
     assert_eq!(presentation_interval_ns(FOLLOW_REFRESH_RATE, 0), 0);
     assert_eq!(presentation_interval_ns("60", 6_944_444), 16_666_667);
     assert!(valid_presentation_limit(FOLLOW_REFRESH_RATE));
@@ -788,7 +773,8 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                         if let Err(error) = result {
                             report_error(&window, &error);
                         }
-                    } else if let Err(error) = controller.borrow_mut().respond_window(&request, result)
+                    } else if let Err(error) =
+                        controller.borrow_mut().respond_window(&request, result)
                     {
                         report_error(&window, &error);
                     }
@@ -821,77 +807,49 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
     {
         let controller = controller.clone();
         let weak = adapter.window().as_weak();
-        let scan_controller = controller.clone();
-        let scan_window = weak.clone();
-        settings.on_scan_depth_changed(move |choice| {
-            let Ok(depth) = choice.as_str().parse::<usize>() else { return; };
-            if depth > crate::MAX_CONFIGURED_SCAN_DEPTH { return; }
-            let Some(window) = scan_window.upgrade() else { return; };
-            if let Some(library) = scan_controller.borrow_mut().graphics_library() {
-                match library.set_app_state(crate::SCAN_DEPTH_KEY, &depth) {
-                    Ok(()) => window.global::<Settings>().set_scan_depth(choice),
-                    Err(error) => report_error(&window, &error.to_string()),
-                }
-            }
-        });
-        let scaling_controller = controller.clone();
-        let scaling_window = weak.clone();
-        settings.on_output_scaling_changed(move |choice| {
-            if !matches!(choice.as_str(), "bilinear" | "nearest" | "lanczos3") {
-                return;
-            }
-            let Some(window) = scaling_window.upgrade() else {
-                return;
-            };
-            if let Some(library) = scaling_controller.borrow_mut().graphics_library() {
-                match library.set_app_state(OUTPUT_SCALING_KEY, choice.as_str()) {
-                    Ok(()) => {
-                        window.global::<Settings>().set_output_scaling(choice);
-                        window.window().request_redraw();
+        {
+            use shinki_emu_manager_domain::commands::{Preference, bind_preferences};
+            let controller = controller.clone();
+            let weak = weak.clone();
+            bind_preferences(adapter.window(), move |event| {
+                let Some(window) = weak.upgrade() else { return };
+                let mut owner = controller.borrow_mut();
+                let Some(library) = owner.graphics_library() else {
+                    return;
+                };
+                let settings = window.global::<Settings>();
+                let result = match event {
+                    Preference::Depth(depth) => library
+                        .set_app_state(crate::SCAN_DEPTH_KEY, &depth)
+                        .map_err(|e| e.to_string())
+                        .map(|()| settings.set_scan_depth(depth.to_string().into())),
+                    Preference::Output(choice) => library
+                        .set_app_state(OUTPUT_SCALING_KEY, choice.as_str())
+                        .map_err(|e| e.to_string())
+                        .map(|()| settings.set_output_scaling(choice)),
+                    Preference::Log(level) => {
+                        if !crate::diagnostics::level_is_configurable() {
+                            return;
+                        }
+                        library
+                            .set_app_state(LOG_LEVEL_KEY, level.as_str())
+                            .map_err(|e| e.to_string())
+                            .and_then(|()| crate::diagnostics::set_level(level.as_str()))
+                            .map(|()| settings.set_log_level(level))
                     }
-                    Err(error) => report_error(&window, &error.to_string()),
+                    Preference::Presentation(choice) => library
+                        .set_app_state(PRESENTATION_LIMIT_KEY, choice.as_str())
+                        .map_err(|e| e.to_string())
+                        .map(|()| settings.set_presentation_limit(choice)),
+                };
+                if let Err(error) = result {
+                    report_error(&window, &error)
+                } else {
+                    window.window().request_redraw()
                 }
-            }
-        });
-        let log_controller = controller.clone();
-        let log_window = weak.clone();
-        settings.on_log_level_changed(move |level| {
-            if !crate::diagnostics::level_is_configurable() || !crate::diagnostics::valid_level(level.as_str()) {
-                return;
-            }
-            let Some(window) = log_window.upgrade() else {
-                return;
-            };
-            if let Some(library) = log_controller.borrow_mut().graphics_library() {
-                let result = library.set_app_state(LOG_LEVEL_KEY, level.as_str())
-                    .map_err(|error| error.to_string())
-                    .and_then(|()| crate::diagnostics::set_level(level.as_str()));
-                match result {
-                    Ok(()) => window.global::<Settings>().set_log_level(level),
-                    Err(error) => report_error(&window, &error),
-                }
-            }
-        });
-        let limit_controller = controller.clone();
-        let limit_window = weak.clone();
-        settings.on_presentation_limit_changed(move |choice| {
-            if !valid_presentation_limit(choice.as_str()) {
-                return;
-            }
-            let Some(window) = limit_window.upgrade() else {
-                return;
-            };
-            if let Some(library) = limit_controller.borrow_mut().graphics_library() {
-                match library.set_app_state(PRESENTATION_LIMIT_KEY, choice.as_str()) {
-                    Ok(()) => {
-                        window.global::<Settings>().set_presentation_limit(choice);
-                        window.window().request_redraw();
-                    }
-                    Err(error) => report_error(&window, &error.to_string()),
-                }
-            }
-        });
-        settings.on_graphics_backend_changed(move |choice| {
+            });
+        }
+        shinki_emu_manager_domain::commands::bind_graphics(adapter.window(), move |choice| {
             if launch.overridden || !Platform::CURRENT.choices().contains(&choice.as_str()) {
                 return;
             }
@@ -900,7 +858,9 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
             };
             if let Some(library) = controller.borrow_mut().graphics_library() {
                 match graphics_backend::save(library, choice.as_str()) {
-                    Ok(()) => window.global::<Settings>().set_graphics_backend_choice(choice),
+                    Ok(()) => window
+                        .global::<Settings>()
+                        .set_graphics_backend_choice(choice),
                     Err(error) => report_error(&window, &error),
                 }
             }
@@ -992,6 +952,9 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                     return;
                 }
             }
+            if let Some(text)=controller.borrow().take_caption() {
+                window.global::<Session>().set_caption(text.into());
+            }
             let poll_result = controller.borrow_mut().poll_platform();
             match poll_result {
                 Ok(model) => {
@@ -1025,7 +988,10 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                         adapter.set_pad_state(&pad_pressed.borrow());
                     }
                     let shell = !session.get_active();
-                    if !events.is_empty() && (shell || session.get_menu_open()) && pad_navigation_enabled(&window) {
+                    if !events.is_empty()
+                        && (shell || session.get_menu_open())
+                        && pad_navigation_enabled(&window)
+                    {
                         let keys: Vec<_> = events
                             .iter()
                             .filter_map(|event| {
@@ -1052,7 +1018,8 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                             if event.control.is_empty() {
                                 // Never steal an explicit game binding for the host shortcut.
                                 if event.pressed
-                                    && event.button == Some(shinki_emu_manager_core::GamepadInput::RightThumb)
+                                    && event.button
+                                        == Some(shinki_emu_manager_core::GamepadInput::RightThumb)
                                     && session.get_phase().as_str() == "running"
                                     && pad_navigation_enabled(&window)
                                 {
@@ -1404,7 +1371,10 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                 let mut pixels = pixels.borrow_mut();
                 let (update, event) = {
                     let mut renderer = stage_renderer.borrow_mut();
-                    (renderer.take_stage_image_update(&mut *pixels)?, renderer.take_filter_event())
+                    (
+                        renderer.take_stage_image_update(&mut *pixels)?,
+                        renderer.take_filter_event(),
+                    )
                 };
                 if let Some(update) = update {
                     let window = window_weak.upgrade().ok_or_else(|| {
@@ -1591,26 +1561,7 @@ fn apply_session_progress(
     }
 }
 
-/// Track held gamepad buttons by binding id; true when the set changed.
-fn update_pad_state(pressed: &mut Vec<String>, events: &[crate::gamepad::GameInput]) -> bool {
-    let mut changed = false;
-    for event in events {
-        let Some(button) = event.button else {
-            continue;
-        };
-        let id = button.as_str();
-        let held = pressed.iter().position(|value| value == id);
-        match (event.pressed, held) {
-            (true, None) => pressed.push(id.to_owned()),
-            (false, Some(index)) => {
-                pressed.remove(index);
-            }
-            _ => continue,
-        }
-        changed = true;
-    }
-    changed
-}
+use shinki_emu_manager_domain::pad::{dispatch_menu_keys, menu_key, update_pad_state};
 
 fn session_input_open(window: &shinki_emu_manager_ui_slint::ManagerWindow) -> bool {
     let session = window.global::<Session>();
@@ -1696,51 +1647,12 @@ fn pad_navigation_enabled(window: &shinki_emu_manager_ui_slint::ManagerWindow) -
     let settings = window.global::<Settings>();
     settings.get_gamepad_enabled()
         && settings.get_capture_button().is_empty()
-        && window.global::<GameSettings>().get_capture_button().is_empty()
+        && window
+            .global::<GameSettings>()
+            .get_capture_button()
+            .is_empty()
         && window_events::current_window_state(window.window())
             .is_ok_and(|state| state.focused && state.visible && !state.suspended)
-}
-
-/// Session-menu navigation key for a gamepad button.
-fn menu_key(button: shinki_emu_manager_core::GamepadInput) -> Option<slint::platform::Key> {
-    use shinki_emu_manager_core::GamepadInput as Pad;
-    use slint::platform::Key;
-    Some(match button {
-        Pad::DpadUp | Pad::LeftStickUp => Key::UpArrow,
-        Pad::DpadDown | Pad::LeftStickDown => Key::DownArrow,
-        Pad::DpadLeft | Pad::LeftStickLeft => Key::LeftArrow,
-        Pad::DpadRight | Pad::LeftStickRight => Key::RightArrow,
-        Pad::LeftShoulder => Key::Backtab,
-        Pad::RightShoulder => Key::Tab,
-        Pad::South => Key::Return,
-        Pad::East => Key::Escape,
-        _ => return None,
-    })
-}
-
-fn dispatch_menu_keys(
-    window: &shinki_emu_manager_ui_slint::ManagerWindow,
-    keys: &[(slint::platform::Key, bool)],
-) {
-    let session = window.global::<Session>();
-    let page = window.global::<App>().get_page();
-    let active = session.get_active();
-    let menu = session.get_menu_page();
-    for &(key, pressed) in keys {
-        // Do not carry the tail of a polled batch across a launch or confirmation.
-        if session.get_active() != active
-            || (active && (!session.get_menu_open() || session.get_menu_page() != menu))
-            || window.global::<App>().get_page() != page
-        {
-            break;
-        }
-        let text = slint::SharedString::from(key);
-        window.window().dispatch_event(if pressed {
-            slint::platform::WindowEvent::KeyPressed { text }
-        } else {
-            slint::platform::WindowEvent::KeyReleased { text }
-        });
-    }
 }
 
 fn apply_fatal(

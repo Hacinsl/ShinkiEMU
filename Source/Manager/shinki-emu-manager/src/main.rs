@@ -49,12 +49,18 @@ enum Command {
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 #[derive(clap::Subcommand)]
 pub(crate) enum ExtensionCommand {
-    /// Install a trusted local Luau text extension, initially disabled.
+    /// Install or update a local Luau script or extension ZIP. New entries start disabled.
     #[command(name = "extension-install")]
     Install {
         id: String,
         source: std::path::PathBuf,
     },
+    /// Install an explicit extension from an HTTPS catalog.
+    #[command(name = "extension-fetch")]
+    Fetch { id:String, catalog:String },
+    /// Import an extension declared in an installed and verified core.
+    #[command(name = "extension-from-core")]
+    FromCore { id:String, directory:std::path::PathBuf },
     #[command(name = "extension-enable")]
     Enable {
         id: String,

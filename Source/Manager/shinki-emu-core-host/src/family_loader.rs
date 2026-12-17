@@ -159,70 +159,50 @@ unsafe fn initialize_android_context(
     checked("android_context.initialize", status, error).map_err(FamilyLoadError::ProviderError)
 }
 
-// The extension table and any API it selects borrow the resident library.
-type SelectCore =
-    unsafe extern "C" fn(abi::Bytes, *mut *const abi::CoreApi, *mut abi::Error) -> abi::Status;
-
 #[derive(Clone, Copy)]
 enum CoreSelection<'a> {
     Game(&'a Path),
     Plugin(&'a str),
 }
 
-#[repr(C)]
-struct MultiCoreV1 {
-    size: u32,
-    select_game: Option<SelectCore>,
-    select_plugin: Option<SelectCore>,
-}
-
 unsafe fn select_core_api(
     api: abi::CoreApi,
     selection: CoreSelection<'_>,
 ) -> Result<abi::CoreApi, FamilyLoadError> {
-    let mut extension = std::ptr::null();
-    let status = unsafe {
-        api.extension.unwrap()(
-            abi::Bytes::from_static(b"shinki.emu.multi_core"),
-            1,
-            &mut extension,
-        )
-    };
-    if status == abi::UNSUPPORTED && extension.is_null() {
+    let Some(directory) = query_optional_table::<abi::MultiCoreV1>(
+        &api,
+        abi::MULTI_CORE_EXTENSION,
+        abi::MultiCoreV1::HEADER,
+    )?
+    else {
         return Ok(api);
-    }
-    let extension = extension.cast::<MultiCoreV1>();
-    if status != abi::OK
-        || extension.is_null()
-        || !extension.is_aligned()
-        || unsafe { (*extension).size } < std::mem::size_of::<MultiCoreV1>() as u32
-    {
-        return Err(FamilyLoadError::AbiLayout);
-    }
-    let (select, identity) = match selection {
-        CoreSelection::Game(game) => (
-            unsafe { (*extension).select_game },
-            game.to_str().ok_or(FamilyLoadError::InvalidPath)?,
-        ),
-        CoreSelection::Plugin(id) => (unsafe { (*extension).select_plugin }, id),
     };
-    let select = select.ok_or(FamilyLoadError::AbiLayout)?;
-    let mut selected = std::ptr::null();
-    let mut error = abi::Error::default();
-    let status = unsafe {
-        select(
-            abi::Bytes::new(identity.as_bytes()),
-            &mut selected,
-            &mut error,
-        )
+    let entries = unsafe { directory.implementations() }.map_err(|_| FamilyLoadError::AbiLayout)?;
+    let selected = match selection {
+        CoreSelection::Plugin(id) => {
+            if unsafe { directory.package_id.text(128) } == Ok(id) {
+                return Ok(api);
+            }
+            entries
+                .iter()
+                .find(|e| unsafe { e.plugin_id.text(128) } == Ok(id))
+                .map(|e| e.api)
+                .ok_or(FamilyLoadError::Provider)?
+        }
+        CoreSelection::Game(game) => {
+            let select = directory.select_game.ok_or(FamilyLoadError::Provider)?;
+            let path = game.to_str().ok_or(FamilyLoadError::InvalidPath)?;
+            let mut output = std::ptr::null();
+            let mut error = abi::Error::default();
+            let status =
+                unsafe { select(abi::Bytes::new(path.as_bytes()), &mut output, &mut error) };
+            checked("select_core", status, error).map_err(FamilyLoadError::DescriptorError)?;
+            if !entries.iter().any(|e| e.api == output) {
+                return Err(FamilyLoadError::AbiLayout);
+            }
+            output
+        }
     };
-    checked("select_core", status, error).map_err(FamilyLoadError::DescriptorError)?;
-    if selected.is_null()
-        || !selected.is_aligned()
-        || !unsafe { (*selected).header }.accepts::<abi::CoreApi>()
-    {
-        return Err(FamilyLoadError::AbiLayout);
-    }
     let selected = unsafe { *selected };
     selected
         .validate()
@@ -312,23 +292,14 @@ fn query_optional_table<T: Copy>(
     name: &[u8],
     expected: abi::Header,
 ) -> Result<Option<T>, FamilyLoadError> {
-    let mut pointer = std::ptr::null();
-    let status =
-        unsafe { api.extension.unwrap()(abi::Bytes::new(name), expected.version, &mut pointer) };
-    if status == abi::UNSUPPORTED && pointer.is_null() {
-        return Ok(None);
-    }
-    if status != abi::OK || pointer.is_null() || !pointer.cast::<T>().is_aligned() {
-        return Err(FamilyLoadError::AbiLayout);
-    }
-    let actual = unsafe { *pointer.cast::<abi::Header>() };
-    if actual.version != expected.version || actual.size < expected.size {
-        return Err(FamilyLoadError::AbiLayout);
-    }
-    Ok(Some(unsafe { *pointer.cast::<T>() }))
+    // All callers pair a fixed CoreKit extension ID with its declared table.
+    unsafe { api.table(name, expected) }.map_err(|_| FamilyLoadError::AbiLayout)
 }
 
 struct NativeModule {
+    probe: Option<abi::ProbeV1>,
+    control: Option<abi::SessionControlV1>,
+    frame: Option<abi::CpuFrameV1>,
     api: abi::CoreApi,
     pointer_cancel: bool,
     pause: Option<abi::SessionPauseV1>,
@@ -489,30 +460,43 @@ impl LoadedFamilyPlugin {
         selection: Option<CoreSelection<'_>>,
         setup: impl FnOnce(&abi::CoreApi) -> Result<(), FamilyLoadError>,
     ) -> Result<Self, FamilyLoadError> {
-        let mut table = std::ptr::null();
-        if unsafe { query(abi::ABI_VERSION, &mut table) } != abi::OK
-            || table.is_null()
-            || !table.is_aligned()
-        {
-            return Err(FamilyLoadError::AbiLayout);
-        }
-        // Read the prefix before copying the full table.
-        if !unsafe { (*table).header }.accepts::<abi::CoreApi>() {
-            return Err(FamilyLoadError::AbiLayout);
-        }
-        let mut api = unsafe { *table };
-        api.validate().map_err(|_| FamilyLoadError::AbiLayout)?;
+        let mut api = unsafe { abi::query_core(query) }.map_err(|_| FamilyLoadError::AbiLayout)?;
         if let Some(selection) = selection {
             api = unsafe { select_core_api(api, selection) }?;
         }
         setup(&api)?;
-        let mut error = abi::Error::default();
-        checked(
-            "initialize",
-            unsafe { api.initialize.unwrap()(crate::family_diagnostics::sink(), &mut error) },
-            error,
-        )
-        .map_err(|_| FamilyLoadError::Diagnostics)?;
+        if let Some(diagnostics) = query_optional_table::<abi::DiagnosticsSinkV1>(
+            &api,
+            abi::DIAGNOSTICS_EXTENSION,
+            abi::DiagnosticsSinkV1::HEADER,
+        )? {
+            let init = diagnostics.initialize.ok_or(FamilyLoadError::AbiLayout)?;
+            let mut error = abi::Error::default();
+            checked(
+                "initialize",
+                unsafe { init(crate::family_diagnostics::sink(), &mut error) },
+                error,
+            )
+            .map_err(|_| FamilyLoadError::Diagnostics)?;
+        }
+        let probe =
+            query_optional_table::<abi::ProbeV1>(&api, abi::PROBE_EXTENSION, abi::ProbeV1::HEADER)?;
+        let control = query_optional_table::<abi::SessionControlV1>(
+            &api,
+            abi::SESSION_CONTROL_EXTENSION,
+            abi::SessionControlV1::HEADER,
+        )?;
+        let frame = query_optional_table::<abi::CpuFrameV1>(
+            &api,
+            abi::CPU_FRAME_EXTENSION,
+            abi::CpuFrameV1::HEADER,
+        )?;
+        if probe.is_some_and(|p| p.probe.is_none())
+            || control.is_some_and(|p| p.control.is_none())
+            || frame.is_some_and(|p| p.frame.is_none())
+        {
+            return Err(FamilyLoadError::AbiLayout);
+        }
         let mut descriptor = MaybeUninit::uninit();
         let mut error = abi::Error::default();
         checked(
@@ -645,6 +629,9 @@ impl LoadedFamilyPlugin {
         }
         Ok(Self {
             inner: Rc::new(NativeModule {
+                probe,
+                control,
+                frame,
                 api,
                 pointer_cancel,
                 pause,
@@ -725,10 +712,13 @@ impl LoadedFamilyPlugin {
             ));
         }
         request.validate()?;
+        let Some(probe) = self.inner.probe.and_then(|p| p.probe) else {
+            return Ok(None);
+        };
         let mut out = MaybeUninit::uninit();
         let mut error = abi::Error::default();
         let status = unsafe {
-            self.inner.api.probe.unwrap()(
+            probe(
                 abi::Bytes::new(request.game_path.as_bytes()),
                 out.as_mut_ptr(),
                 &mut error,
@@ -782,64 +772,78 @@ impl LoadedFamilyPlugin {
             .then(|| crate::audio::Output::open(request.null_audio))
             .transpose()?;
         let output_table = audio.as_ref().map(|a| a.service());
-        let raw = abi::OpenRequestAudioV1 {
-            audio_output: output_table
+        let callbacks = query_optional_table::<abi::CallbackV1>(
+            &self.inner.api,
+            abi::CALLBACK_EXTENSION,
+            abi::CallbackV1::HEADER,
+        )
+        .map_err(|_| FamilyError::invalid("SHINKI_EMU_CALLBACK_LAYOUT", "invalid endpoint"))?
+        .map(|ep| crate::callbacks::Port::new(request.session_epoch, ep))
+        .transpose()
+        .map_err(|_| {
+            FamilyError::invalid("SHINKI_EMU_CALLBACK_LAYOUT", "invalid callback declaration")
+        })?;
+        let sink = callbacks.as_ref().map(|cb| cb.sink());
+        let mut services = Vec::with_capacity(7);
+        if let Some(caption) = &request.caption {
+            services.push(abi::ServiceEntry::new(abi::CAPTION_SERVICE,1,caption));
+        }
+        if let Some(table) = &sink {
+            services.push(abi::ServiceEntry::new(abi::CALLBACK_EXTENSION, 1, table));
+        }
+        if let Some(audio) = &output_table {
+            services.push(abi::ServiceEntry::new(
+                abi::AUDIO_OUTPUT_EXTENSION,
+                abi::AUDIO_OUTPUT_VERSION,
+                audio,
+            ));
+        }
+        if let Some(text) = request.text_async.as_ref() {
+            services.push(abi::ServiceEntry::new(abi::TEXT_ASYNC_SERVICE, 1, text));
+        }
+        if let Some(gpu) = request.gpu_scene.as_ref() {
+            services.push(abi::ServiceEntry::new(
+                abi::GPU_SCENE_SERVICE,
+                1,
+                &gpu.scene,
+            ));
+            if let Some(upscale) = &gpu.upscale {
+                services.push(abi::ServiceEntry::new(
+                    abi::ASSET_UPSCALE_SERVICE,
+                    1,
+                    upscale,
+                ));
+            }
+        }
+        let directories = self
+            .directories
+            .as_ref()
+            .map(|paths| abi::HostDirectoriesV1 {
+                cache_directory: abi::Bytes::new(paths.cache.as_bytes()),
+                data_directory: abi::Bytes::new(paths.data.as_bytes()),
+            });
+        if let Some(dirs) = &directories {
+            services.push(abi::ServiceEntry::new(abi::DIRECTORIES_SERVICE, 1, dirs));
+        }
+        let raw = abi::OpenRequest {
+            header: abi::Header::of::<abi::OpenRequest>(),
+            game_path: abi::Bytes::new(request.game_path.as_bytes()),
+            session_epoch: request.session_epoch,
+            configuration: entries.as_ptr(),
+            configuration_count: entries.len(),
+            window: native_window(request.initial_window),
+            host: request.host,
+            module_owner: self
+                .inner
+                .resources
                 .as_ref()
-                .map_or(std::ptr::null(), std::ptr::from_ref),
-            directories: abi::OpenRequestDirectoriesV1 {
-                gpu: abi::OpenRequestGpuV1 {
-                    text: abi::OpenRequestTextV1 {
-                        base: abi::OpenRequest {
-                            header: if audio.is_some() {
-                                abi::Header::of::<abi::OpenRequestAudioV1>()
-                            } else if self.directories.is_some() {
-                                abi::Header::of::<abi::OpenRequestDirectoriesV1>()
-                            } else if request.gpu_scene.is_some() {
-                                abi::Header::of::<abi::OpenRequestGpuV1>()
-                            } else {
-                                abi::Header::of::<abi::OpenRequestTextV1>()
-                            },
-                            game_path: abi::Bytes::new(request.game_path.as_bytes()),
-                            session_epoch: request.session_epoch,
-                            configuration: entries.as_ptr(),
-                            configuration_count: entries.len(),
-                            window: native_window(request.initial_window),
-                            host: request.host,
-                            module_owner: self
-                                .inner
-                                .resources
-                                .as_ref()
-                                .map_or(std::ptr::null_mut(), |resources| resources.handle()),
-                            render_extent: request.render_extent.map_or(
-                                abi::Extent::default(),
-                                |(width, height)| abi::Extent { width, height },
-                            ),
-                        },
-                        text_async: request
-                            .text_async
-                            .as_ref()
-                            .map_or(std::ptr::null(), |service| service),
-                    },
-                    gpu_scene: request
-                        .gpu_scene
-                        .as_ref()
-                        .map_or(std::ptr::null(), |service| {
-                            std::ptr::from_ref(service).cast()
-                        }),
-                },
-                cache_directory: self
-                    .directories
-                    .as_ref()
-                    .map_or(abi::Bytes::EMPTY, |paths| {
-                        abi::Bytes::new(paths.cache.as_bytes())
-                    }),
-                data_directory: self
-                    .directories
-                    .as_ref()
-                    .map_or(abi::Bytes::EMPTY, |paths| {
-                        abi::Bytes::new(paths.data.as_bytes())
-                    }),
-            },
+                .map_or(std::ptr::null_mut(), |r| r.handle()),
+            render_extent: request.render_extent.map_or(
+                abi::Extent::default(),
+                |(width, height)| abi::Extent { width, height },
+            ),
+            services: services.as_ptr(),
+            service_count: services.len(),
         };
         let mut output = MaybeUninit::<abi::OpenResult>::zeroed();
         let mut error = abi::Error::default();
@@ -864,6 +868,7 @@ impl LoadedFamilyPlugin {
             return checked("open", status, error).and_then(|_| unreachable!());
         }
         let session = NativeSession {
+            callbacks,
             audio,
             surface: shinki_emu_manager_core::SurfaceRecord {
                 logical_width: output.surface.logical.width,
@@ -908,7 +913,8 @@ pub struct NativeOpenRequest {
     pub initial_window: WindowState,
     pub host: abi::HostServices,
     pub text_async: Option<abi::AsyncTextServiceV1>,
-    pub gpu_scene: Option<abi::GpuSceneServiceV3>,
+    pub gpu_scene: Option<GpuServices>,
+    pub caption: Option<abi::CaptionV1>,
     pub cancellation: crate::NativeCancellation,
     pub render_extent: Option<(u32, u32)>,
 }
@@ -949,6 +955,7 @@ fn native_button(button: PointerButton) -> u32 {
 }
 
 pub struct NativeSession {
+    callbacks: Option<Box<crate::callbacks::Port>>,
     audio: Option<Box<crate::audio::Output>>,
     inner: Option<Rc<NativeModule>>,
     handle: abi::Session,
@@ -960,6 +967,10 @@ pub struct NativeSession {
     surface: shinki_emu_manager_core::SurfaceRecord,
 }
 impl NativeSession {
+    pub fn callback_queue(&self) -> Option<crate::callbacks::CallQueue> {
+        self.callbacks.as_ref().map(|p| p.queue())
+    }
+
     /// Logical and raster extents the core reported when it opened.
     pub fn surface(&self) -> shinki_emu_manager_core::SurfaceRecord {
         self.surface
@@ -1156,6 +1167,9 @@ impl NativeSession {
                 "native state or retry flags are invalid",
             )
         })?;
+        if let Some(port) = &self.callbacks {
+            port.pump(self.handle, state.context_epoch);
+        }
         Ok(state)
     }
     pub fn control(&mut self, control: u32) -> FamilyResult<()> {
@@ -1168,8 +1182,9 @@ impl NativeSession {
                 None => abi::UNSUPPORTED,
             });
         }
-        self.call("control", |api, handle, error| unsafe {
-            api.control.unwrap()(handle, control, error)
+        let f = self.inner.as_ref().and_then(|m| m.control?.control);
+        self.call("control", |_, handle, error| unsafe {
+            f.map_or(abi::UNSUPPORTED, |f| f(handle, control, error))
         })
     }
     pub fn poisoned(&self) -> bool {
@@ -1177,8 +1192,12 @@ impl NativeSession {
     }
     pub fn acquire_frame(&mut self, after: Option<FrameIdentity>) -> FamilyResult<FramePoll> {
         let mut surface = MaybeUninit::<abi::FrameSurface>::zeroed();
-        let result = self.call("frame", |api, handle, error| unsafe {
-            api.frame.unwrap()(
+        let f = self.inner.as_ref().and_then(|m| m.frame?.frame);
+        let result = self.call("frame", |_, handle, error| unsafe {
+            let Some(frame) = f else {
+                return abi::UNSUPPORTED;
+            };
+            frame(
                 handle,
                 after.map(Into::into).unwrap_or_default(),
                 surface.as_mut_ptr(),
@@ -1212,6 +1231,10 @@ impl NativeSession {
             a.stop();
         }
         self.cancellation.cancel();
+        let callbacks = self.callbacks.take();
+        if let Some(port) = &callbacks {
+            port.drain(self.handle, None);
+        }
         let handle = std::mem::replace(&mut self.handle, std::ptr::null_mut());
         let module = self.inner.take();
         if handle.is_null() {
@@ -1279,31 +1302,27 @@ mod android_context_tests {
         use crate::test_native::{Fixture, prepare_query};
         use std::{ffi::c_void, ptr};
 
-        unsafe extern "C" fn select(
-            id: abi::Bytes,
-            out: *mut *const abi::CoreApi,
-            _: *mut abi::Error,
-        ) -> abi::Status {
-            if unsafe { id.as_slice(32) } != Ok(b"logical".as_slice()) {
-                return abi::INVALID_ARGUMENT;
-            }
-            let query = prepare_query(1, Fixture::new("logical", "logical", "fixture"));
-            unsafe { query(abi::ABI_VERSION, out) }
-        }
-
         unsafe extern "C" fn extension(
             id: abi::Bytes,
             version: u32,
             out: *mut *const c_void,
         ) -> abi::Status {
-            static MULTI: MultiCoreV1 = MultiCoreV1 {
-                size: size_of::<MultiCoreV1>() as u32,
-                select_game: None,
-                select_plugin: Some(select),
-            };
+            thread_local! {
+                static ROW:abi::ImplementationV1={
+                    let query=prepare_query(1,Fixture::new("logical","logical","fixture"));
+                    let mut api=ptr::null();
+                    unsafe{query(abi::ABI_VERSION,&mut api)};
+                    abi::ImplementationV1{plugin_id:abi::Bytes::from_static(b"logical"),
+                        family_id:abi::Bytes::from_static(b"logical"),api}
+                };
+                static MULTI:abi::MultiCoreV1=abi::MultiCoreV1{
+                    header:abi::MultiCoreV1::HEADER,package_id:abi::Bytes::from_static(b"package"),
+                    entries:ROW.with(ptr::from_ref),count:1,select_game:None
+                };
+            }
             if version == 1 && unsafe { id.as_slice(64) } == Ok(b"shinki.emu.multi_core".as_slice())
             {
-                unsafe { out.write(ptr::from_ref(&MULTI).cast()) };
+                MULTI.with(|table| unsafe { out.write(ptr::from_ref(table).cast()) });
                 abi::OK
             } else {
                 // The package router itself cannot supply an Android context.

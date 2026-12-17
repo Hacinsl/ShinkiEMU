@@ -175,12 +175,12 @@ impl GpuStage {
     }
 }
 
-pub(super) fn service(context: &Arc<FrameMailboxInner>) -> abi::GpuSceneServiceV3 {
-    abi::GpuSceneServiceV3 {
-        base: abi::GpuSceneServiceV2 {
+pub(super) fn service(context: &Arc<FrameMailboxInner>) -> shinki_emu_manager_core::model::GpuServices {
+    shinki_emu_manager_core::model::GpuServices {
+        scene: abi::GpuSceneServiceV2 {
             base: abi::GpuSceneServiceV1 {
                 version: abi::GPU_SCENE_VERSION,
-                size: std::mem::size_of::<abi::GpuSceneServiceV3>() as u32,
+                size: std::mem::size_of::<abi::GpuSceneServiceV2>() as u32,
                 context: Arc::as_ptr(context).cast_mut().cast(),
                 create: Some(create),
                 submit: Some(submit),
@@ -189,7 +189,7 @@ pub(super) fn service(context: &Arc<FrameMailboxInner>) -> abi::GpuSceneServiceV
             },
             present_raster: Some(present_raster),
         },
-        register_filtered_asset: Some(register_filtered_asset),
+        upscale: Some(abi::AssetUpscaleV1 { register_filtered_asset: Some(register_filtered_asset) }),
     }
 }
 
@@ -870,22 +870,22 @@ mod tests {
     unsafe extern "C" fn release_test_pixels(_: *mut c_void) {}
 
     #[test]
-    fn v3_registration_uses_filter_or_explicit_upscale() {
+    fn asset_registration_uses_filter_or_explicit_upscale() {
         let mailbox = FrameMailbox::new();
         mailbox.activate(7).unwrap();
         let context = mailbox.inner_for_test();
         let service = service(context);
         assert_eq!(
-            service.base.base.size as usize,
-            std::mem::size_of::<abi::GpuSceneServiceV3>()
+            service.scene.base.size as usize,
+            std::mem::size_of::<abi::GpuSceneServiceV2>()
         );
-        assert_eq!(service.base.base.version, abi::GPU_SCENE_VERSION);
+        assert_eq!(service.scene.base.version, abi::GPU_SCENE_VERSION);
         {
             let mut gpu = context.gpu.lock().unwrap();
             gpu.deferred = true;
             gpu.targets[0] = Some(Target::new(1, 7));
         }
-        let register = service.register_filtered_asset.unwrap();
+        let register = service.upscale.unwrap().register_filtered_asset.unwrap();
         let pixels = [255; 4];
         let source = abi::Extent {
             width: 1,
@@ -908,7 +908,7 @@ mod tests {
                 flags: abi::GPU_ASSET_FILTER_OPAQUE,
                 reserved: 0,
             };
-            unsafe { register(service.base.base.context, 1, &request, ptr::null_mut()) }
+            unsafe { register(service.scene.base.context, 1, &request, ptr::null_mut()) }
         };
         assert_eq!(status(source, "native"), abi::UNSUPPORTED);
         assert_eq!(
@@ -943,7 +943,7 @@ mod tests {
         let mailbox = FrameMailbox::new();
         mailbox.activate(7).unwrap();
         let context = mailbox.inner_for_test();
-        let service = service(context).base.base;
+        let service = service(context).scene.base;
         {
             let mut gpu = context.gpu.lock().unwrap();
             gpu.deferred = true;

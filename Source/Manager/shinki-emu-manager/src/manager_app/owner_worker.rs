@@ -181,14 +181,7 @@ pub(super) fn run(
                         }
                         error.to_string()
                     })?;
-                    let selection = registry
-                        .probe_selected(
-                            &ProbeRequest {
-                                game_path: path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?.into(),
-                            },
-                            &request.candidate.plugin_id,
-                        )
-                        .map_err(|error| error.to_string());
+                    path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?;
                     #[cfg(any(
                         windows,
                         target_os = "macos",
@@ -197,14 +190,10 @@ pub(super) fn run(
                     if let Some(volume) = &request.optical {
                         volume.validate()?;
                     }
-                    match selection? {
-                        FamilyProbeSelection::Selected(candidate)
-                            if candidate.report.family_id == request.candidate.family_id =>
-                        {
-                            Ok(candidate)
-                        }
-                        _ => Err("SHINKI_EMU_FAMILY_FRESH_PROBE_NO_MATCH".to_owned()),
-                    }
+                    registry.descriptor(&request.candidate.plugin_id)
+                        .filter(|d| d.family_id == request.candidate.family_id)
+                        .cloned()
+                        .ok_or_else(|| "SHINKI_EMU_FAMILY_BINDING_MISMATCH".to_owned())
                 })();
                 let candidate = match candidate {
                     Ok(candidate) => candidate,

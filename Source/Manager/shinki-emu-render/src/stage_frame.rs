@@ -130,6 +130,8 @@ impl FrameMailboxInner {
 
 #[derive(Default)]
 struct FrameMailboxState {
+    caption: Option<String>,
+    caption_position: (u64,u64,bool),
     session_epoch: Option<u64>,
     gpu_committed: bool,
     scene_output: bool,
@@ -169,6 +171,17 @@ impl FrameMailbox {
         Self::default()
     }
 
+    /// The active owner holds the mailbox until the producer has closed.
+    pub fn caption_service(&self) -> shinki_emu_abi::CaptionV1 {
+        shinki_emu_abi::CaptionV1{
+            context:Arc::as_ptr(&self.inner).cast_mut().cast(),
+            publish:Some(caption::<true>),preview:Some(caption::<false>),
+        }
+    }
+    pub fn take_caption(&self)->Option<String>{
+        self.inner.state.lock().ok()?.caption.take()
+    }
+
     pub fn set_wake(&self, wake: crate::HostWake) {
         if let Ok(mut state) = self.inner.state.lock() {
             state.wake = Some(wake);
@@ -191,6 +204,8 @@ impl FrameMailbox {
         .validate(false)?;
         let mut state = self.inner.state.lock().map_err(|_| lock_error())?;
         state.session_epoch = Some(session_epoch);
+        state.caption_position = (0,0,false);
+        state.caption = Some(String::new());
         state.gpu_committed = false;
         state.scene_output = false;
         state.frame = None;
@@ -270,7 +285,7 @@ impl FrameMailbox {
         Ok(())
     }
 
-    pub fn gpu_service(&self) -> Option<shinki_emu_abi::GpuSceneServiceV3> {
+    pub fn gpu_service(&self) -> Option<shinki_emu_manager_core::model::GpuServices> {
         self.inner.gpu.lock().ok()?.available().then(|| super::gpu::service(&self.inner))
     }
 
@@ -359,6 +374,7 @@ impl FrameMailbox {
         if state.session_epoch == Some(session_epoch) {
             state.frame = None;
             state.session_epoch = None;
+            state.caption = Some(String::new());
             state.gpu_committed = false;
             state.scene_output = false;
             state.displayed = None;
@@ -387,4 +403,35 @@ fn lock_error() -> shinki_emu_manager_core::model::FamilyError {
         "SHINKI_EMU_HOST_FRAME_LOCK",
         "frame mailbox lock is poisoned",
     )
+}
+
+unsafe extern "C" fn caption<const COMMIT:bool>(
+    context:*mut std::ffi::c_void,session:u64,epoch:u64,sequence:u64,
+    source:shinki_emu_abi::Bytes,translated:shinki_emu_abi::Bytes,
+){
+    let Some(inner)=(unsafe{context.cast::<FrameMailboxInner>().as_ref()}) else{return};
+    let (Ok(text),Ok(translation))=(unsafe{source.text(65536)},unsafe{translated.text(65536)}) else{return};
+    let wake={
+        let Ok(mut state)=inner.state.lock() else{return};
+        let pos=(epoch,sequence,COMMIT);
+        if state.session_epoch!=Some(session)||pos<state.caption_position{return}
+        state.caption_position=pos;
+        state.caption=Some(if text.is_empty()||translation.is_empty()||text==translation{text.to_owned()}else{format!("{text}\n{translation}")});
+        state.wake.clone()
+    };
+    if let Some(wake)=wake{wake()}
+}
+#[test]
+fn caption_watermark_survives_consumption_and_reopen(){
+    use shinki_emu_abi::Bytes;
+    let m=FrameMailbox::new();
+    m.activate(5).unwrap();
+    let sink=m.caption_service();
+    unsafe{sink.publish.unwrap()(sink.context,5,1,8,Bytes::from_static(b"line"),Bytes::EMPTY)};
+    assert_eq!(m.take_caption().as_deref(),Some("line"));
+    unsafe{sink.preview.unwrap()(sink.context,5,1,8,Bytes::from_static(b"old"),Bytes::EMPTY)};
+    assert!(m.take_caption().is_none());
+    m.activate(6).unwrap();
+    unsafe{sink.publish.unwrap()(sink.context,5,1,9,Bytes::from_static(b"late"),Bytes::EMPTY)};
+    assert_eq!(m.take_caption().as_deref(),Some(""));
 }

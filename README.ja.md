@@ -1,3 +1,5 @@
+> この実験ブランチは新しい CoreKit v4 を使用します。[ビルドと移行の手順](docs/zh-cn/corekit-v4.md)を確認してください。
+
 <div align="center">
 
 <picture>

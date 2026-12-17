@@ -765,6 +765,10 @@ unsafe extern "C" fn extension<const N: usize>(
         Ok(name) => name,
         Err(_) => return abi::UNSUPPORTED,
     };
+    if let Some(table)=Table::<N>::STANDARD.resolve(name, version) {
+        unsafe {out.write(table)};
+        return abi::OK;
+    }
     if name == abi::AUDIO_OUTPUT_EXTENSION
         && version == abi::AUDIO_OUTPUT_VERSION
         && fixture::<N, _>(|v| v.audio_output)
@@ -834,16 +838,16 @@ unsafe extern "C" fn extension<const N: usize>(
 }
 struct Table<const N: usize>;
 impl<const N: usize> Table<N> {
+    const STANDARD: abi::StandardExtensions = abi::standard_extensions!(
+        Some(initialize::<N>), Some(probe::<N>), Some(control), Some(frame)
+    );
     const API: abi::CoreApi = abi::CoreApi {
         header: abi::Header::of::<abi::CoreApi>(),
-        initialize: Some(initialize::<N>),
+        layout: abi::CORE_LAYOUT,
         describe: Some(describe::<N>),
-        probe: Some(probe::<N>),
         open: Some(open::<N>),
         input: Some(input),
-        control: Some(control),
         state: Some(state),
-        frame: Some(frame),
         cancel: Some(cancel),
         close: Some(close),
         extension: Some(extension::<N>),
