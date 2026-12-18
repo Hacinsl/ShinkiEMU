@@ -1,7 +1,8 @@
 use crossbeam_channel::{Sender, bounded};
-use mlua::LuaSerdeExt;
 use parking_lot::{Condvar, Mutex};
+use serde_json::{Value, json};
 use shinki_emu_abi as abi;
+use shinki_emu_manager_core::extensions::{TEXT_SERVICE, official_translation};
 use shinki_emu_manager_core::{
     extensions::LocalExtension,
     model::{FamilyError, FamilyResult},
@@ -22,8 +23,6 @@ use std::{
 
 const MAX_ITEMS: usize = 128;
 const MAX_TEXT: usize = 1024 * 1024;
-const TRANSLATION_LUA: &str =
-    "return function(item, config) return shinki.translate(item.text, item.kind) end";
 #[derive(Clone)]
 struct Item {
     id: u64,
@@ -32,6 +31,7 @@ struct Item {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key {
+    caption: bool,
     session: u64,
     context: u64,
     request: u64,
@@ -59,9 +59,17 @@ struct State {
     callbacks: Mutex<Option<shinki_emu_core_host::callbacks::CallQueue>>,
     queue: Sender<Job>,
 }
+type ViewLine = (bool, shinki_emu_manager_core::captions::Line);
 enum Job {
     Open(Arc<State>),
     Text(Arc<State>, Key, Vec<Item>),
+    Caption(
+        Arc<State>,
+        Key,
+        shinki_emu_render::FrameMailbox,
+        String,
+        Option<ViewLine>,
+    ),
     Stop,
 }
 struct Worker {
@@ -99,30 +107,70 @@ fn worker() -> FamilyResult<Arc<Worker>> {
                     return;
                 }
             };
-            let lua = mlua::Lua::new();
-            if lua.set_memory_limit(64 * 1024 * 1024).is_err() {
-                let _ = ready.send(Err(error("SHINKI_EMU_EXTENSION_MEMORY")));
-                return;
-            }
             let _ = ready.send(Ok(runtime.handle().clone()));
-            let mut compiled = None;
+
             while let Ok(job) = receiver.recv() {
-                let (state, key, items) = match job {
+                let (state, key, items, caption) = match job {
                     Job::Stop => break,
-                    Job::Text(s, k, i) => (s, k, i),
+                    Job::Text(s, k, i) => (s, k, i, None),
+                    Job::Caption(s, k, mailbox, source, view) => (
+                        s,
+                        k,
+                        vec![Item {
+                            id: k.request,
+                            kind: abi::TEXT_DIALOGUE,
+                            text: source.clone(),
+                        }],
+                        Some((mailbox, source, view)),
+                    ),
                     Job::Open(s) => {
                         let key = Key {
+                            caption: false,
                             session: s.epoch,
                             context: 1,
                             request: 0,
                         };
-                        (s, key, Vec::new())
+                        (s, key, Vec::new(), None)
                     }
                 };
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    execute(&lua, &runtime, &state, key, items, &mut compiled)
+                    execute(
+                        &runtime,
+                        &state,
+                        key,
+                        items,
+                        caption.as_ref().and_then(|(_, _, v)| v.as_ref()),
+                    )
                 }))
                 .unwrap_or_else(|_| Err(error("SHINKI_EMU_EXTENSION_PANIC")));
+                if let Some((mailbox, _, Some((_, line)))) = &caption {
+                    let translation = result
+                        .as_ref()
+                        .ok()
+                        .filter(|_| !cancelled(&state, key))
+                        .and_then(|done| String::from_utf8(done.bytes.clone()).ok());
+                    mailbox.resolve_line(key.session, key.context, line, translation);
+                }
+                if let Some((mailbox, source, None)) = caption
+                    && let Ok(done) = &result
+                    && !cancelled(&state, key)
+                    && !done.bytes.is_empty()
+                {
+                    // The mailbox checks the session, context and sequence again.
+                    let sink = mailbox.caption_service();
+                    if let Some(publish) = sink.publish {
+                        unsafe {
+                            publish(
+                                sink.context,
+                                key.session,
+                                key.context,
+                                key.request,
+                                abi::Bytes::new(source.as_bytes()),
+                                abi::Bytes::new(&done.bytes),
+                            )
+                        }
+                    }
+                }
                 let mut pending = state.pending.lock();
                 if let Some(pending) = pending.as_mut().filter(|pending| pending.key == key) {
                     pending.finished = Some(result);
@@ -160,16 +208,12 @@ impl TextReplacementBridge {
             profile
                 .validate()
                 .map_err(|_| error("SHINKI_EMU_TEXT_PROFILE"))?;
-            extensions.insert(
-                0,
-                LocalExtension {
-                    id: "builtin-translation".into(),
-                    enabled: true,
-                    source: TRANSLATION_LUA.into(),
-                    configuration: serde_json::json!({}),
-                    ..Default::default()
-                },
-            );
+            if !extensions
+                .iter()
+                .any(|e| e.enabled && e.provides.contains_key(TEXT_SERVICE))
+            {
+                extensions.push(official_translation());
+            }
             Some(AsyncTranslationService::new(
                 Arc::new(TranslationSession::new(Arc::new(
                     TranslationClient::new(profile, secrets)
@@ -218,6 +262,40 @@ impl TextReplacementBridge {
             }
         }
     }
+    pub(crate) fn caption(
+        &self,
+        mailbox: shinki_emu_render::FrameMailbox,
+        context: u64,
+        sequence: u64,
+        source: String,
+        view: Option<ViewLine>,
+    ) {
+        let state = &self.state;
+        let key = Key {
+            session: state.epoch,
+            context,
+            request: sequence,
+            caption: true,
+        };
+        if state.closed.load(Ordering::Acquire)
+            || !state
+                .extensions
+                .iter()
+                .any(|e| e.provides.contains_key(TEXT_SERVICE))
+        {
+            return;
+        }
+        state.active.fetch_add(1, Ordering::AcqRel);
+        if state
+            .queue
+            .try_send(Job::Caption(state.clone(), key, mailbox, source, view))
+            .is_err()
+        {
+            state.active.fetch_sub(1, Ordering::AcqRel);
+            state.changed.notify_all();
+        }
+    }
+
     pub(crate) fn sink(&self) -> abi::TextService {
         abi::TextService {
             context: Arc::as_ptr(&self.state).cast_mut().cast(),
@@ -263,15 +341,15 @@ fn stale_context(state: &State, key: Key) -> bool {
         || state.context.load(Ordering::Acquire) != key.context
 }
 fn cancelled(state: &State, key: Key) -> bool {
-    if key.request == 0 {
+    if key.caption {
+        return state.closed.load(Ordering::Acquire)
+            || state.context.load(Ordering::Acquire) > key.context;
+    }
+    if key.request == 0 && !key.caption {
         return state.closed.load(Ordering::Acquire)
             || state.context.load(Ordering::Acquire) > key.context;
     }
     stale_context(state, key) || state.request.load(Ordering::Acquire) != key.request
-}
-struct CompiledScripts {
-    epoch: u64,
-    chunks: Vec<(mlua::Function, mlua::Value)>,
 }
 fn invoke_core(
     state: &State,
@@ -345,17 +423,16 @@ fn on_open(state: &State, key: Key, entry: &LocalExtension) -> mlua::Result<()> 
     Ok(())
 }
 fn execute(
-    lua: &mlua::Lua,
     runtime: &tokio::runtime::Runtime,
     state: &Arc<State>,
     key: Key,
     mut items: Vec<Item>,
-    compiled: &mut Option<CompiledScripts>,
+    view: Option<&ViewLine>,
 ) -> FamilyResult<Completed> {
     if cancelled(state, key) {
         return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
     }
-    if key.request == 0 {
+    if key.request == 0 && !key.caption {
         for extension in &state.extensions {
             if extension.id != "builtin-translation"
                 && extension.active()
@@ -370,184 +447,157 @@ fn execute(
             ranges: Vec::new(),
         });
     }
-    let cancellation = state.clone();
-    let interrupts = AtomicUsize::new(0);
-    lua.set_interrupt(move |_| {
-        if cancelled(&cancellation, key) || interrupts.fetch_add(1, Ordering::Relaxed) > 100_000 {
-            Err(mlua::Error::RuntimeError(
-                "SHINKI_EMU_TEXT_CANCELLED".into(),
-            ))
-        } else {
-            Ok(mlua::VmState::Continue)
-        }
-    });
-    let native_error = Mutex::new(None);
-    let speaker = items
+    let mut providers = state
+        .extensions
         .iter()
-        .find(|item| item.kind == abi::TEXT_SPEAKER)
-        .map(|item| item.text.clone());
-    let sequence = AtomicUsize::new(0);
-    let result = lua.scope(|scope| {
-        if compiled
-            .as_ref()
-            .is_none_or(|compiled| compiled.epoch != state.epoch)
-        {
-            let chunks = state
-                .extensions
-                .iter()
-                .map(|extension| {
-                    Ok((
-                        lua.load(&extension.source)
-                            .set_name(&extension.id)
-                            .into_function()?,
-                        lua.to_value(&extension.configuration)?,
-                    ))
-                })
-                .collect::<mlua::Result<Vec<_>>>()?;
-            *compiled = Some(CompiledScripts {
-                epoch: state.epoch,
-                chunks,
-            });
+        .filter(|e| e.provides.contains_key(TEXT_SERVICE));
+    if let Some(entry) = providers.next() {
+        if providers.next().is_some() {
+            return Err(error("SHINKI_EMU_AMBIGUOUS_PROVIDER"));
         }
-        let api = lua.create_table()?;
-        let translate = scope.create_function(|_, (text, kind): (String, Option<u32>)| {
-            let provider = state.provider.as_ref().ok_or_else(|| {
-                mlua::Error::RuntimeError("SHINKI_EMU_TEXT_PROFILE_REQUIRED".into())
-            })?;
-            let id = format!(
-                "{}:{}:{}:{}",
-                key.session,
-                key.context,
-                key.request,
-                sequence.fetch_add(1, Ordering::Relaxed)
-            );
-            let translated = runtime
-                .block_on(async {
-                    if cancelled(state, key) {
-                        return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
-                    }
-                    provider
-                        .submit(
-                            &id,
-                            TranslationSegment {
-                                text,
-                                speaker: speaker
-                                    .clone()
-                                    .filter(|_| kind != Some(abi::TEXT_SPEAKER)),
-                                ruby: None,
-                            },
-                        )
-                        .map_err(|_| error("SHINKI_EMU_TEXT_REQUEST"))?;
-                    let mut poll_ms = 5_u64;
-                    loop {
-                        if cancelled(state, key) {
-                            let _ = provider.cancel(&id);
-                            let _ = provider.poll(&id);
+        if entry.active() {
+            let queue = state.callbacks.lock().clone();
+            let mut names: Vec<_> = queue
+                .iter()
+                .flat_map(|q| q.methods.iter())
+                .filter(|m| m.version == 1 && m.pure && m.name != "host.translate")
+                .map(|m| m.name.clone())
+                .collect();
+            names.push("host.translate".into());
+            let mut speakers = items.iter().filter(|i| i.kind == abi::TEXT_SPEAKER);
+            let speaker = speakers
+                .next()
+                .filter(|_| speakers.next().is_none())
+                .map(|i| i.text.as_str());
+            let history = view.is_some_and(|(h, _)| *h);
+            let item_id =
+                |i: &Item| view.map_or_else(|| i.id.to_string(), |(_, line)| line.id.clone());
+            let batch: Vec<_> = items
+                .iter()
+                .map(|i| {
+                    let speaker = view.and_then(|(_, l)| l.speaker.as_deref()).or(speaker);
+                    json!({"id":item_id(i),"kind":i.kind,"text":i.text,
+                    "speaker":if i.kind==abi::TEXT_DIALOGUE{speaker}else{None}})
+                })
+                .collect();
+            let input = json!({"session_epoch":key.session.to_string(),"context_epoch":key.context.to_string(),
+                "request_id":key.request.to_string(),"history":history,"items":batch});
+            let mut vm = shinki_emu_manager_core::luau::Dispatch::new(
+                entry,
+                &state.extensions,
+                names,
+                Some(TEXT_SERVICE),
+                input,
+            )
+            .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
+            let mut sequence = 0usize;
+            let mut reply = Ok(Value::Null);
+            while let Some(call) = vm
+                .resume(&state.extensions, reply)
+                .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?
+            {
+                if cancelled(state, key) || !entry.active() {
+                    return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
+                }
+                let name = call["name"]
+                    .as_str()
+                    .ok_or_else(|| error("SHINKI_EMU_EXTENSION_LUA"))?;
+                let args = &call["args"];
+                if name == "host.translate" {
+                    let provider = state
+                        .provider
+                        .as_ref()
+                        .ok_or_else(|| error("SHINKI_EMU_TEXT_PROFILE_REQUIRED"))?;
+                    let structured = args["items"].is_array();
+                    let text = if structured {
+                        args["items"].to_string()
+                    } else {
+                        args["text"]
+                            .as_str()
+                            .ok_or_else(|| error("SHINKI_EMU_TEXT_REQUEST"))?
+                            .to_owned()
+                    };
+                    let speaker = args["speaker"].as_str().map(str::to_owned);
+                    sequence += 1;
+                    let id = format!(
+                        "{}:{}:{}:{}:{}",
+                        key.caption, key.session, key.context, key.request, sequence
+                    );
+                    let translated = runtime.block_on(async {
+                        if cancelled(state, key) || !entry.active() {
                             return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
                         }
-                        match provider.poll(&id) {
-                            Ok(TranslationPoll::Pending) => {
-                                tokio::time::sleep(Duration::from_millis(poll_ms)).await;
-                                poll_ms = (poll_ms * 2).min(50);
-                            }
-                            Ok(TranslationPoll::Ready(result)) => return Ok(result.translated),
-                            Ok(TranslationPoll::Failed(cause)) => {
-                                return Err(translation_error(cause));
-                            }
-                            Ok(TranslationPoll::Cancelled) | Err(_) => {
+                        provider
+                            .submit_scoped(
+                                &id,
+                                !history && (structured || args["kind"] == abi::TEXT_DIALOGUE),
+                                !history,
+                                structured,
+                                TranslationSegment {
+                                    text,
+                                    speaker: speaker,
+                                    ruby: None,
+                                },
+                            )
+                            .map_err(|_| error("SHINKI_EMU_TEXT_REQUEST"))?;
+                        let mut poll_ms = 5_u64;
+                        loop {
+                            if cancelled(state, key) || !entry.active() {
+                                let _ = provider.cancel(&id);
+                                let _ = provider.poll(&id);
                                 return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
                             }
+                            match provider.poll(&id) {
+                                Ok(TranslationPoll::Pending) => {
+                                    tokio::time::sleep(Duration::from_millis(poll_ms)).await;
+                                    poll_ms = (poll_ms * 2).min(50);
+                                }
+                                Ok(TranslationPoll::Ready(result)) => return Ok(result.translated),
+                                Ok(TranslationPoll::Failed(cause)) => {
+                                    return Err(translation_error(cause));
+                                }
+                                Ok(TranslationPoll::Cancelled) | Err(_) => {
+                                    return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
+                                }
+                            }
                         }
-                    }
-                })
-                .map_err(|error| {
-                    let code = error.code().to_owned();
-                    *native_error.lock() = Some(error);
-                    mlua::Error::RuntimeError(code)
-                })?;
-            Ok(translated)
-        })?;
-        api.set("translate", translate)?;
-        lua.globals().set("shinki", api)?;
-        let core = lua.create_table()?;
-        if let Some(queue) = state.callbacks.lock().clone() {
-            for method in queue.methods.iter().filter(|m| m.version == 1 && m.pure) {
-                let name = method.name.clone();
-                let tx = queue.tx.clone();
-                let call = scope.create_function(move |lua, value: mlua::Value| {
-                    let payload = lua.from_value(value)?;
-                    lua.to_value(&invoke_core(state, key, &tx, &name, payload)?)
-                })?;
-                core.set(method.name.as_str(), call)?;
-            }
-        }
-        core.set_readonly(true);
-        lua.globals().set("core", core)?;
-        for ((chunk, configuration), extension) in compiled
-            .as_ref()
-            .expect("compiled for current epoch")
-            .chunks
-            .iter()
-            .zip(&state.extensions)
-        {
-            if !extension.active() {
-                continue;
-            }
-            let resources = lua.to_value(&extension.resources)?;
-            lua.globals().set("resources", resources)?;
-            let entry: mlua::Value = chunk.call(())?;
-            let transform: mlua::Function = match entry {
-                mlua::Value::Function(f) => f,
-                mlua::Value::Table(hooks) => {
-                    match hooks.get::<Option<mlua::Function>>("on_text")? {
-                        Some(f) => f,
-                        None => continue,
-                    }
+                    })?;
+                    reply = Ok(if structured {
+                        shinki_emu_translation::batch::decode_batch(
+                            &args["items"].to_string(),
+                            &translated,
+                        )
+                        .map_err(translation_error)?
+                    } else {
+                        Value::String(translated)
+                    });
+                } else {
+                    let q = queue
+                        .as_ref()
+                        .ok_or_else(|| error("SHINKI_EMU_CALLBACK_UNAVAILABLE"))?;
+                    reply = invoke_core(state, key, &q.tx, name, args.clone())
+                        .map_err(|e| e.to_string());
                 }
-                _ => return Err(mlua::Error::runtime("expected extension function or table")),
-            };
-            let original = items.clone();
+            }
+            if !entry.active() {
+                return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
+            }
+            let response = vm
+                .result
+                .as_ref()
+                .and_then(Value::as_object)
+                .filter(|m| m.len() == items.len())
+                .ok_or_else(|| error("SHINKI_EMU_TEXT_RESULT_INVALID"))?;
             for item in &mut items {
-                let input = lua.create_table()?;
-                input.set("id", item.id)?;
-                input.set("kind", item.kind)?;
-                input.set("text", item.text.as_str())?;
-                input.set("session_epoch", key.session)?;
-                input.set("context_epoch", key.context)?;
-                input.set("request_id", key.request)?;
-                let output: String = transform.call((input, configuration.clone()))?;
-                if output.len() > MAX_TEXT || output.contains('\0') {
-                    return Err(mlua::Error::RuntimeError(
-                        "SHINKI_EMU_TEXT_RESULT_BOUNDS".into(),
-                    ));
-                }
-                item.text = output;
-            }
-            if !extension.active() {
-                items = original;
+                let text = response
+                    .get(&item_id(item))
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.contains('\0'))
+                    .ok_or_else(|| error("SHINKI_EMU_TEXT_RESULT_INVALID"))?;
+                item.text = text.into();
             }
         }
-        Ok(())
-    });
-    lua.remove_interrupt();
-    lua.globals()
-        .set("resources", mlua::Value::Nil)
-        .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
-    lua.globals()
-        .set("core", mlua::Value::Nil)
-        .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
-    lua.globals()
-        .set("shinki", mlua::Value::Nil)
-        .map_err(|_| error("SHINKI_EMU_EXTENSION_LUA"))?;
-    result.map_err(|_| {
-        native_error.lock().take().unwrap_or_else(|| {
-            error(if cancelled(state, key) {
-                "SHINKI_EMU_TEXT_CANCELLED"
-            } else {
-                "SHINKI_EMU_EXTENSION_LUA"
-            })
-        })
-    })?;
+    }
     if cancelled(state, key) {
         return Err(error("SHINKI_EMU_TEXT_CANCELLED"));
     }
@@ -625,6 +675,7 @@ unsafe extern "C" fn cancel_request(
         return abi::INVALID_ARGUMENT;
     };
     let key = Key {
+        caption: false,
         session,
         context: epoch,
         request: id,
@@ -679,6 +730,7 @@ unsafe fn request_inner(
         .ok_or_else(|| error("SHINKI_EMU_TEXT_REQUEST"))?;
     let raw = unsafe { raw.as_ref() }.ok_or_else(|| error("SHINKI_EMU_TEXT_REQUEST"))?;
     let key = Key {
+        caption: false,
         session: raw.session_epoch,
         context: raw.context_epoch,
         request: raw.request_id,
@@ -822,6 +874,7 @@ unsafe extern "C" fn acknowledge(
         return abi::INVALID_ARGUMENT;
     };
     let key = Key {
+        caption: false,
         session,
         context: epoch,
         request,
@@ -908,6 +961,85 @@ mod callback_tests {
         }
     }
 
+    #[test]
+    fn async_provider_preserves_ids_and_retries_without_resubmitting() {
+        let plugin = LocalExtension {
+            id: "demo".into(),
+            enabled: true,
+            provides: [(TEXT_SERVICE.into(), "replace".into())].into(),
+            source: r#"return { replace=function(batch, cfg)
+                assert(batch.items[1].id=="18446744073709551615")
+                return {[batch.items[1].id]="译文"}
+            end }"#
+                .into(),
+            ..Default::default()
+        };
+        let bridge =
+            TextReplacementBridge::new(21, None, Arc::new(NoSecrets), vec![plugin]).unwrap();
+        let sink = bridge.async_sink();
+        let item = abi::TextItem {
+            id: u64::MAX,
+            kind: abi::TEXT_DIALOGUE,
+            reserved: 0,
+            text: abi::Bytes::from_static(b"source"),
+        };
+        let request = abi::TextRequest {
+            session_epoch: 21,
+            context_epoch: 1,
+            request_id: 1,
+            items: &item,
+            item_count: 1,
+        };
+        let mut error = abi::Error::default();
+        let mut out = abi::TextResult {
+            bytes: std::ptr::null_mut(),
+            byte_capacity: 0,
+            byte_count: 0,
+            items: std::ptr::null_mut(),
+            item_capacity: 0,
+            item_count: 0,
+        };
+        unsafe {
+            for _ in 0..2 {
+                assert_eq!(
+                    sink.submit.unwrap()(sink.context, &request, &mut error),
+                    abi::OK
+                );
+            }
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                let status = sink.poll.unwrap()(sink.context, 21, 1, 1, &mut out, &mut error);
+                if status != abi::PENDING {
+                    assert_eq!(status, abi::CAPACITY);
+                    break;
+                }
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let mut bytes = vec![0; out.byte_count];
+            let mut row = abi::TextRange {
+                id: 0,
+                offset: 0,
+                len: 0,
+            };
+            out.byte_capacity = bytes.len();
+            out.bytes = bytes.as_mut_ptr();
+            out.items = &mut row;
+            out.item_capacity = 1;
+            assert_eq!(
+                sink.poll.unwrap()(sink.context, 21, 1, 1, &mut out, &mut error),
+                abi::OK
+            );
+            assert_eq!(row.id, item.id);
+            assert_eq!(bytes, "译文".as_bytes());
+            assert_eq!(sink.acknowledge.unwrap()(sink.context, 21, 1, 1), abi::OK);
+            assert_eq!(
+                sink.poll.unwrap()(sink.context, 21, 1, 1, &mut out, &mut error),
+                abi::CANCELLED
+            );
+        }
+        bridge.close().unwrap();
+    }
     #[test]
     fn a_script_can_use_false_as_data_and_request_an_action() {
         let (tx, rx) = std::sync::mpsc::sync_channel(2);

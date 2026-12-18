@@ -193,6 +193,7 @@ async function start(message) {
   const remove = (path) => postMessage({ type: 'persist', path, bytes: null })
   engine = await adapter.open(module, query, {
     ...message,
+    asyncText:true,
     canvas,
     readAt,
     write,
@@ -221,7 +222,7 @@ async function start(message) {
     const actions = engine.menuActions()
     if (Array.isArray(actions)) postMessage({ type: 'actions', actions })
   }
-  postMessage({ type: 'started', methods: engine.methods || [] })
+  postMessage({ type: 'started', gamepad:!!engine.gamepad, methods: engine.methods || [] })
   nextFrame(frame)
 }
 

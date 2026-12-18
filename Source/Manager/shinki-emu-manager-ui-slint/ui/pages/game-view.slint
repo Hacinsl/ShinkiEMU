@@ -159,6 +159,100 @@ component MenuDivider {
     }
 }
 
+component KeyTool inherits Rectangle {
+    in property <string> label;
+    callback activate();
+    height: 40px;
+    width: 42px;
+    border-radius: 12px;
+    background: area.pressed ? MaterialPalette.primary-container : MaterialPalette.surface-container-high;
+    accessible-role: button;
+    accessible-label: label;
+    Text { text: root.label; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+    area := TouchArea { clicked => { root.activate(); } }
+}
+
+component VirtualControls inherits Rectangle {
+    in property <bool> show-editor;
+    property <bool> editing;
+    property <int> selected: -1;
+    if editing : TouchArea { }
+    for key[i] in Session.virtual-keys : Rectangle {
+        width: min(root.width, key.size * 1px);
+        height: min(root.height, key.size * 1px);
+        x: key.x * (root.width - self.width);
+        y: key.y * (root.height - self.height);
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.editing && root.selected == i ? MaterialPalette.primary : MaterialPalette.outline;
+        background: pad.pressed ? MaterialPalette.primary-container : MaterialPalette.surface-container-high;
+        opacity: key.opacity;
+        property <length> start-y;
+        Text { text: key.label; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+        pad := TouchArea {
+            function push-axis() {
+                let dx = (self.mouse-x / max(1px,self.width) - 0.5) * 2.5;
+                let dy = (self.mouse-y / max(1px,self.height) - 0.5) * 2.5;
+                let length = max(1, sqrt(dx * dx + dy * dy));
+                Session.input("stick.x", true, dx / length);
+                Session.input("stick.y", true, dy / length);
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    parent.start-y = self.mouse-y;
+                    if root.editing {
+                        root.selected = i;
+                    } else if key.command == "stick.left" { self.push-axis();
+                    } else if key.command != "gesture.menu" {
+                        Session.input(key.command, true, 1);
+                    }
+                }
+                if !root.editing && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if key.command == "stick.left" {
+                        Session.input("stick.x",false,0);
+                        Session.input("stick.y",false,0);
+                    } else if key.command == "gesture.menu" {
+                        if e.kind == PointerEventKind.up && parent.start-y - self.mouse-y > 36px {
+                            Session.menu-page = "main";
+                            Session.menu-open = true;
+                        }
+                    } else {
+                        Session.input(key.command, false, 0);
+                    }
+                }
+            }
+            moved => {
+                if !root.editing && self.pressed && key.command == "stick.left" { self.push-axis(); }
+                if root.editing && self.pressed {
+                    Session.edit-key(i, "move",
+                        (parent.x + self.mouse-x - parent.width / 2) / max(1px,root.width - parent.width),
+                        (parent.y + self.mouse-y - parent.height / 2) / max(1px,root.height - parent.height));
+                }
+            }
+        }
+    }
+    if root.show-editor || root.editing : KeyTool {
+        x: max(0px,root.width - 116px);
+        y: 16px;
+        label: root.editing ? "✓" : "XY";
+        activate => { root.editing = !root.editing; }
+    }
+    if root.editing : HorizontalLayout {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 52px;
+        width: min(parent.width,312px);
+        height: 42px;
+        spacing: 3px;
+        KeyTool { label: "+"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"add",0,0);} }
+        KeyTool { label: "↻"; activate => { Session.edit-key(root.selected,"next",0,0); } }
+        KeyTool { label: "±"; activate => { Session.edit-key(root.selected,"size",0,0); } }
+        KeyTool { label: "◐"; activate => { Session.edit-key(root.selected,"opacity",0,0); } }
+        KeyTool { label: "◎"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"stick",0,0);} }
+        KeyTool { label: "↑"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"gesture",0,0);} }
+        KeyTool { label: "−"; activate => { Session.edit-key(root.selected,"delete",0,0);root.selected = -1; } }
+    }
+}
+
 export component GameView inherits Rectangle {
     background: #000000;
 
@@ -379,6 +473,12 @@ export component GameView inherits Rectangle {
                 return accept;
             }
         }
+    }
+
+    if !root.input-blocked : VirtualControls {
+        width: root.width;
+        height: root.height;
+        show-editor: root.trigger-shown;
     }
 
     // Hidden or fading out, the trigger takes no input and taps reach the game.

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 // Browser platform bindings adapted from xmoezzz/ethornell-rs (b1d5f3a), platform/wasm.
 import { launchExtensions } from './extensions.js'
+let directPad=false, stickContact=null
+const axes=[0,0,0,0]
 let extensionSession
-import { subtitle } from './services.js'
+import { subtitle, translateText, presentView, resetCaptions } from './services.js'
 import { options, trace } from './platform.js'
 import {
   sample_pad,
+  overlay_edit,
+  virtual_edge,
+  reset_virtual_keys,
   game_modal,
   session_actions,
   pointer_input,
@@ -73,7 +78,7 @@ export async function play(core, entries, storage, font, settings, notify) {
     $('perf').textContent = ''
     modalRequest = null
     game_modal('', '', '[]')
-    subtitle('')
+    resetCaptions()
     session_actions('[]')
     region = null
     session_menu(false, '', false)
@@ -206,6 +211,7 @@ export async function sessionAction(command) {
   if (command === 'menu' || command === 'pause') {
     if (menuVisible() || !started || document.querySelector('dialog[open]'))
       return
+    releaseKeys()
     document.body.classList.add('menu-open')
     $('canvas').hidden = false
     $('canvas').focus()
@@ -227,6 +233,13 @@ export async function sessionAction(command) {
 function onWorkerMessage(event) {
   const message = event.data
   switch (message.type) {
+    case 'async-text': {
+      const port=event.ports[0]
+      if (port) translateText(message.batch)
+        .then(value=>port.postMessage(value??null),()=>port.postMessage(null))
+        .finally(()=>port.close())
+      break
+    }
     case 'menu':
       if (menuVisible())
         session_snapshot(message.width, message.height, message.data)
@@ -256,6 +269,8 @@ function onWorkerMessage(event) {
         : ''
       break
     case 'started':
+      directPad=!!message.gamepad
+      axes.fill(0)
       extensionSession = new AbortController()
       launchExtensions(worker, message.methods, extensionSession.signal).catch(e=>trace('error',String(e)))
 
@@ -279,6 +294,9 @@ function onWorkerMessage(event) {
       break
     case 'actions':
       session_actions(JSON.stringify(message.actions))
+      break
+    case 'caption-view':
+      presentView(message).catch(e=>trace('error',String(e)))
       break
     case 'caption':
       subtitle(message.text, Boolean(message.draft))
@@ -363,18 +381,132 @@ function pollGamepad() {
   padFrame = requestAnimationFrame(pollGamepad)
   if (menuVisible()) return
   const { pad, buttons } = readPad()
-  const events = sample_pad(buttons, pad?.axes[0] ?? 0, pad?.axes[1] ?? 0)
-  if (events)
-    for (const [key, pressed] of JSON.parse(events)) {
-      const code =
-        virtualKeys[key] ??
-        (/^[a-z]$/.test(key)
-          ? key.toUpperCase().charCodeAt(0)
-          : /^f(1[0-2]|[1-9])$/.test(key)
-            ? 111 + Number(key.slice(1))
-            : 0)
-      if (code) send(pressed ? KEY_DOWN : KEY_UP, 0, 0, code)
+  const events = JSON.parse(sample_pad(buttons, pad?.axes[0] ?? 0, pad?.axes[1] ?? 0,directPad) ?? 'null')
+  if (events?.raw) {
+    for (const [button,pressed] of events.raw) send(8,Number(pressed),0,button)
+    for(let i=0;i<4;i++){
+      if(i<2 && stickContact!==null)continue
+      const value=pad?.axes[i]??0
+      if(value!==axes[i])send(8,axes[i]=value,0,16+i)
     }
+  } else if (events)
+    for (const [key, pressed, button] of events) {
+      mappedKey('pad:'+(button ?? key), vk(key), pressed)
+    }
+}
+const vk = key => virtualKeys[key] ??
+  (/^[a-z]$/.test(key) ? key.toUpperCase().charCodeAt(0)
+    : /^f(1[0-2]|[1-9])$/.test(key) ? 111 + Number(key.slice(1)) : 0)
+function mappedKey(source, code, pressed) {
+  if (!code && pressed) return
+  const edge=virtual_edge(source,code,pressed)
+  if (edge) send(pressed?KEY_DOWN:KEY_UP,0,0,edge)
+}
+function releaseKeys() {
+  for (const code of reset_virtual_keys()) send(KEY_UP,0,0,code)
+}
+function attachOverlay(signal) {
+  const layer=$('touch-layer')
+  let selected=-1, editing=false, layout=JSON.parse(overlay_edit(-1,'',0,0))
+  const contacts=new Map()
+  function moveStick(e,el){
+    const box=el.getBoundingClientRect()
+    const dx=(e.clientX-box.left-box.width/2)/(box.width*0.4)
+    const dy=(e.clientY-box.top-box.height/2)/(box.height*0.4)
+    const scale=Math.max(1,Math.hypot(dx,dy))
+    send(8,dx/scale,0,16)
+    send(8,dy/scale,0,17)
+  }
+  function stopStick(){
+    if(stickContact===null)return
+    stickContact=null
+    axes[0]=axes[1]=0
+    if(worker&&!finished){send(8,0,0,16);send(8,0,0,17)}
+  }
+  function release(){
+    stopStick()
+    for(const id of contacts.keys()) mappedKey('touch:'+id,0,false)
+    contacts.clear()
+  }
+  function position(el,k){
+    Object.assign(el.style,{width:k.size+'px',height:k.size+'px',opacity:k.opacity,
+      left:'calc('+k.x*100+'% - '+k.x*k.size+'px)',top:'calc('+k.y*100+'% - '+k.y*k.size+'px)'})
+  }
+  function draw(){
+    release()
+    layer.replaceChildren()
+    layer.classList.toggle('editing',editing)
+    $('layout').textContent=editing?'✓':'XY'
+    for(const [index,k] of layout.entries()){
+      const el=document.createElement('button')
+      el.className='virtual'
+      el.textContent=k.label
+      if (k.command==='stick.left') el.style.fontSize=Math.round(k.size/2)+'px'
+      el.dataset.index=index
+      el.classList.toggle('selected',editing&&selected===index)
+      position(el,k)
+      layer.append(el)
+    }
+    if(!editing)return
+    const tools=document.createElement('div')
+    tools.className='tools'
+    for(const [label,op] of [['+','add'],['↻','next'],['±','size'],['◐','opacity'],['◎','stick'],['↑','gesture'],['−','delete']]){
+      const el=document.createElement('button')
+      el.textContent=label
+      el.onclick=()=>{
+        const add=op==='add'||op==='gesture'||op==='stick'
+        layout=JSON.parse(overlay_edit(selected,op,0,0))
+        if(add)selected=layout.length-1
+        if(op==='delete')selected=-1
+        draw()
+      }
+      tools.append(el)
+    }
+    layer.append(tools)
+  }
+  $('layout').addEventListener('click',()=>{
+    if (editing) overlay_edit(-1,'save',0,0)
+    editing=!editing
+    draw()
+  },{signal})
+  layer.addEventListener('pointerdown',e=>{
+    const el=e.target.closest('.virtual')
+    if(!el||e.button!==0||menuVisible())return
+    e.preventDefault()
+    const index=Number(el.dataset.index)
+    el.setPointerCapture(e.pointerId)
+    contacts.set(e.pointerId,{index,y:e.clientY})
+    if(editing){
+      selected=index
+      layer.querySelector('.selected')?.classList.remove('selected')
+      el.classList.add('selected')
+    }else if(layout[index].command==='stick.left'){
+      if(directPad&&stickContact===null){stickContact=e.pointerId;moveStick(e,el)}
+    }else mappedKey('touch:'+e.pointerId,vk(layout[index].command),true)
+  },{signal})
+  layer.addEventListener('pointermove',e=>{
+    const contact=contacts.get(e.pointerId)
+    if(contact && stickContact===e.pointerId){moveStick(e,e.target);return}
+    if(!editing||!contact)return
+    const {index}=contact,box=layer.getBoundingClientRect(),size=layout[index].size
+    layout=JSON.parse(overlay_edit(index,'move',
+      (e.clientX-box.left-size/2)/Math.max(1,box.width-size),
+      (e.clientY-box.top-size/2)/Math.max(1,box.height-size)))
+    position(e.target,layout[index])
+  },{signal})
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    layer.addEventListener(type,e=>{
+      const contact=contacts.get(e.pointerId)
+      if(!contact)return
+      if(stickContact===e.pointerId) stopStick()
+      contacts.delete(e.pointerId)
+      mappedKey('touch:'+e.pointerId,0,false)
+      if(!editing&&type==='pointerup'&&layout[contact.index].command==='gesture.menu'&&contact.y-e.clientY>36)sessionAction('menu')
+    },{signal})
+  }
+  for(const type of ['blur','resize'])window.addEventListener(type,()=>{release();releaseKeys()},{signal})
+  signal.addEventListener('abort',()=>{if(editing)overlay_edit(-1,'save',0,0); release();reset_virtual_keys();layer.replaceChildren();layer.classList.remove('editing')})
+  draw()
 }
 function attachInput(canvas, size) {
   const route = (e, control = '', pressed = false, value = 0) => {
@@ -439,10 +571,11 @@ function attachInput(canvas, size) {
     }
     if ([9, 13, 27, 32, 33, 34, 37, 38, 39, 40].includes(event.keyCode))
       event.preventDefault()
-    send(kind, 0, 0, event.keyCode)
+    mappedKey('keyboard:'+event.code,event.keyCode,kind===KEY_DOWN)
   }
   const controller = new AbortController()
   const { signal } = controller
+  attachOverlay(signal)
   window.addEventListener('keydown', key(KEY_DOWN), { signal })
   window.addEventListener('keyup', key(KEY_UP), { signal })
   let resizing = 0
@@ -553,6 +686,7 @@ export function sessionInput(type, data) {
     if (w > 0 && h > 0) region = { left: x, top: y, width: w, height: h }
   } else if (type === 'game-input' && !menuVisible()) {
     const [control, pressed, value] = JSON.parse(data)
+    if (vk(control)) mappedKey('virtual:'+control,vk(control),pressed)
     if (control === 'pointer.x') pointX = value
     if (control === 'pointer.y') {
       pointY = value

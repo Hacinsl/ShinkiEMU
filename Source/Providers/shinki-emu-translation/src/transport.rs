@@ -75,6 +75,9 @@ impl<R: SecretResolver + ?Sized> TranslationClient<R> {
         let call = translation_call(&self.profile, &secret, request)?;
         let value = self.send(call).await?;
         let translated = parse_translation(&self.profile, &value)?;
+        if request.structured {
+            crate::batch::decode_batch(&request.current.text, &translated)?;
+        }
         let result = TranslationResult {
             translated,
             provider_identity: self.provider_identity(),
@@ -175,7 +178,7 @@ pub fn translation_call(
     request.validate()?;
     let prompt = build_prompt(profile, request)?;
     let base = profile.base_url.as_str();
-    let (url, body) = match (profile.provider, profile.openai_api) {
+    let (url, mut body) = match (profile.provider, profile.openai_api) {
         (TranslationProvider::OpenAi, OpenAiApi::Responses) => (
             endpoint(base, &["responses"])?,
             serde_json::json!({
@@ -213,6 +216,31 @@ pub fn translation_call(
             )
         }
     };
+    if request.structured {
+        // Custom endpoints may speak the API without supporting schema parameters.
+        // They receive the same JSON instructions and strict response validation.
+        let schema = crate::batch::schema();
+        use serde_json::json;
+        if profile.base_url.trim_end_matches('/')
+            == profile.provider.default_base_url().trim_end_matches('/')
+        {
+            match (profile.provider, profile.openai_api) {
+                (TranslationProvider::OpenAi, OpenAiApi::Responses) => {
+                    body["text"] = json!({"format":{"type":"json_schema","name":"translations","strict":true,"schema":schema}})
+                }
+                (TranslationProvider::OpenAi, OpenAiApi::ChatCompletions) => {
+                    body["response_format"] = json!({"type":"json_schema","json_schema":{"name":"translations","strict":true,"schema":schema}})
+                }
+                (TranslationProvider::Anthropic, _) => {
+                    body["output_config"] = json!({"format":{"type":"json_schema","schema":schema}})
+                }
+                (TranslationProvider::Google, _) => {
+                    body["generationConfig"] =
+                        json!({"responseMimeType":"application/json","responseJsonSchema":schema})
+                }
+            }
+        }
+    }
     Ok(HttpCall {
         url,
         headers: auth_headers(profile.provider, secret)?,

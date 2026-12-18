@@ -302,6 +302,7 @@ struct NativeModule {
     frame: Option<abi::CpuFrameV1>,
     api: abi::CoreApi,
     pointer_cancel: bool,
+    gamepad: bool,
     pause: Option<abi::SessionPauseV1>,
     pacing: Option<abi::FramePacingV1>,
     dynamic_extent: Option<abi::DynamicRenderExtentV1>,
@@ -591,6 +592,10 @@ impl LoadedFamilyPlugin {
         }
 
         let mut extensions = Vec::new();
+        let gamepad=query_optional_table::<abi::Header>(&api,b"shinki.emu.gamepad",abi::Header{
+            size:std::mem::size_of::<abi::Header>() as u32,version:1,
+        })?.is_some();
+        if gamepad { extensions.push(FamilyExtension::Gamepad); }
         if query_optional_table::<abi::Header>(
             &api,
             abi::AUDIO_OUTPUT_EXTENSION,
@@ -634,6 +639,7 @@ impl LoadedFamilyPlugin {
                 frame,
                 api,
                 pointer_cancel,
+                gamepad,
                 pause,
                 pacing,
                 dynamic_extent,
@@ -785,6 +791,9 @@ impl LoadedFamilyPlugin {
         })?;
         let sink = callbacks.as_ref().map(|cb| cb.sink());
         let mut services = Vec::with_capacity(7);
+        if let Some(view) = &request.view {
+            services.push(abi::ServiceEntry::new(abi::CAPTION_SERVICE,2,view));
+        }
         if let Some(caption) = &request.caption {
             services.push(abi::ServiceEntry::new(abi::CAPTION_SERVICE,1,caption));
         }
@@ -915,6 +924,7 @@ pub struct NativeOpenRequest {
     pub text_async: Option<abi::AsyncTextServiceV1>,
     pub gpu_scene: Option<GpuServices>,
     pub caption: Option<abi::CaptionV1>,
+    pub view: Option<abi::CaptionV1>,
     pub cancellation: crate::NativeCancellation,
     pub render_extent: Option<(u32, u32)>,
 }
@@ -1040,6 +1050,13 @@ impl NativeSession {
                 window: native_window(self.window),
             };
             match event {
+                FamilyEvent::Gamepad{control,value}=>{
+                    if !self.inner.as_ref().is_some_and(|m|m.gamepad){continue;}
+                    raw.kind=0x10001;
+                    raw.button=*control;
+                    raw.x=f64::from(*value);
+                    raw.y=0.;
+                }
                 FamilyEvent::Control { command } => {
                     self.control(*command)?;
                     continue;

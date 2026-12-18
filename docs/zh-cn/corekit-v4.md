@@ -13,7 +13,7 @@ cargo build --locked --manifest-path "$repos/Lucifen/Cargo.toml" -p shinki-emu-c
 cargo +stable build --locked --release --manifest-path "$repos/CrySirror/Cargo.toml" -p crysirror-shinkiemu
 ~~~
 
-非 Windows 系统用目录符号链接替代 Junction。NP2kai 和 PPSSPP 的构建命令分别在生产者的 shinki/README.md。PPSSPP 需要匹配的系统资源。保持 CoreKit 生成头文件与 Rust ABI 一致。不要把测试路径或临时依赖写入正式发布配置。
+NP2kai 和 PPSSPP 的构建命令分别在生产者的 shinki/README.md。PPSSPP 需要匹配的系统资源。保持 CoreKit 生成头文件与 Rust ABI 一致。不要把测试路径或临时依赖写入正式发布配置。
 
 ## 加载与扩展
 
@@ -24,7 +24,7 @@ cargo +stable build --locked --release --manifest-path "$repos/CrySirror/Cargo.t
 
 ## Luau 扩展
 
-只启用信任的来源。启用后可使用核心公开的回调。脚本可返回带有 on_open 的表，桌面文本扩展也可返回 on_text 或原有的变换函数。下面的示例使用 Lucifen 的可用性判断。正常的 false 是有效数据。
+只启用信任的来源。启用后可使用核心公开的回调。脚本返回导出函数表，可选的 on_open 在会话开始时执行。下面的示例使用 Lucifen 的可用性判断。正常的 false 是有效数据。
 
 ~~~lua
 return {
@@ -33,9 +33,6 @@ return {
             local available = core.can_save()
             assert(type(available) == "boolean")
         end
-    end,
-    on_text = function(item, config)
-        return item.text
     end,
 }
 ~~~
@@ -65,10 +62,68 @@ ZIP 根目录的 extension.json 使用下列格式，脚本通过 resources["nam
 {"schema":"shinki.emu.extensions.v1","entries":[{"id":"demo","url":"demo.zip","sha256":"<sha256>"}]}
 ~~~
 
-随核心分发的包要在受校验文件表内放置 extensions/demo.zip。Web 生产者还需在 web.json 的 extensions 数组列出 demo。在 Web 的 Luau 对话框导入或安装后单独勾选启用。Web 首轮支持会话启动回调。桌面文本脚本的全部处理阶段尚未在浏览器验证。
+随核心分发的包要在受校验文件表内放置 extensions/demo.zip。Web 生产者还需在 web.json 的 extensions 数组列出 demo。在 Web 的 Luau 对话框导入或安装后单独勾选启用。Web 支持会话启动回调和字幕翻译服务。原位替换仍需要核心与宿主协商。
 
 ## 平台与验证
 
 Windows 使用 Manager 的 headless 子命令，从隔离副本运行游戏。静态 Web 使用 Platforms/Web/web.py 构建，并在本地 HTTP 站点测试。桌面和网页复用 Manager 域逻辑，Web 适配浏览器读写、Worker、音频和呈现。Lucifen 与 NP2kai 共用 CoreKit 的 Emscripten 会话适配。运行说明见 [Web 构建指南](../../Platforms/Web/README.md)。
 
 软件帧、宿主 GPU 和可选资源超分按能力使用。PPSSPP 首轮仅使用软件渲染。CrySirror 的逻辑实现目录验证与实际游戏覆盖分别记录。完整发布需要重新固定依赖、验证正式包、目标矩阵与真实游戏，实验构建不作为发布凭证。
+
+## 文本服务插件迁移
+
+旧的顶层文本函数和 on_text 不再执行。保留原文件，创建新 ZIP 并将声明写入根目录 extension.json。文件补丁的 apply(ctx) 不受影响。
+
+~~~json
+{"api":2,"id":"local-lines","entry":"main.luau","provides":{"shinki.emu.async_text@1":"translate"}}
+~~~
+
+main.luau 示例
+
+~~~lua
+return {
+    translate = function(batch, config)
+        local result = {}
+        for _, item in ipairs(batch.items) do
+            local line = item.text
+            if services["dictionary@1"] then
+                line = services["dictionary@1"]({text = line}) or line
+            end
+            result[item.id] = line
+        end
+        return result
+    end
+}
+~~~
+
+每条输入包含字符串 id、数字 kind 和原文 text。kind 为 1、2、3 时分别表示正文、说话人和选项。结果表必须恰好包含每个输入 ID。不要将 ID 转为浮点数。保留原文时也要返回对应值。脚本负责决定是否调用词典、模型或校正插件。需要在线翻译时可使用 `core["host.translate"]({text = item.text, speaker = item.speaker, kind = item.kind})`。用户凭据由宿主管理。
+
+每个服务仅启用一个外部提供者。同名冲突会拒绝分派。未选择外部翻译服务时使用共享的 translation.luau。禁用立即停止输出，重新启用从下次会话生效。嵌套服务最多八层，不允许循环调用。
+
+## 屏幕按键
+
+游戏内选择 XY 进入编辑。加号添加按键，选中后拖动可改变位置。循环箭头切换绑定，± 调整大小，◐ 调整透明度，◎ 添加左摇杆，上箭头添加上滑打开菜单的专用区域，减号删除选中项。可删除全部控件。勾号结束编辑。当前布局随全局输入映射保存。
+
+## 插件设置
+
+在 ZIP 根目录放置 UTF-8 的 settings.json。Manager 在实时翻译页面复用配置表单，读取已启用扩展的声明。设置保存为插件自身的配置，重开游戏后使用新的配置值。描述文件支持布尔、枚举与字符串字段，禁止在其中存储模型服务密钥。
+
+~~~json
+[
+  {"id":"names","type":"bool","label":"翻译姓名","default":true},
+  {"id":"style","type":"enum","label":"语气","default":"natural",
+   "options":[{"value":"natural","label":"自然"},{"value":"formal","label":"正式"}]}
+]
+~~~
+
+组合调用通过 services 表按服务及版本选择处理器。插件调用栈最多八层，宿主拒绝同一插件递归进入。调用失败时原位替换保留原文。插件禁用后重启前不会恢复挂起调用。
+
+## 字幕与翻译
+
+字幕 v2 沿用 CaptionV1 函数签名，服务目录版本为 2。使用稳定的字符串 ID 与修订号区分内容，用序号区分可见范围。预览阶段只显示。提交时只翻译缺失的内容。清空可见条目传递空 lines 数组。history 或 screen 为 true 时不向当前剧情上下文添加文本。旧版纯文本字幕仍可独立使用版本 1。
+
+~~~json
+{"history":true,"lines":[{"id":"9","revision":0,"speaker":"遥","text":"こんにちは。"}]}
+~~~
+
+官方插件会为多项请求使用结构化翻译。模型输出必须包含 translations 数组，每项保留原始字符串 id，text 保存译文。自定义兼容端点使用 JSON 提示词和相同的响应校验。校验失败保留原文。

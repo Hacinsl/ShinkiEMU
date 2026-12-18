@@ -46,6 +46,30 @@ pub enum GamepadInput {
 }
 
 impl GamepadInput {
+    /// CoreKit gamepad v1 uses the libretro joypad order, independent of labels.
+    pub fn port_index(self) -> Option<u32> {
+        use GamepadInput::*;
+        Some(match self {
+            South => 0,
+            West => 1,
+            Select => 2,
+            Start => 3,
+            DpadUp => 4,
+            DpadDown => 5,
+            DpadLeft => 6,
+            DpadRight => 7,
+            East => 8,
+            North => 9,
+            LeftShoulder => 10,
+            RightShoulder => 11,
+            LeftTrigger => 12,
+            RightTrigger => 13,
+            LeftThumb => 14,
+            RightThumb => 15,
+            _ => return None,
+        })
+    }
+
     /// All mappable inputs in a stable order for the settings UI.
     pub const DISPLAY_ORDER: [GamepadInput; 20] = [
         GamepadInput::South,
@@ -189,19 +213,48 @@ impl GamepadDeadzone {
     }
 }
 
+/// Positions span the usable space after subtracting the size of the control.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct OverlayBinding {
+    pub command: String,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub opacity: f32,
+}
+
 /// Device-to-key input mapping. Inputs absent from the map are ignored.
 /// `gamepad_enabled` gates the gamepad pump; `deadzone` tunes stick
 /// hysteresis. Key names are validated by the selected Family.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InputMapping {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlay: Vec<OverlayBinding>,
     pub gamepad_enabled: bool,
     pub deadzone: GamepadDeadzone,
     pub gamepad: BTreeMap<GamepadInput, String>,
 }
 
 impl InputMapping {
+    /// Existing user-defined keyboard bindings take precedence over passthrough.
+    pub fn direct_pad(&self) -> bool {
+        self.gamepad_enabled && self.gamepad == default_vn_preset().gamepad
+    }
     pub fn validate(&self) -> Result<(), String> {
+        if self.overlay.len() > 32
+            || self.overlay.iter().any(|key| {
+                !(0.0..=1.0).contains(&key.x)
+                    || !(0.0..=1.0).contains(&key.y)
+                    || !(0.1..=1.0).contains(&key.opacity)
+                    || !(40.0..=128.0).contains(&key.size)
+                    || (!matches!(key.command.as_str(), "gesture.menu" | "stick.left")
+                        && input_key_code(&key.command).is_none())
+            })
+        {
+            return Err("SHINKI_EMU_OVERLAY_INVALID".into());
+        }
+
         if self
             .gamepad
             .values()
@@ -241,6 +294,7 @@ pub fn default_vn_preset() -> InputMapping {
     gamepad.insert(GamepadInput::LeftStickLeft, "arrow_left".to_owned());
     gamepad.insert(GamepadInput::LeftStickRight, "arrow_right".to_owned());
     InputMapping {
+        overlay: Vec::new(),
         gamepad_enabled: true,
         deadzone: GamepadDeadzone::Medium,
         gamepad,

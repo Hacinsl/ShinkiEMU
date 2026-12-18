@@ -46,6 +46,7 @@ pub enum FamilyExtension {
     ConfigPaths,
     PatchTransform,
     InputPointerCancel,
+    Gamepad,
     AndroidContext,
     FramePacing,
     SessionPause,

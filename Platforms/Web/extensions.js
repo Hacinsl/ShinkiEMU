@@ -4,19 +4,27 @@ const key = 'luau-extensions-v1'
 const changes = new BroadcastChannel(key)
 const active = new Map()
 function stop(id) {
+  if (textSession) textSession.disabled.add(id)
   active.get(id)?.()
   active.delete(id)
 }
 changes.onmessage = e => stop(e.data)
 function vm() {
   const worker = new Worker('extension-worker.js',{type:'module'})
-  let timer
-  const terminate = () => { clearTimeout(timer); worker.terminate() }
+  let timer, rejectPending
+  const terminate = () => {
+    clearTimeout(timer)
+    worker.terminate()
+    rejectPending?.(Error('Extension stopped'))
+    rejectPending = null
+  }
   function run(request, bytes) {
     return new Promise((resolve,reject) => {
+      rejectPending = reject
       timer = setTimeout(() => { terminate(); reject(Error('Extension timed out')) },15000)
       worker.onmessage = ({data}) => {
         clearTimeout(timer)
+        rejectPending = null
         if (data.error) reject(Error(data.error))
         else resolve(data.result)
       }
@@ -75,10 +83,48 @@ export async function enableExtension(id,enabled) {
   })
   if(!enabled) {stop(id);changes.postMessage(id)}
 }
+let textSession
+const service = 'shinki.emu.async_text@1'
+
+export async function translateBatch(input, translate) {
+  const session = textSession
+  if (!session) return
+  const entries = (await session.entries).filter(e => !session.disabled.has(e.id))
+  const providers = (await session.entries).filter(e => e.enabled && e.provides?.[service])
+  if (providers.length > 1) throw Error('Ambiguous translation provider')
+  if (!providers.length && !session.official) {
+    const loader=vm()
+    session.official=loader.run({op:'official'}).finally(()=>loader.terminate())
+  }
+  const entry = providers[0] ?? await session.official
+  const valid = () => !session.signal.aborted && !session.disabled.has(entry.id) && !entries.some(e=>e.enabled && session.disabled.has(e.id))
+  if (!valid()) return
+  const worker = vm()
+  const stopWorker = () => worker.terminate()
+  session.signal.addEventListener('abort', stopWorker, {once:true})
+  try {
+    let call = await worker.run({op:'start',service,entries,extension:entry,names:['host.translate'],input})
+    while (valid() && !call.done) {
+      if (call.name !== 'host.translate' || (typeof call.args?.text !== 'string' && !Array.isArray(call.args?.items))) throw Error('Invalid translation call')
+      const value = await translate(call.args)
+      if (!valid()) return
+      call = await worker.run({op:'reply',value})
+    }
+    if (valid() && call.value && Object.keys(call.value).length===input.items.length &&
+        input.items.every(({id})=>typeof call.value[id]==='string' && !call.value[id].includes('\0'))) return call.value
+  } finally {
+    session.signal.removeEventListener('abort',stopWorker)
+    worker.terminate()
+  }
+}
 export async function launchExtensions(game,names,signal) {
-  const entries=await state(key)??[]
+  const session = {signal, disabled:new Set(),entries:state(key).then(v=>v??[])}
+  textSession=session
+  signal.addEventListener('abort',()=>{ if(textSession===session)textSession=null },{once:true})
+  const entries=await session.entries
   for(const entry of entries.filter(e=>e.enabled)) {
     if(signal.aborted) return
+    if(session.disabled.has(entry.id)) continue
     const instance=vm()
     let pending
     const cancel=()=>{
@@ -89,7 +135,7 @@ export async function launchExtensions(game,names,signal) {
     signal.addEventListener('abort',cancel,{once:true})
     try {
       let call=await instance.run({op:'start',extension:entry,names})
-      while(call && !signal.aborted && active.get(entry.id)===cancel) {
+      while(call && !call.done && !signal.aborted && active.get(entry.id)===cancel) {
         const channel=new MessageChannel()
         const packet=await new Promise((resolve,reject)=>{
           pending=reject
@@ -103,7 +149,8 @@ export async function launchExtensions(game,names,signal) {
       if(!signal.aborted && active.get(entry.id)===cancel) console.warn('Luau',entry.id,String(e))
     } finally {
       signal.removeEventListener('abort',cancel)
-      if(active.get(entry.id)===cancel) stop(entry.id)
+      if(active.get(entry.id)===cancel) active.delete(entry.id)
+      instance.terminate()
     }
   }
 }

@@ -171,6 +171,19 @@ impl ManagerController for ShinkiEmuManagerController {
         fn log_text(&self, core: &str) -> Result<(String, usize), String>;
     }
 
+    fn extension_store(&self)->shinki_emu_manager_core::extensions::ExtensionStore {
+        shinki_emu_manager_core::extensions::ExtensionStore::new(&self.data_dir)
+    }
+
+    fn save_overlay(&mut self, keys:Vec<shinki_emu_manager_core::OverlayBinding>) -> Result<(),String> {
+        let mut mapping=self.input_mapping.clone();
+        mapping.overlay=keys;
+        mapping.validate()?;
+        self.library.save_input_mapping(&mapping).map_err(|e|e.to_string())?;
+        self.input_mapping=mapping;
+        Ok(())
+    }
+
     fn take_modal_update(&mut self) -> Option<ModalUiUpdate> {
         self.registry.take_modal_update()
     }

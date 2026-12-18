@@ -1,10 +1,12 @@
 // Browser crypto, file pickers and HTTP transport only. Rust owns credential
 // references, provider requests, limits, presentation and card transactions.
+import { translateBatch } from './extensions.js'
 import { state, editRows } from './storage.js'
 import {
   lock_vault,
   unlock_vault,
   translate_segment,
+  caption_view, caption_result, caption_reset,
   license_text,
   collection,
   message,
@@ -36,8 +38,7 @@ function lock() {
   session++
   requests.abort()
   requests = new AbortController()
-  turn++
-  recent.length = 0
+  resetCaptions()
   if ($('locker').open) $('locker').close()
   key = salt = serial = undefined
   lock_vault()
@@ -274,19 +275,76 @@ $('translate-form').onsubmit = async (e) => {
 }
 let turn = 0
 const recent = []
+let textEpoch
+export async function translateText(batch) {
+  if (!Array.isArray(batch?.items) || !batch.items.length || batch.items.length>128) return
+  let bytes=0
+  const ids=new Set()
+  const names=batch.items.filter(i=>i.kind===2)
+  for(const item of batch.items){
+    if (typeof item.text!=='string'||(bytes+=item.text.length)>1048576||
+        typeof item.id!=='string'||!/^[0-9]{1,20}$/.test(item.id)||ids.has(item.id)||
+        ![1,2,3].includes(item.kind)) return
+    ids.add(item.id)
+    item.speaker=item.kind===1 && names.length===1 ? names[0].text : item.speaker??null
+  }
+  if (batch.context_epoch && textEpoch!==batch.context_epoch) {
+    recent.length=0
+    textEpoch=batch.context_epoch
+  }
+  const generation=session
+  const context=JSON.stringify(batch.history ? [] : recent)
+  const source=batch.items.filter(i=>i.kind===1).map(i=>i.text).join(' ')
+  if(source && !batch.history) {
+    recent.push(source)
+    if (recent.length > 16) recent.shift()
+  }
+  const result=await translateBatch(batch,async item=>{
+    if (!key||generation!==session) throw Error('Vault locked')
+    const structured=Array.isArray(item.items)
+    const text=await translate_segment(structured?JSON.stringify(item.items):item.text,context,true,item.speaker??undefined,structured)
+    if(!text)throw Error('Translation unavailable')
+    return structured ? JSON.parse(text) : text
+  })
+  if(generation===session)return result
+}
+let viewGeneration=0
+export function resetCaptions(){
+  ++viewGeneration
+  ++turn
+  recent.length=0
+  textEpoch=undefined
+  caption_reset()
+  $('subtitle').textContent=''
+}
+export async function presentView({epoch,seq,stable,data}){
+  const generation=viewGeneration
+  const raw=caption_view(BigInt(epoch),BigInt(seq),stable,data)
+  if(!raw)return
+  const {text,work}=JSON.parse(raw)
+  $('subtitle').textContent=text
+  if(!work.length)return
+  const items=work.map(({line})=>({...line,kind:1}))
+  let result
+  try{
+    result=await translateText({context_epoch:epoch,request_id:seq,items,history:work[0].history})
+  }finally{
+    if(generation===viewGeneration)for(const {line} of work){
+      const shown=caption_result(BigInt(epoch),JSON.stringify(line),result?.[line.id])
+      if(shown!==undefined)$('subtitle').textContent=shown
+    }
+  }
+}
 export async function subtitle(text, preview = false) {
   const token = ++turn
   $('subtitle').textContent = text || ''
   if (!text) {
-    recent.length = 0
     return
   }
-  if (preview || !key) return
-  const context = JSON.stringify(recent)
-  recent.push(text)
-  if (recent.length > 16) recent.shift()
+  if (preview) return
   try {
-    const result = await translate_segment(text, context, true)
+    const id=String(token)
+    const result=(await translateText({items:[{id,kind:1,text}],request_id:id}))?.[id]
     if (turn === token && result && result !== text)
       $('subtitle').textContent = text + '\n' + result
   } catch {

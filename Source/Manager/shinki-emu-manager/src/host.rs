@@ -431,7 +431,9 @@ pub trait ManagerController: 'static {
     fn pin_release(&mut self, _release_id: &str) -> Result<ManagerViewModel, String>;
     /// The pump mapping: the running game's mapping, otherwise the global one.
     /// Push it to `GameInputPump::set_mapping` after every mapping change.
+    fn extension_store(&self)->shinki_emu_manager_core::extensions::ExtensionStore;
     fn input_mapping(&self) -> InputMapping;
+    fn save_overlay(&mut self, keys:Vec<shinki_emu_manager_core::OverlayBinding>) -> Result<(),String>;
     fn set_gamepad_enabled(&mut self, enabled: bool) -> Result<ManagerViewModel, String>;
     fn set_gamepad_deadzone(&mut self, deadzone: &str) -> Result<ManagerViewModel, String>;
     /// Bind a global gamepad input to a key name; an empty key removes the binding.
@@ -1029,8 +1031,9 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                                 }
                                 continue;
                             }
+                            let control=format!("pad.{}:{}",event.button.map_or("stick",|b|b.as_str()),event.control);
                             let input = controller.borrow_mut().game_input(
-                                &event.control,
+                                &control,
                                 event.pressed,
                                 event.value,
                             );
@@ -1039,9 +1042,9 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                                 break;
                             }
                             if event.pressed {
-                                pad_controls.borrow_mut().insert(event.control);
+                                pad_controls.borrow_mut().insert(control);
                             } else {
-                                pad_controls.borrow_mut().remove(&event.control);
+                                pad_controls.borrow_mut().remove(&control);
                             }
                         }
                     }

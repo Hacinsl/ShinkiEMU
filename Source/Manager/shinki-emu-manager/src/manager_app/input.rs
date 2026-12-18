@@ -8,12 +8,20 @@ fn suspension_change(old_os: bool, old_menu: bool, os: bool, menu: bool) -> Opti
     ((old_os || old_menu) != suspended).then_some(suspended)
 }
 
+#[derive(PartialEq)]
+pub(super) enum Source {
+    Physical(KeyCode),
+    Mapped(String),
+}
 impl ShinkiEmuManagerController {
     // Keep platform lifecycle and menu ownership independent. Only their
     // combined transition belongs on the core's input stream.
     pub(super) fn set_menu_suspended(&mut self, open: bool) -> Result<(), String> {
-        let open = open && self.active.as_ref()
-            .is_some_and(|active| active.opened && active.closing.is_none());
+        let open = open
+            && self
+                .active
+                .as_ref()
+                .is_some_and(|active| active.opened && active.closing.is_none());
         let os = self.window_state.is_some_and(|state| state.suspended);
         if let Some(suspended) = suspension_change(os, self.menu_suspended, os, open) {
             self.handle_physical_event(FamilyEvent::WindowSuspended { suspended })?;
@@ -54,7 +62,10 @@ impl ShinkiEmuManagerController {
                 })?;
             }
             if let Some(suspended) = suspension_change(
-                previous.suspended, self.menu_suspended, state.suspended, self.menu_suspended,
+                previous.suspended,
+                self.menu_suspended,
+                state.suspended,
+                self.menu_suspended,
             ) {
                 self.handle_physical_event(FamilyEvent::WindowSuspended { suspended })?;
             }
@@ -96,10 +107,14 @@ impl ShinkiEmuManagerController {
         } = &event
         {
             self.key_modifiers = *modifiers;
-            if *state == KeyState::Released {
-                self.physical_keys.retain(|held| held != code);
-            } else if !self.physical_keys.contains(code) {
-                self.physical_keys.push(*code);
+            if *code != KeyCode::Unknown
+                && *state != KeyState::Repeated
+                && self
+                    .physical_keys
+                    .transition(Source::Physical(*code), *code, *state == KeyState::Pressed)
+                    .is_none()
+            {
+                return Ok(());
             }
         }
         let lifecycle = matches!(
@@ -150,7 +165,8 @@ impl ShinkiEmuManagerController {
                 .iter()
                 .filter(|&&id| self.held_controls.contains(id))
                 .count();
-            if self.pending_events.len() + count > shinki_emu_manager_core::model::MAX_INPUT_EVENTS {
+            if self.pending_events.len() + count > shinki_emu_manager_core::model::MAX_INPUT_EVENTS
+            {
                 return Err("SHINKI_EMU_INPUT_QUEUE_FULL".into());
             }
             let displayed = self.mailbox.displayed_identity()?;
@@ -167,6 +183,33 @@ impl ShinkiEmuManagerController {
         }
         if self.pending_events.len() >= shinki_emu_manager_core::model::MAX_INPUT_EVENTS {
             return Err("SHINKI_EMU_INPUT_QUEUE_FULL".into());
+        }
+        if matches!(control, "stick.x" | "stick.y") {
+            if self.active.as_ref().is_some_and(|a| a.direct_pad) && value.is_finite() {
+                self.pending_events.push(FamilyEvent::Gamepad {
+                    control: if control == "stick.x" { 16 } else { 17 },
+                    value: value.clamp(-1., 1.),
+                });
+            }
+            return Ok(());
+        }
+        if let Some((_, destination)) = control.split_once(':')
+            && control.starts_with("pad.")
+        {
+            let direct = self.active.as_ref().is_some_and(|a| a.direct_pad);
+            if let Some(index) = destination.strip_prefix("raw.") {
+                if direct {
+                    let control = index
+                        .parse::<u32>()
+                        .map_err(|_| "invalid controller index")?;
+                    self.pending_events
+                        .push(FamilyEvent::Gamepad { control, value });
+                }
+                return Ok(());
+            }
+            if direct {
+                return Ok(());
+            }
         }
         let mut event = match control {
             "pointer.x" => {
@@ -217,8 +260,13 @@ impl ShinkiEmuManagerController {
                 }
             }
             _ => {
+                let source = Source::Mapped(control.to_owned());
+                let control = control.rsplit_once(':').map_or(control, |(_, name)| name);
                 let code = key_code(control)
                     .ok_or_else(|| "SHINKI_EMU_INPUT_CONTROL_INVALID".to_owned())?;
+                let Some(code) = self.physical_keys.transition(source, code, pressed) else {
+                    return Ok(());
+                };
                 if pressed {
                     self.set_physical_control(control, true);
                 }
@@ -269,17 +317,24 @@ impl ShinkiEmuManagerController {
     }
 
     pub(super) fn release_inputs(&mut self) -> Result<(), String> {
-        if self.held_controls.is_empty() && self.physical_keys.is_empty() {
+        if self.held_controls.is_empty() && self.physical_keys.targets().is_empty() {
             return Ok(());
         }
-        let held = self.held_controls.iter().cloned().collect::<Vec<_>>();
-        let required = held.len() + self.physical_keys.len();
+        let held = self
+            .held_controls
+            .iter()
+            .filter(|c| pointer_button(c).is_some())
+            .cloned()
+            .collect::<Vec<_>>();
+        let keys = self.physical_keys.targets();
+        let required = held.len() + keys.len();
         if self.pending_events.len().saturating_add(required)
             > shinki_emu_manager_core::model::MAX_INPUT_EVENTS
         {
             return Err("SHINKI_EMU_INPUT_QUEUE_FULL".into());
         }
-        for code in std::mem::take(&mut self.physical_keys) {
+        self.physical_keys.clear();
+        for code in keys {
             self.pending_events.push(FamilyEvent::Key {
                 logical: None,
                 code,
@@ -376,7 +431,10 @@ impl ShinkiEmuManagerController {
         self.model()
     }
 
-    pub(super) fn set_gamepad_enabled(&mut self, enabled: bool) -> Result<ManagerViewModel, String> {
+    pub(super) fn set_gamepad_enabled(
+        &mut self,
+        enabled: bool,
+    ) -> Result<ManagerViewModel, String> {
         self.update_global_mapping(|mapping| {
             mapping.gamepad_enabled = enabled;
             Ok(())
@@ -387,7 +445,9 @@ impl ShinkiEmuManagerController {
         &mut self,
         deadzone: &str,
     ) -> Result<ManagerViewModel, String> {
-        self.update_global_mapping(|mapping|shinki_emu_manager_domain::lifecycle::set_deadzone(mapping,deadzone))
+        self.update_global_mapping(|mapping| {
+            shinki_emu_manager_domain::lifecycle::set_deadzone(mapping, deadzone)
+        })
     }
 
     pub(super) fn set_gamepad_binding(

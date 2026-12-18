@@ -50,6 +50,7 @@ pub enum PointerButton {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FamilyEvent {
+    Gamepad { control:u32, value:f32 },
     Control {
         command: u32,
     },
@@ -110,6 +111,7 @@ pub enum FamilyEvent {
 impl FamilyEvent {
     pub(crate) fn validate(&self) -> FamilyResult<()> {
         match self {
+            Self::Gamepad { control, value } if *control >= 20 || !(-1.0..=1.0).contains(value) => Err(FamilyError::invalid("SHINKI_EMU_GAMEPAD_INVALID","invalid gamepad control or value")),
             Self::PointerMove { x, y, .. }
             | Self::PointerCancel {
                 legacy_position: Some((x, y)),

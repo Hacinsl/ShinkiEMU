@@ -679,8 +679,8 @@ impl ShinkiEmuManagerController {
             }
             #[cfg(target_os = "android")]
             return (
-                library::saf_only_problem().into(),
-                library::provider_access(&game.location),
+                super::library::saf_only_problem().into(),
+                super::library::provider_access(&game.location),
             );
             #[cfg(not(target_os = "android"))]
             return (tr!("游戏目录当前不可用").into(), "");

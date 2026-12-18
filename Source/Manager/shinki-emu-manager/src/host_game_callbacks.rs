@@ -295,6 +295,31 @@ pub(super) fn install<C: ManagerController, R: ShinkiUnderlayRenderer>(
         finish_leave(&window, &w.adapter, result);
         fire_host_callback(&leave_schedule);
     });
+    let store=wiring.controller.borrow().extension_store();
+    let weak=window.as_weak();
+    window.global::<shinki_emu_manager_ui_slint::Settings>().on_extension_setting(move|name,raw,reset|{
+        let Some(window)=weak.upgrade() else{return};
+        use shinki_emu_manager_domain::plugin_settings;
+        let update=||->Result<(),String>{
+            let mut entries=store.list()?;
+            if !name.is_empty(){
+                let i=plugin_settings::change(&mut entries,&name,(!reset).then_some(raw.as_str()))?;
+                store.configure(&entries[i].id,None,Some(entries[i].configuration.clone()))?;
+            }
+            plugin_settings::present(&window,&entries);
+            Ok(())
+        };
+        if let Err(reason)=update(){ report_input_error(&window,&reason); }
+    });
+    let storage = wiring.controller.clone();
+    let initial = storage.borrow().input_mapping();
+    let target=window.as_weak();
+    shinki_emu_manager_domain::pad::bind_overlay(&window,initial,move |keys| {
+        if let Err(cause)=storage.borrow_mut().save_overlay(keys)
+            && let Some(window)=target.upgrade(){
+            report_input_error(&window,&cause);
+        }
+    });
     let input = wiring.controller.clone();
     let flush = wiring.controller.clone();
     let w = wiring.clone();

@@ -85,6 +85,16 @@ impl<R: crate::SecretResolver + ?Sized + 'static> AsyncTranslationService<R> {
         request_id: impl Into<String>,
         current: TranslationSegment,
     ) -> Result<(), TranslationServiceError> {
+        self.submit_scoped(request_id, true, true, false, current)
+    }
+    pub fn submit_scoped(
+        &self,
+        request_id: impl Into<String>,
+        advance: bool,
+        include_recent: bool,
+        structured: bool,
+        current: TranslationSegment,
+    ) -> Result<(), TranslationServiceError> {
         let request_id = request_id.into();
         validate_request_id(&request_id)?;
         let mut state = self
@@ -98,19 +108,34 @@ impl<R: crate::SecretResolver + ?Sized + 'static> AsyncTranslationService<R> {
             return Err(TranslationServiceError::InflightLimit);
         }
         let request = TranslationRequest {
+            structured,
             current: current.clone(),
-            recent: state.context.iter().cloned().collect(),
+            recent: if include_recent {
+                state.context.iter().cloned().collect()
+            } else {
+                Vec::new()
+            },
         };
         request
             .validate()
             .map_err(TranslationServiceError::InvalidRequest)?;
         let profile = self.session.profile();
-        append_context(
-            &mut state,
-            current,
-            profile.context_segments as usize,
-            profile.context_chars as usize,
-        );
+        if advance {
+            let segments = if structured {
+                crate::batch::narrative(&current.text)
+                    .map_err(TranslationServiceError::InvalidRequest)?
+            } else {
+                vec![current]
+            };
+            for current in segments {
+                append_context(
+                    &mut state,
+                    current,
+                    profile.context_segments as usize,
+                    profile.context_chars as usize,
+                );
+            }
+        }
         let service_generation = state.generation;
         let cache_generation = self.session.generation();
         state.requests.insert(

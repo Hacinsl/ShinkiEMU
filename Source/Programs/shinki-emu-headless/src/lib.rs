@@ -429,6 +429,7 @@ fn open_request(
         host,
         text_async: None,
         caption: None,
+        view: None,
         gpu_scene: None,
         cancellation,
         render_extent: None,

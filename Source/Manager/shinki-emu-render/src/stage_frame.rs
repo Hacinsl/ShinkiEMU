@@ -131,6 +131,8 @@ impl FrameMailboxInner {
 #[derive(Default)]
 struct FrameMailboxState {
     caption: Option<String>,
+    pending_caption: Option<String>,
+    views: shinki_emu_manager_core::captions::Captions,
     caption_position: (u64,u64,bool),
     session_epoch: Option<u64>,
     gpu_committed: bool,
@@ -178,6 +180,33 @@ impl FrameMailbox {
             publish:Some(caption::<true>),preview:Some(caption::<false>),
         }
     }
+    pub fn view_service(&self)->shinki_emu_abi::CaptionV1{
+        shinki_emu_abi::CaptionV1{
+            context:Arc::as_ptr(&self.inner).cast_mut().cast(),
+            publish:Some(view::<true>),preview:Some(view::<false>),
+        }
+    }
+
+    pub fn pending_lines(&self)->Vec<(u64,bool,shinki_emu_manager_core::captions::Line)>{
+        self.inner.state.lock().map(|mut s|s.views.take_work()).unwrap_or_default()
+    }
+
+    pub fn resolve_line(&self,session:u64,epoch:u64,line:&shinki_emu_manager_core::captions::Line,translation:Option<String>){
+        let wake={
+            let Ok(mut state)=self.inner.state.lock() else{return};
+            if state.session_epoch!=Some(session)||!state.views.complete(epoch,line,translation){return}
+            state.caption=Some(state.views.render());
+            state.wake.clone()
+        };
+        if let Some(wake)=wake{wake()}
+    }
+
+    pub fn pending_caption(&self) -> Option<(u64,u64,String)> {
+        let mut state = self.inner.state.lock().ok()?;
+        let (context,sequence,_) = state.caption_position;
+        Some((context,sequence,state.pending_caption.take()?))
+    }
+
     pub fn take_caption(&self)->Option<String>{
         self.inner.state.lock().ok()?.caption.take()
     }
@@ -204,7 +233,9 @@ impl FrameMailbox {
         .validate(false)?;
         let mut state = self.inner.state.lock().map_err(|_| lock_error())?;
         state.session_epoch = Some(session_epoch);
+        state.views=Default::default();
         state.caption_position = (0,0,false);
+        state.pending_caption = None;
         state.caption = Some(String::new());
         state.gpu_committed = false;
         state.scene_output = false;
@@ -374,7 +405,8 @@ impl FrameMailbox {
         if state.session_epoch == Some(session_epoch) {
             state.frame = None;
             state.session_epoch = None;
-            state.caption = Some(String::new());
+            state.pending_caption = None;
+        state.caption = Some(String::new());
             state.gpu_committed = false;
             state.scene_output = false;
             state.displayed = None;
@@ -405,6 +437,21 @@ fn lock_error() -> shinki_emu_manager_core::model::FamilyError {
     )
 }
 
+unsafe extern "C" fn view<const COMMIT:bool>(
+    context:*mut std::ffi::c_void,session:u64,epoch:u64,sequence:u64,
+    payload:shinki_emu_abi::Bytes,_:shinki_emu_abi::Bytes,
+){
+    let Some(inner)=(unsafe{context.cast::<FrameMailboxInner>().as_ref()}) else{return};
+    let Ok(json)=(unsafe{payload.text(65536)}) else{return};
+    let wake={
+        let Ok(mut state)=inner.state.lock() else{return};
+        if state.session_epoch!=Some(session)||!state.views.present(epoch,sequence,COMMIT,json){return}
+        state.caption=Some(state.views.render());
+        state.wake.clone()
+    };
+    if let Some(wake)=wake{wake()}
+}
+
 unsafe extern "C" fn caption<const COMMIT:bool>(
     context:*mut std::ffi::c_void,session:u64,epoch:u64,sequence:u64,
     source:shinki_emu_abi::Bytes,translated:shinki_emu_abi::Bytes,
@@ -415,6 +462,9 @@ unsafe extern "C" fn caption<const COMMIT:bool>(
         let Ok(mut state)=inner.state.lock() else{return};
         let pos=(epoch,sequence,COMMIT);
         if state.session_epoch!=Some(session)||pos<state.caption_position{return}
+        if pos != state.caption_position || !translation.is_empty() || text.is_empty() {
+            state.pending_caption = (COMMIT && !text.is_empty() && translation.is_empty()).then(||text.to_owned());
+        }
         state.caption_position=pos;
         state.caption=Some(if text.is_empty()||translation.is_empty()||text==translation{text.to_owned()}else{format!("{text}\n{translation}")});
         state.wake.clone()
@@ -429,6 +479,8 @@ fn caption_watermark_survives_consumption_and_reopen(){
     let sink=m.caption_service();
     unsafe{sink.publish.unwrap()(sink.context,5,1,8,Bytes::from_static(b"line"),Bytes::EMPTY)};
     assert_eq!(m.take_caption().as_deref(),Some("line"));
+    assert_eq!(m.pending_caption(),Some((1,8,"line".to_owned())));
+    assert!(m.pending_caption().is_none());
     unsafe{sink.preview.unwrap()(sink.context,5,1,8,Bytes::from_static(b"old"),Bytes::EMPTY)};
     assert!(m.take_caption().is_none());
     m.activate(6).unwrap();

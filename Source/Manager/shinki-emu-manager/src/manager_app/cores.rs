@@ -275,6 +275,7 @@ fn extension_label(extension: FamilyExtension) -> &'static str {
         FamilyExtension::SessionMenu => tr!("会话菜单"),
         FamilyExtension::ConfigPaths => tr!("配置路径校验"),
         FamilyExtension::PatchTransform => tr!("离线补丁转换"),
+        FamilyExtension::Gamepad => tr!("手柄"),
         FamilyExtension::InputPointerCancel => tr!("指针取消输入"),
         FamilyExtension::AndroidContext => tr!("Android 上下文"),
         FamilyExtension::AudioOutput => tr!("宿主音频输出"),

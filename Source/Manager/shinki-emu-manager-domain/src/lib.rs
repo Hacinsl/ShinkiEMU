@@ -346,3 +346,7 @@ pub fn library_row(
         .unwrap_or_default();
     (card, stats.total_duration_ms, stats.last_played_unix_ms)
 }
+
+pub mod plugin_settings;
+
+pub use shinki_emu_manager_core::captions;

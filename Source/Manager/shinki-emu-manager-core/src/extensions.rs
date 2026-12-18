@@ -38,6 +38,8 @@ pub struct LocalExtension {
     pub configuration: serde_json::Value,
     pub source: String,
     #[serde(default)]
+    pub provides: BTreeMap<String, String>,
+    #[serde(default)]
     pub generation: u64,
     #[serde(default)]
     pub resources: BTreeMap<String, String>,
@@ -54,6 +56,8 @@ struct Manifest {
     id: String,
     api: u32,
     entry: String,
+    #[serde(default)]
+    provides: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +137,7 @@ impl LocalExtension {
             return Err("SHINKI_EMU_EXTENSION_DIGEST".into());
         }
         let mut resources = BTreeMap::new();
+        let mut provides = BTreeMap::new();
         let source = if bytes.starts_with(b"PK\x03\x04") {
             let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
             if zip.len() > 128 {
@@ -169,8 +174,24 @@ impl LocalExtension {
                     .ok_or("SHINKI_EMU_EXTENSION_MANIFEST")?,
             )
             .map_err(|e| e.to_string())?;
-            if manifest.id != id || manifest.api != 1 || !manifest.entry.ends_with(".luau") {
+            if manifest.id != id
+                || !matches!(manifest.api, 1 | 2)
+                || (manifest.api == 1 && !manifest.provides.is_empty())
+                || !manifest.entry.ends_with(".luau")
+            {
                 return Err("SHINKI_EMU_EXTENSION_MANIFEST".into());
+            }
+            for (service, handler) in manifest.provides {
+                if service.is_empty()
+                    || service.len() > 128
+                    || handler.is_empty()
+                    || handler.len() > 128
+                    || handler == "on_text"
+                    || handler == "on_open"
+                {
+                    return Err("SHINKI_EMU_EXTENSION_SERVICE".into());
+                }
+                provides.insert(service, handler);
             }
             resources
                 .remove(&manifest.entry)
@@ -198,6 +219,7 @@ impl LocalExtension {
             record: None,
             id: id.into(),
             source,
+            provides,
             sha256,
             resources,
             enabled: old.is_some_and(|v| v.enabled),
@@ -385,4 +407,115 @@ mod tests {
         assert!(!updated.active());
         assert!(store.list().unwrap()[0].active());
     }
+}
+
+pub const TEXT_SERVICE: &str = "shinki.emu.async_text@1";
+pub fn official_translation() -> LocalExtension {
+    LocalExtension {
+        id: "builtin-translation".into(),
+        enabled: true,
+        configuration: serde_json::json!({}),
+        source: include_str!("translation.luau").into(),
+        provides: [(TEXT_SERVICE.into(), "translate".into())].into(),
+        ..Default::default()
+    }
+}
+
+/// Static fields are inspected without executing an extension.
+#[derive(Deserialize, Debug)]
+pub struct Setting {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub default: serde_json::Value,
+    #[serde(default)]
+    pub options: Vec<Choice>,
+}
+#[derive(Deserialize, Debug)]
+pub struct Choice {
+    pub label: String,
+    pub value: String,
+}
+
+impl Setting {
+    fn parse(&self, raw: &str) -> Option<serde_json::Value> {
+        match self.kind.as_str() {
+            "bool" => Some(raw.parse::<bool>().ok()?.into()),
+            "enum" if self.options.iter().any(|c| c.value == raw) => Some(raw.into()),
+            "string" if raw.len() <= 4096 && !raw.contains('\0') => Some(raw.into()),
+            _ => None,
+        }
+    }
+}
+
+impl LocalExtension {
+    pub fn settings(&self) -> Vec<Setting> {
+        let Some(body) = self.resources.get("settings.json") else {
+            return vec![];
+        };
+        let Ok(fields) = serde_json::from_str::<Vec<Setting>>(body) else {
+            return vec![];
+        };
+        fields
+            .into_iter()
+            .take(64)
+            .filter(|f| {
+                validate_id(&f.id).is_ok()
+                    && f.options.len() <= 128
+                    && f.label.len() <= 256
+                    && f.description.len() <= 2048
+                    && f.parse(f.default.as_str().unwrap_or(&f.default.to_string()))
+                        .as_ref()
+                        == Some(&f.default)
+            })
+            .collect()
+    }
+    pub fn effective_configuration(&self) -> serde_json::Value {
+        let mut config = self.configuration.clone();
+        for f in self.settings() {
+            if config.get(&f.id).is_none() {
+                config[f.id] = f.default;
+            }
+        }
+        config
+    }
+    pub fn change_setting(&mut self, key: &str, raw: Option<&str>) -> Result<(), String> {
+        let field = self
+            .settings()
+            .into_iter()
+            .find(|f| f.id == key)
+            .ok_or("unknown extension field")?;
+        let mut next = self.configuration.clone();
+        let table = next.as_object_mut().ok_or("invalid extension settings")?;
+        if let Some(value) = raw {
+            table.insert(
+                key.into(),
+                field.parse(value).ok_or("invalid extension value")?,
+            );
+        } else {
+            table.remove(key);
+        }
+        if serde_json::to_vec(&next).map_err(|e| e.to_string())?.len() > 16384 {
+            return Err("extension settings too large".into());
+        }
+        self.configuration = next;
+        Ok(())
+    }
+}
+
+#[test]
+fn declarative_settings_validate_and_reset_without_running_luau() {
+    let mut ext=LocalExtension{source:"error('must not run')".into(),
+        configuration:serde_json::json!({}),resources:[("settings.json".into(),r#"[{"type":"bool","id":"names","label":"Names","default":true},{"type":"enum","id":"mode","label":"Style","default":"short","options":[{"value":"short","label":"Brief"}]}]"#.into())].into(),..Default::default()};
+    assert_eq!(ext.effective_configuration()["names"],true);
+    ext.change_setting("names",Some("false")).unwrap();
+    assert_eq!(ext.effective_configuration()["names"],false);
+    assert!(ext.change_setting("mode",Some("unknown")).is_err());
+    assert!(ext.change_setting("unknown",Some("1")).is_err());
+    ext.change_setting("names",None).unwrap();
+    assert_eq!(ext.effective_configuration()["names"],true);
+    assert!(ext.configuration.get("names").is_none());
 }

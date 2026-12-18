@@ -430,7 +430,7 @@ impl ShinkiEmuManagerController {
             #[cfg(target_os = "android")]
             deferred_game_launch: None,
             host_wake: None,
-            physical_keys: Vec::new(),
+            physical_keys: Default::default(),
             metadata_catalog,
             metadata_sync: metadata_sync::SyncState {
                 record: metadata_sync_record,

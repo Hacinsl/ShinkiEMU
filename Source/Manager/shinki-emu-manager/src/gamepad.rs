@@ -259,12 +259,23 @@ fn process_gamepad_event(
     output: &mut Vec<GameInput>,
 ) {
     use gilrs::{Axis, EventType};
+    let mut raw=|control:u32,value:f32|{
+        if value.is_finite(){
+            output.push(GameInput{control:format!("raw.{control}"),pressed:value!=0.,value:value.clamp(-1.,1.),button:None});
+        }
+    };
     match event.event {
+        EventType::Disconnected=>{
+            for id in 0..20{raw(id,0.)}
+        }
+        EventType::AxisChanged(Axis::RightStickX,value,_)=>raw(18,value),
+        EventType::AxisChanged(Axis::RightStickY,value,_)=>raw(19,-value),
         EventType::ButtonPressed(button, _) | EventType::ButtonReleased(button, _) => {
             let Some(input) = pad_button(button) else {
                 return;
             };
             let pressed = matches!(event.event, EventType::ButtonPressed(..));
+            if let Some(index)=input.port_index(){raw(index,if pressed {1.}else{0.});}
             // Unbound buttons still reach the session menu; an empty control skips the game.
             output.push(GameInput {
                 control: mapping.gamepad.get(&input).cloned().unwrap_or_default(),
@@ -274,11 +285,13 @@ fn process_gamepad_event(
             });
         }
         EventType::AxisChanged(Axis::LeftStickX, value, _) => {
+            raw(16,value);
             let negative = mapping.gamepad.get(&GamepadInput::LeftStickLeft).cloned();
             let positive = mapping.gamepad.get(&GamepadInput::LeftStickRight).cloned();
             left_x.update(value, negative, positive, output);
         }
         EventType::AxisChanged(Axis::LeftStickY, value, _) => {
+            raw(17,-value);
             let negative = mapping.gamepad.get(&GamepadInput::LeftStickDown).cloned();
             let positive = mapping.gamepad.get(&GamepadInput::LeftStickUp).cloned();
             left_y.update(value, negative, positive, output);

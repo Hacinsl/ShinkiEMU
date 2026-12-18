@@ -139,7 +139,7 @@ struct ShinkiEmuManagerController {
     #[cfg(target_os = "android")]
     deferred_game_launch: Option<String>,
     host_wake: Option<HostWake>,
-    physical_keys: Vec<KeyCode>,
+    physical_keys: shinki_emu_manager_domain::pad::KeyHolds<input::Source,KeyCode>,
     metadata_catalog: Option<metadata_cache::MetadataCatalog>,
     metadata_sync: metadata_sync::SyncState,
     pinned_releases: BTreeMap<String, GameRelease>,

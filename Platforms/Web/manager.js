@@ -1,5 +1,6 @@
 import init, {
   boot,
+  plugin_fields,
   game_failure,
   remember_removed,
   apply_receipt,
@@ -595,6 +596,16 @@ async function action(type, id) {
         a.language === 'system' ? navigator.language : a.language
       ).split('-')[0]
       updateTheme()
+      return
+    }
+    case 'extension-setting': {
+      const [key,value,reset]=JSON.parse(id)
+      const storage='luau-extensions-v1'
+      if(!key)plugin_fields(JSON.stringify(await state(storage)??[]),'','',false)
+      else await editRows(storage, entries=>{
+        const cfg=plugin_fields(JSON.stringify(entries),key,value,reset)
+        entries.find(e=>e.id===key.split('/')[0]).configuration=JSON.parse(cfg)
+      })
       return
     }
     case 'mapping':

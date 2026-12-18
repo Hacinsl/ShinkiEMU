@@ -211,6 +211,7 @@ impl TranslationSegment {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TranslationRequest {
+    pub structured: bool,
     pub current: TranslationSegment,
     pub recent: Vec<TranslationSegment>,
 }
@@ -218,6 +219,7 @@ pub struct TranslationRequest {
 impl TranslationRequest {
     pub fn plain(current: impl Into<String>, recent: impl IntoIterator<Item = String>) -> Self {
         Self {
+            structured: false,
             current: TranslationSegment::new(current),
             recent: recent.into_iter().map(TranslationSegment::new).collect(),
         }
@@ -225,6 +227,9 @@ impl TranslationRequest {
 
     pub fn validate(&self) -> Result<(), TranslationError> {
         self.current.validate("current text")?;
+        if self.structured {
+            crate::batch::narrative(&self.current.text)?;
+        }
         if self.current.rendered().chars().count() > MAX_CONTEXT_CHARS {
             return Err(TranslationError::ContextLimit);
         }

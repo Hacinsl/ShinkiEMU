@@ -1,3 +1,4 @@
+import { ConfigFieldList } from "../../components/config-field.slint";
 import { MaterialPalette, MaterialText, MaterialTypography, TextField, TextButton, FilledButton, TonalButton, IconButton, Icon, ScrollView } from "@material";
 import { TextEdit } from "std-widgets.slint";
 import { App, Network, Settings, TranslationForm, TranslationProvider, ProviderEditor } from "../../globals.slint";
@@ -212,6 +213,7 @@ component ProviderCard {
 }
 
 export component TranslationSection {
+    init => { Settings.extension-setting("", "", false); }
     in property <bool> show-title;
 
     property <bool> has-providers: Settings.translation-providers.length > 0;
@@ -224,6 +226,13 @@ export component TranslationSection {
         title: @tr("实时翻译");
         show-title: root.show-title;
 
+        if Settings.extension-fields.length > 0 : SettingGroup {
+            ConfigFieldList {
+                fields: Settings.extension-fields;
+                changed(k,v) => { Settings.extension-setting(k,v,false); }
+                reset(k) => { Settings.extension-setting(k,"",true); }
+            }
+        }
         if root.has-providers : SettingGroup {
             SwitchRow {
                 label: @tr("启用实时翻译");

@@ -59,6 +59,14 @@
       padding: env(safe-area-inset-top) env(safe-area-inset-right)
         env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
+    #touch-layer { position:absolute; inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); pointer-events:none }
+    #touch-layer.editing,#touch-layer button {pointer-events:auto;touch-action:none}
+    #touch-layer.editing {background:#0005}
+    #touch-layer button {color:white;background:#243652;border:1px solid #94badc;border-radius:12px;min-height:42px;min-width:42px;user-select:none}
+    #touch-layer button.selected {outline:2px solid #7ad9ff}
+    #touch-layer .virtual {position:absolute;border-radius:50%;font:600 16px system-ui}
+    #touch-layer .virtual:active {background:#1979a7}
+    #touch-layer .tools {display:flex;position:absolute;top:6px;left:50%;transform:translateX(-50%);gap:4px}
     #screen {
       min-width: 0;
       min-height: 0;
@@ -242,8 +250,10 @@
   <div id="stage" hidden>
     <canvas id="screen" tabindex="0"></canvas>
     <canvas id="effect" hidden></canvas>
+    <div id="touch-layer"></div>
     <span id="perf"></span>
     <div id="tools">
+      <button id="layout" aria-label="编辑按键布局">XY</button>
       <button id="translate" aria-label="Translate">文</button>
       <button id="full" aria-label="Fullscreen">⛶</button>
       <button id="pause" aria-label="游戏菜单 / Game menu">☰</button>

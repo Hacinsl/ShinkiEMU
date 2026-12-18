@@ -240,6 +240,8 @@ pub async fn translate_segment(
     text: &str,
     context: &str,
     automatic: bool,
+    speaker:Option<String>,
+    structured:bool,
 ) -> Result<String, JsValue> {
     let epoch = GENERATION.get();
     let v = if automatic {
@@ -256,14 +258,19 @@ pub async fn translate_segment(
         .ok_or("SHINKI_EMU_TRANSLATION_PROFILE_REQUIRED")?
         .profile;
     let recent: Vec<String> = serde_json::from_str(context).map_err(|_| "Invalid context")?;
-    let req = TranslationRequest::plain(text, recent);
+    let mut req = TranslationRequest::plain(text, recent);
+    req.current.speaker=speaker;
+    req.structured=structured;
     let secret = v.keys.resolve(&profile.secret_reference)?;
     let call = api::translation_call(profile, &secret, &req).map_err(|e| e.to_string())?;
     let response = request(call, profile.timeout_ms).await?;
     if epoch != GENERATION.get() {
         return Err("Vault locked".into());
     }
-    api::parse_translation(profile, &response).map_err(|e| e.to_string().into())
+    let translated=api::parse_translation(profile,&response).map_err(|e|e.to_string())?;
+    if structured{
+        Ok(api::batch::decode_batch(text,&translated).map_err(|e|e.to_string())?.to_string())
+    }else{Ok(translated)}
 }
 #[wasm_bindgen]
 pub async fn collection(
@@ -689,3 +696,20 @@ impl FileDigest {
         hex::encode(self.0.finalize())
     }
 }
+
+thread_local! {static CAPTIONS:RefCell<captions::Captions>=Default::default();}
+#[wasm_bindgen]
+pub fn caption_view(epoch:u64,seq:u64,stable:bool,data:&str)->Option<String>{
+    CAPTIONS.with_borrow_mut(|book|{
+        if !book.present(epoch,seq,stable,data){return None}
+        let work=book.take_work();
+        Some(json!({"text":book.render(),"work":work.iter().map(|(_,history,line)|json!({"history":history,"line":line})).collect::<Vec<_>>()}).to_string())
+    })
+}
+#[wasm_bindgen]
+pub fn caption_result(epoch:u64,line:&str,text:Option<String>)->Option<String>{
+    let line=serde_json::from_str(line).ok()?;
+    CAPTIONS.with_borrow_mut(|book|book.complete(epoch,&line,text).then(||book.render()))
+}
+#[wasm_bindgen]
+pub fn caption_reset(){CAPTIONS.set(Default::default())}

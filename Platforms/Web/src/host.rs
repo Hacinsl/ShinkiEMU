@@ -63,6 +63,17 @@ pub fn settings(
             .filter(|m| m.validate().is_ok())
             .unwrap_or_default(),
     );
+    window.global::<Settings>().on_extension_setting(|name,raw,reset|{
+        shinki("extension-setting",&json!([name.as_str(),raw.as_str(),reset]).to_string());
+    });
+    pad::bind_overlay(window,MAPPING.with_borrow(Clone::clone),|keys|{
+        let mut next=MAPPING.with_borrow(Clone::clone);
+        next.overlay=keys;
+        if next.validate().is_ok(){
+            shinki("mapping",&json!(next).to_string());
+            MAPPING.set(next);
+        }
+    });
 }
 
 pub(super) fn change(update: impl FnOnce(&mut InputMapping) -> Result<(), String>) {
@@ -117,20 +128,15 @@ pub fn capture_key(key: &str) -> bool {
     })
 }
 #[wasm_bindgen]
-pub fn sample_pad(buttons: u32, x: f32, y: f32) -> Option<String> {
+pub fn sample_pad(buttons: u32, x: f32, y: f32, direct:bool) -> Option<String> {
     PAD.with_borrow_mut(|p| {
         let pad = p.get_or_insert_with(|| pad::StandardPad::new(MAPPING.with_borrow(Clone::clone)));
         let events = pad.sample(buttons, x, y);
-        (!events.is_empty()).then(|| {
-            json!(
-                events
-                    .iter()
-                    .filter(|e| !e.control.is_empty())
-                    .map(|e| (&e.control, e.pressed))
-                    .collect::<Vec<_>>()
-            )
-            .to_string()
-        })
+        if direct && pad.direct_pad(){
+            let raw=events.iter().filter_map(|e|Some((e.button?.port_index()?,e.pressed))).collect::<Vec<_>>();
+            return Some(json!({"raw":raw}).to_string());
+        }
+        (!events.is_empty()).then(||json!(events.iter().filter(|e|!e.control.is_empty()).map(|e|(&e.control,e.pressed,e.button.map(|b|b.as_str()))).collect::<Vec<_>>()).to_string())
     })
 }
 fn parse(data: &str) -> Result<Value, JsValue> {
@@ -346,4 +352,42 @@ pub fn menu_pad(buttons: u32) {
         }
         w.window().request_redraw();
     })
+}
+
+/// The player canvas is a separate DOM layer. Keep edits in the common
+/// Manager model while forwarding each contact independently.
+#[wasm_bindgen]
+pub fn overlay_edit(index:i32,operation:&str,x:f32,y:f32)->String {
+    use slint::Model;
+    WINDOW.with(|cell|{
+        let Some(adapter)=cell.get() else{return "[]".into()};
+        let session=adapter.window().global::<Session>();
+        if !operation.is_empty(){session.invoke_edit_key(index,operation.into(),x,y);}
+        let keys:Vec<_>=session.get_virtual_keys().iter().map(|key|json!({
+            "command":key.command.as_str(),"label":key.label.as_str(),"x":key.x,"y":key.y,
+            "size":key.size,"opacity":key.opacity
+        })).collect();
+        json!(keys).to_string()
+    })
+}
+
+thread_local! {static HOLDS:RefCell<pad::KeyHolds<String,u32>>=Default::default();}
+#[wasm_bindgen]
+pub fn virtual_edge(source:String,code:u32,pressed:bool)->u32{
+    HOLDS.with_borrow_mut(|keys|keys.transition(source,code,pressed).unwrap_or(0))
+}
+#[wasm_bindgen]
+pub fn reset_virtual_keys()->Vec<u32>{
+    HOLDS.with_borrow_mut(|keys|{let released=keys.targets();keys.clear();released})
+}
+
+#[wasm_bindgen]
+pub fn plugin_fields(data:&str,key:&str,value:&str,reset:bool)->Result<String,JsValue>{
+    let mut entries:Vec<plugin_settings::LocalExtension>=serde_json::from_str(data).map_err(|e|e.to_string())?;
+    let result=if key.is_empty(){String::new()}else{
+        let i=plugin_settings::change(&mut entries,key,(!reset).then_some(value))?;
+        entries[i].configuration.to_string()
+    };
+    WINDOW.with(|cell|if let Some(adapter)=cell.get(){plugin_settings::present(adapter.window(),&entries)});
+    Ok(result)
 }

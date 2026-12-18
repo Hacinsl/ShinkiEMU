@@ -89,6 +89,10 @@ pub struct StandardPad {
     buttons: [bool; 16],
 }
 impl StandardPad {
+    pub fn direct_pad(&self) -> bool {
+        self.mapping.direct_pad()
+    }
+
     pub fn new(mapping: InputMapping) -> Self {
         let (press, release) = mapping.deadzone.thresholds();
         Self {
@@ -326,4 +330,195 @@ pub fn dispatch_menu_keys(
             slint::platform::WindowEvent::KeyReleased { text }
         });
     }
+}
+
+/// Editing and placement are shared by all Slint hosts.
+pub fn bind_overlay(
+    w: &shinki_emu_manager_ui_slint::ManagerWindow,
+    mapping: InputMapping,
+    save: impl Fn(Vec<shinki_emu_manager_core::OverlayBinding>) + 'static,
+) {
+    use shinki_emu_manager_core::OverlayBinding;
+    use shinki_emu_manager_ui_slint::{Session, VirtualKey};
+    use slint::{ComponentHandle, Model, VecModel};
+    use std::rc::Rc;
+    const BINDINGS: &[(&str, &str)] = &[
+        ("x", "X"),
+        ("y", "Y"),
+        ("z", "Z"),
+        ("a", "A"),
+        ("s", "S"),
+        ("q", "L"),
+        ("e", "R"),
+        ("enter", "↵"),
+        ("escape", "Esc"),
+        ("space", "␣"),
+        ("arrow_up", "↑"),
+        ("arrow_down", "↓"),
+        ("arrow_left", "←"),
+        ("arrow_right", "→"),
+        ("stick.left", "◎"),
+    ];
+
+    let keys = Rc::new(VecModel::<VirtualKey>::default());
+    for key in mapping.overlay {
+        let label = if key.command == "gesture.menu" {
+            "↑ ☰"
+        } else {
+            BINDINGS
+                .iter()
+                .find(|(id, _)| *id == key.command)
+                .map_or(key.command.as_str(), |(_, label)| *label)
+        };
+        keys.push(VirtualKey {
+            command: key.command.as_str().into(),
+            label: label.into(),
+            x: key.x,
+            y: key.y,
+            size: key.size,
+            opacity: key.opacity,
+        });
+    }
+    let timer = slint::Timer::default();
+    let save = Rc::new(save);
+    let session = w.global::<Session>();
+    session.set_virtual_keys(keys.clone().into());
+    session.on_edit_key(move |index, op, x, y| {
+        let current = keys.clone();
+        let write = save.clone();
+        let persist = move || {
+            write(
+                current
+                    .iter()
+                    .map(|k| OverlayBinding {
+                        command: k.command.to_string(),
+                        x: k.x,
+                        y: k.y,
+                        size: k.size,
+                        opacity: k.opacity,
+                    })
+                    .collect(),
+            );
+        };
+        if op == "save" {
+            timer.stop();
+            persist();
+            return;
+        }
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(180),
+            persist,
+        );
+        let index = index as usize;
+        if matches!(op.as_str(), "add" | "gesture" | "stick") {
+            let count = keys.row_count();
+            if count >= 32 {
+                return;
+            }
+            let (command, label) = if op == "gesture" {
+                ("gesture.menu", "↑ ☰")
+            } else if op == "stick" {
+                ("stick.left", "◎")
+            } else {
+                BINDINGS[count % BINDINGS.len()]
+            };
+            keys.push(VirtualKey {
+                command: command.into(),
+                label: label.into(),
+                x: 0.2 + 0.2 * (count % 4) as f32,
+                y: 0.35 + 0.15 * ((count / 4) % 3) as f32,
+                size: if op == "stick" { 112. } else { 60. },
+                opacity: 0.85,
+            });
+            return;
+        }
+        if index >= keys.row_count() {
+            return;
+        }
+        let Some(mut key) = keys.row_data(index) else {
+            return;
+        };
+        match op.as_str() {
+            "delete" => {
+                keys.remove(index);
+                return;
+            }
+            "move" if x.is_finite() && y.is_finite() => {
+                key.x = x.clamp(0., 1.);
+                key.y = y.clamp(0., 1.)
+            }
+            "size" => {
+                key.size = if key.size >= 108. {
+                    44.
+                } else {
+                    key.size + 16.
+                }
+            }
+            "opacity" => {
+                key.opacity = if key.opacity < 0.4 {
+                    1.
+                } else {
+                    key.opacity - 0.2
+                }
+            }
+            "next" => {
+                let i = BINDINGS
+                    .iter()
+                    .position(|(id, _)| *id == key.command.as_str())
+                    .map_or(0, |i| (i + 1) % BINDINGS.len());
+                key.command = BINDINGS[i].0.into();
+                key.label = BINDINGS[i].1.into()
+            }
+            _ => return,
+        }
+        keys.set_row_data(index, key);
+    });
+}
+
+/// Fan-in for keyboard, controller and virtual inputs. A release follows the
+/// binding captured on press even when the user has remapped it since then.
+pub struct KeyHolds<S, K>(Vec<(S, K)>);
+impl<S, K> Default for KeyHolds<S, K> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+impl<S: PartialEq, K: Copy + PartialEq> KeyHolds<S, K> {
+    pub fn transition(&mut self, source: S, key: K, pressed: bool) -> Option<K> {
+        let index = self.0.iter().position(|(s, _)| s == &source);
+        if pressed {
+            if index.is_some() {
+                return None;
+            }
+            let held = self.0.iter().any(|(_, k)| *k == key);
+            self.0.push((source, key));
+            (!held).then_some(key)
+        } else {
+            let (_, target) = self.0.swap_remove(index?);
+            (!self.0.iter().any(|(_, k)| *k == target)).then_some(target)
+        }
+    }
+    pub fn clear(&mut self) {
+        self.0.clear()
+    }
+    pub fn targets(&self) -> Vec<K> {
+        let mut out = Vec::new();
+        for (_, key) in &self.0 {
+            if !out.contains(key) {
+                out.push(*key)
+            }
+        }
+        out
+    }
+}
+#[test]
+fn releasing_one_source_keeps_the_other_held() {
+    let mut h = KeyHolds::default();
+    assert_eq!(h.transition("physical", 1, true), Some(1));
+    assert_eq!(h.transition("virtual", 1, true), None);
+    assert_eq!(h.transition("virtual", 2, true), None);
+    assert_eq!(h.transition("physical", 1, false), None);
+    assert_eq!(h.transition("virtual", 2, false), Some(1));
+    assert!(h.targets().is_empty());
 }

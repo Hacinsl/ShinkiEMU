@@ -486,6 +486,8 @@ export struct Excluded {
 }
 
 export global Settings {
+    in-out property <[ConfigField]> extension-fields;
+    callback extension-setting(string,string,bool);
     in property <string> scan-depth: "5";
     callback scan-depth-changed(string);
     in property <string> graphics-backend-active;
@@ -898,7 +900,19 @@ export struct EngineAction {
     icon: string,
 }
 
+export struct VirtualKey {
+    command: string,
+    label: string,
+    x: float,
+    y: float,
+    size: float,
+    opacity: float,
+}
+
 export global Session {
+    in-out property <[VirtualKey]> virtual-keys;
+    callback edit-key(int, string, float, float);
+
     in-out property <string> caption;
     in-out property <bool> active;
     in property <bool> android-game-window;

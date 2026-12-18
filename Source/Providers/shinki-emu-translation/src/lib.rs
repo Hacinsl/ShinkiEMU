@@ -18,6 +18,7 @@ pub const DEFAULT_CACHE_ENTRIES: usize = 128;
 pub const DEFAULT_CACHE_CHARS: usize = 256_000;
 pub const MAX_RESPONSE_BYTES: usize = 1_048_576;
 
+pub mod batch;
 #[cfg(not(target_arch = "wasm32"))]
 mod cache;
 mod model;
@@ -163,6 +164,7 @@ mod tests {
     #[test]
     fn request_keeps_newest_segments_within_profile_limit() {
         let mut request = TranslationRequest {
+            structured: false,
             current: TranslationSegment {
                 text: "现在".into(),
                 speaker: Some("Alice".into()),
@@ -204,6 +206,7 @@ mod tests {
     #[test]
     fn context_chars_limit_drops_older_segments() {
         let request = TranslationRequest {
+            structured: false,
             current: TranslationSegment::new("now"),
             recent: vec![
                 TranslationSegment::new("a".repeat(600)),

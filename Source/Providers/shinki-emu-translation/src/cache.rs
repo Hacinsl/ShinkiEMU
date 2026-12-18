@@ -155,13 +155,14 @@ impl<R: SecretResolver + ?Sized> TranslationSession<R> {
         request: &TranslationRequest,
         expected_generation: u64,
     ) -> Result<TranslationResult, TranslationError> {
-        request.validate()?;
+        // Include the effective context, speaker, reading and style.
+        let prompt = crate::build_prompt(self.profile(), request)?;
         {
             let state = self.state.lock().expect("translation cache mutex poisoned");
             if state.generation != expected_generation {
                 return Err(TranslationError::SessionReset);
             }
-            if let Some(translated) = state.cache.get(&request.current.text) {
+            if let Some(translated) = state.cache.get(&prompt) {
                 return Ok(TranslationResult {
                     translated: translated.to_owned(),
                     provider_identity: self.provider.provider_identity(),
@@ -176,9 +177,7 @@ impl<R: SecretResolver + ?Sized> TranslationSession<R> {
         if state.generation != expected_generation {
             return Err(TranslationError::SessionReset);
         }
-        state
-            .cache
-            .insert(request.current.text.clone(), result.translated.clone());
+        state.cache.insert(prompt, result.translated.clone());
         Ok(result)
     }
 

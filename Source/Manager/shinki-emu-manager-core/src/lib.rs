@@ -12,6 +12,7 @@ pub use records::{PlaySessionEndReason, PlaySessionRecord};
 
 pub use records::{GameRecord, PlayStats};
 mod appearance;
+pub mod captions;
 pub mod extensions;
 #[cfg(feature="luau")]
 pub mod luau;
@@ -39,7 +40,7 @@ pub use filter_settings::{
     FilterSettings, FilterStage,
 };
 pub use input_mapping::{
-    GamepadDeadzone, GamepadInput, InputMapping, default_vn_preset, input_key_code, input_key_name,
+    GamepadDeadzone, GamepadInput, InputMapping, OverlayBinding, default_vn_preset, input_key_code, input_key_name,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use library::{ExcludedGame, GameRelease, Library, LibraryError, LibraryRoot, LibrarySnapshot};

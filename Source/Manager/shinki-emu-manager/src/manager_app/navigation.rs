@@ -139,11 +139,8 @@ impl ShinkiEmuManagerController {
         }
         let epoch = shinki_emu_manager_core::model::allocate_session_epoch()
             .map_err(|error| error.to_string())?;
-        let profile = if descriptor
-            .has_capability(shinki_emu_probe::family::FamilyCapability::TextReplacement)
-        {
-            self.launch_translation_profile()?
-        }else{None};
+        // Caption-only cores can use the same provider without gaining writeback.
+        let profile = self.launch_translation_profile()?;
         let text = {
             let extensions =
                 shinki_emu_manager_core::extensions::ExtensionStore::new(&self.data_dir).list()?;
@@ -200,6 +197,7 @@ impl ShinkiEmuManagerController {
             .activate(epoch)
             .map_err(|error| error.to_string())?;
         let extensions = self.registry.extensions(&candidate.plugin_id);
+        let direct_pad = session_mapping.direct_pad() && extensions.contains(&shinki_emu_probe::family::FamilyExtension::Gamepad);
         let frame_pacing =
             extensions.contains(&shinki_emu_probe::family::FamilyExtension::FramePacing);
         let adaptive_extent = preference == shinki_emu_manager_core::RenderPreference::Adaptive
@@ -229,6 +227,7 @@ impl ShinkiEmuManagerController {
         self.pending_events.clear();
         let mut active = owner::ActiveSessionView::opening(epoch, case_id.into());
         active.frame_pacing = frame_pacing;
+        active.direct_pad=direct_pad;
         active.adaptive_extent = adaptive_extent;
         self.active = Some(active);
         if !retired_path_reported {
