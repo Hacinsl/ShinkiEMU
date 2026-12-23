@@ -270,8 +270,13 @@ fn run(arguments: Arguments, manager: bool) -> Result<RunReport> {
     let private = tempfile::Builder::new()
         .prefix("shinki-headless-")
         .tempdir()?;
-    let game = private.path().join("game");
-    files::copy_game(&arguments.game_dir, &game)?;
+    let game = if std::env::var_os("SHINKI_HEADLESS_DIRECT_GAME").is_some() {
+        arguments.game_dir.clone()
+    } else {
+        let game = private.path().join("game");
+        files::copy_game(&arguments.game_dir, &game)?;
+        game
+    };
     let detected = if manager {
         use shinki_emu_probe::{detection::detect_game_directory, engine_families};
         let mut matches = detect_game_directory(&game, &NativeCancellation::new(0))
