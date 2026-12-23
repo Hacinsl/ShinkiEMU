@@ -130,6 +130,33 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.is_symlink()
 }
 
+
+pub(crate) fn merge_seed(source: &Path, destination: &Path) -> Result<()> {
+    if !source.is_dir() {
+        return Err(Error::Run("profile seed must be a directory".into()));
+    }
+    fs::create_dir_all(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let metadata = entry.metadata()?;
+        let to = destination.join(entry.file_name());
+        if is_link(&metadata) {
+            return Err(Error::Run("profile seed rejects symbolic links".into()));
+        }
+        if metadata.is_dir() {
+            merge_seed(&entry.path(), &to)?;
+        } else if metadata.is_file() {
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(entry.path(), &to)?;
+        } else {
+            return Err(Error::Run("profile seed contains a special file".into()));
+        }
+    }
+    Ok(())
+}
+
 fn copy_tree(source: &Path, destination: &Path) -> Result<()> {
     for entry in fs::read_dir(source)? {
         let entry = entry?;

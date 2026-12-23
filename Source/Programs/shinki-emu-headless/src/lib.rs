@@ -226,6 +226,9 @@ fn isolated_process(audio_device: Option<&str>) -> Result<std::process::ExitStat
         std::fs::create_dir(&path)?;
         command.env(variable, path);
     }
+    if let Some(seed) = std::env::var_os("SHINKI_HEADLESS_PROFILE_SEED") {
+        files::merge_seed(&PathBuf::from(seed), root.path())?;
+    }
     // Environment is set on the child before any core thread starts. No process-global
     // environment mutation races with native workers, and all managed storage is temporary.
     Ok(command.status()?)
