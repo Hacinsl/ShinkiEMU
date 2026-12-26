@@ -105,8 +105,7 @@ fn compatibility(
     fields: &BTreeMap<String, String>,
     number: u64,
     timestamp: i64,
-    check_plugin: impl Fn(&str) -> Result<()>,
-) -> Result<(String, Vec<u8>)> {
+) -> Result<CompatibilityEntry> {
     let entry = CompatibilityEntry {
         vn_id: required(fields, "VNDB vID")?,
         release_id: required(fields, "VNDB rID")?,
@@ -125,8 +124,7 @@ fn compatibility(
         updated_at_unix_ms: timestamp,
     };
     entry.validate()?;
-    check_plugin(&entry.emulator)?;
-    Ok((compat_path(&entry), pretty(&entry)?))
+    Ok(entry)
 }
 
 fn downloads(fields: &BTreeMap<String, String>) -> Result<Vec<PatchDownload>> {
@@ -316,8 +314,20 @@ pub(super) fn intake_with_root(
     };
     let (path, files) = match kind {
         IntakeKind::Compatibility => {
-            let (path, bytes) = compatibility(&fields, number, timestamp, check_plugin)?;
-            (path.clone(), BTreeMap::from([(path, bytes)]))
+            let entry = compatibility(&fields, number, timestamp)?;
+            let mut path = compat_path(&entry);
+            // Keep existing archive keys and Web reports on their original
+            // path. New native slots belong to the current release catalog.
+            if let Some(root) = root
+                && current_releases(root)?.matches(&entry)
+            {
+                if entry.platform != "web" && !root.join(&path).try_exists()? {
+                    path = report_path("catalog-v3", &entry);
+                }
+            } else {
+                check_plugin(&entry.emulator)?;
+            }
+            (path.clone(), BTreeMap::from([(path, pretty(&entry)?)]))
         }
         IntakeKind::Patch => {
             let files = patch(&fields, repo, number, check_plugin)?;
@@ -336,4 +346,3 @@ pub(super) fn intake_with_root(
     println!("{}", serde_json::to_string(&binding)?);
     Ok(())
 }
-

@@ -198,8 +198,25 @@ fn reviewed_producers(root: &Path) -> Result<BTreeMap<String, String>> {
 
 // V3 packages may introduce logical engines before a Manager release.
 // Resolve metadata references without adding new rows to the archived feed.
-fn current_release_ids(root: &Path) -> Result<BTreeSet<String>> {
-    let mut ids = BTreeSet::new();
+#[derive(Default)]
+struct CurrentReleases {
+    slots: BTreeMap<String, BTreeSet<(String, String)>>,
+}
+
+impl CurrentReleases {
+    fn matches(&self, entry: &CompatibilityEntry) -> bool {
+        let Some(version) = &entry.emulator_version else {
+            return false;
+        };
+        let target = format!("{}-{}", entry.platform, entry.architecture);
+        self.slots
+            .get(&entry.emulator)
+            .is_some_and(|slots| slots.contains(&(version.clone(), target)))
+    }
+}
+
+fn current_releases(root: &Path) -> Result<CurrentReleases> {
+    let mut current = CurrentReleases::default();
     let producers = reviewed_producers(root)?;
     for (path, row) in entries::<RuntimeRelease>(root, "engines/catalog-v3")? {
         let repo = producers
@@ -214,15 +231,20 @@ fn current_release_ids(root: &Path) -> Result<BTreeSet<String>> {
             ),
             "current release path/content mismatch: {path}"
         );
-        ids.insert(row.plugin_id);
-        ids.extend(
+        for id in std::iter::once(row.plugin_id).chain(
             row.runtime
                 .implementations
                 .into_iter()
                 .map(|item| item.plugin_id),
-        );
+        ) {
+            current
+                .slots
+                .entry(id)
+                .or_default()
+                .insert((row.version.clone(), row.platform.clone()));
+        }
     }
-    Ok(ids)
+    Ok(current)
 }
 
 fn runtime_catalog(root: &Path) -> Result<CoreRepository> {
@@ -343,8 +365,12 @@ fn entries<T: DeserializeOwned>(root: &Path, dir: &str) -> Result<Vec<(String, T
         .collect()
 }
 fn compat_path(e: &CompatibilityEntry) -> String {
+    report_path("entries", e)
+}
+
+fn report_path(collection: &str, e: &CompatibilityEntry) -> String {
     format!(
-        "compatibility/entries/{}/{}/{}/{}-{}-{}.json",
+        "compatibility/{collection}/{}/{}/{}/{}-{}-{}.json",
         e.vn_id, e.release_id, e.emulator, e.platform, e.architecture, e.variant
     )
 }
@@ -407,7 +433,28 @@ fn collect_snapshot(
         }
     }
     let inventory = publication_inventory()?;
-    let current_ids = current_release_ids(root)?;
+    let current = current_releases(root)?;
+    // The v3 publisher joins these reports to the native archive. Validate
+    // them here without adding any of their bytes to historical snapshots.
+    if schemas {
+        for (path, entry) in entries::<CompatibilityEntry>(root, "compatibility/catalog-v3")? {
+            entry.validate()?;
+            let variant = if entry.platform == "android" {
+                "device"
+            } else {
+                "desktop"
+            };
+            ensure!(
+                entry.platform != "web" && entry.variant == variant && current.matches(&entry),
+                "native report has no matching current release: {path}"
+            );
+            ensure!(
+                path == report_path("catalog-v3", &entry)
+                    && !root.join(compat_path(&entry)).try_exists()?,
+                "misplaced or duplicate native report: {path}"
+            );
+        }
+    }
     let runtime_ids: BTreeSet<&str> = runtime
         .entries
         .iter()
@@ -423,7 +470,9 @@ fn collect_snapshot(
     let check_plugin = |id: &str| -> Result<bool> {
         match inventory.core_for_plugin(id) {
             Ok(_) => Ok(true),
-            Err(_) if runtime_ids.contains(id) || current_ids.contains(id) => Ok(publish_runtime),
+            Err(_) if runtime_ids.contains(id) || current.slots.contains_key(id) => {
+                Ok(publish_runtime)
+            }
             Err(error) => Err(error),
         }
     };
@@ -799,30 +848,63 @@ mod tests {
         let temp = crate::temporary::directory().unwrap();
         let base = temp.path();
         root(base);
-        let path = base.join("engines/catalog-v3/demo.engine/windows-x86_64/1.0.0.json");
+        let path = base.join("engines/catalog-v3/demo.engine/windows-x86_64/0.1.0.json");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let repo = "https://github.com/Project-Shinkirou/demo";
         let release = json!({
-            "plugin_id":"demo.engine", "version":"1.0.0", "abi":"shinki.emu.native.c.v4",
-            "platform":"windows-x86_64","url":format!("{repo}/releases/download/1.0.0/demo.zip"),
-            "repo":repo,"size":1,"sha256":"a".repeat(64),"license":"MIT","release_tag":"1.0.0",
+            "plugin_id":"demo.engine", "version":"0.1.0", "abi":"shinki.emu.native.c.v4",
+            "platform":"windows-x86_64","url":format!("{repo}/releases/download/0.1.0/demo.zip"),
+            "repo":repo,"size":1,"sha256":"a".repeat(64),"license":"MIT","release_tag":"0.1.0",
             "runtime":{"display_name":"Demo","target":"x86_64-pc-windows-msvc","android_context":"optional",
                        "implementations":[{"plugin_id":"demo.child","family_id":"demo"}]}
         });
         fs::write(&path, pretty(&release).unwrap()).unwrap();
-        assert!(current_release_ids(base).is_err());
+        assert!(current_releases(base).is_err());
         let producer = base.join("engines/producers/demo.engine.json");
         fs::create_dir_all(producer.parent().unwrap()).unwrap();
         fs::write(&producer, pretty(&json!({"repo":repo})).unwrap()).unwrap();
-        let ids = current_release_ids(base).unwrap();
-        assert!(ids.contains("demo.child") && ids.contains("demo.engine"));
+        let ids = current_releases(base).unwrap().slots;
+        assert!(ids.contains_key("demo.child") && ids.contains_key("demo.engine"));
+        let archived = collect_runtime(base, 0, true).unwrap();
+        let report = |id: &str, destination: &str| -> Result<()> {
+            let issue = base.join("issue.json");
+            event(&issue, "windows", id);
+            let out = base.join(destination);
+            intake::intake_with_root(
+                IntakeKind::Compatibility,
+                DEFAULT_METADATA_REPO,
+                &issue,
+                &out,
+                Some(base),
+            )?;
+            let path = format!("compatibility/catalog-v3/v1/r2/{id}/windows-x86_64-desktop.json");
+            let file = out.join("files").join(&path);
+            let entry: CompatibilityEntry = decode(&file)?;
+            assert_eq!(entry.emulator, id);
+            fs::create_dir_all(base.join(&path).parent().unwrap())?;
+            fs::copy(file, base.join(path))?;
+            Ok(())
+        };
+        report("demo.engine", "package").unwrap();
+        report("demo.child", "implementation").unwrap();
+        assert_eq!(archived, collect_runtime(base, 0, true).unwrap());
+        let report_file =
+            base.join("compatibility/catalog-v3/v1/r2/demo.engine/windows-x86_64-desktop.json");
+        let mut wrong: CompatibilityEntry = decode(&report_file).unwrap();
+        wrong.emulator_version = Some("9.9.9".to_owned());
+        fs::write(&report_file, pretty(&wrong).unwrap()).unwrap();
+        assert!(collect_runtime(base, 0, true).is_err());
+        assert!(report("demo.unknown", "unknown").is_err());
+        assert!(!base.join("unknown").exists());
         assert!(runtime_catalog(base).unwrap().entries.is_empty());
         fs::write(
             &producer,
             pretty(&json!({"repo":format!("{repo}-wrong")})).unwrap(),
         )
         .unwrap();
-        assert!(current_release_ids(base).is_err());
+        assert!(current_releases(base).is_err());
+        assert!(report("demo.child", "rejected").is_err());
+        assert!(!base.join("rejected").exists());
     }
 
     fn event(path: &Path, platform: &str, core: &str) {
