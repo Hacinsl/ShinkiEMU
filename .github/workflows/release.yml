@@ -54,7 +54,7 @@ jobs:
           })
           $mobile = @(@(
             @{target='aarch64-linux-android'; runner='ubuntu-24.04'; bundle='android-universal.zip'},
-            @{target='aarch64-apple-ios'; runner='macos-15'; bundle='ios-arm64-device.zip'},
+            @{target='aarch64-apple-ios'; runner='macos-26'; bundle='ios-arm64-device.zip'},
             @{target='aarch64-unknown-linux-ohos'; runner='windows-2025'; bundle='ohos-arm64.zip'}
           ) | Where-Object { $_.target -cin $identity.targets })
           $actual = ((@($rows.target) + @($mobile.target)) | Sort-Object) -join ','
@@ -276,7 +276,7 @@ jobs:
           if-no-files-found: error
   dmg:
     needs: [select, build]
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     env:
       VERSION: ${{ needs.select.outputs.version }}
       SOURCE_COMMIT: ${{ needs.select.outputs.source_commit }}
