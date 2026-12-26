@@ -28,10 +28,17 @@ description: 核心出帧验收、输入回放、截图基线比较和 Manager �
 
 | Tool | Arguments |
 | --- | --- |
-| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true,"audio_device":"nullaudiodevice"}` |
 | `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
 | `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_listen` | `{"duration_ms":2000}` |
+| `game_watch` | `{"duration_ms":1000,"frames":4}` |
+| `game_observe` | `{"duration_ms":2000,"frames":4}` |
 | `game_close` | `{}` |
+
+静音测试请使用游戏副本，在 `game_open` 中指定 `audio_device` 为 `nullaudiodevice`。省略时沿用正常播放方式。
+
+`game_listen` 回听最近最多 5000 毫秒的宿主 PCM，返回 48 kHz 双声道 WAV。`game_watch` 和 `game_observe` 在接下来的 100–5000 毫秒内采集 2–8 张最大 640 × 360 的 PNG。点击坐标请以 `game_computer` 原图为准。JSON 列出相对毫秒数和音频帧偏移。`game_observe` 同时返回对应的音频，缺少 PCM 或发生重置时查看 `audio` 字段。客户端需要支持 MCP 音频。
 
 默认不记录。传入 `record: true` 后，`game_close` 返回可保存为 JSON 的输入数组。用同一起点执行 `run --script`。检查点名称须唯一。脚本可能包含玩家按键，请在分享前检查。
 

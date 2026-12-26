@@ -9,6 +9,12 @@ Use the [headless guide](../../../../docs/en/headless.md) for build options and 
 
 MCP uses normal saves. For tests that must leave user progress untouched, use the isolated `run` command or a dedicated test copy with separate user data. Do not modify saves, flags or game scripts to reach a scene.
 
+## Observe motion and sound
+
+For tests, include `"audio_device":"nullaudiodevice"` in `game_open`. Stop if unsupported. Use a dedicated test copy. Null playback preserves the PCM clock but cannot verify speakers.
+
+Use `game_listen` for recent played WAV audio. Use `game_watch` for upcoming PNG thumbnails or `game_observe` for thumbnails with matching audio. Try `{"duration_ms":2000,"frames":4}` for either visual tool. Read the JSON timing and audio status before interpreting the media. Cores that handle audio privately cannot supply host PCM. Use a full-size screenshot for click coordinates.
+
 ## Play from screenshots
 
 1. Call `game_open` with `{"game":"Exact title"}` or a library ID in Manager. Use an absolute game directory in standalone mode. Only one game can be open per server. If Manager reports ambiguity, use the exact library ID. If it reports disabled access, tell the player where to enable it.

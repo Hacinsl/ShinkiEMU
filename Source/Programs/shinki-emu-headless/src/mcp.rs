@@ -58,6 +58,8 @@ fn err(e: impl std::fmt::Display) -> Error {
 #[schemars(crate = "rmcp::schemars")]
 #[serde(deny_unknown_fields)]
 struct Open {
+    /// Select nullaudiodevice for clocked silent playback. Omit for normal playback.
+    audio_device: Option<String>,
     /// Manager library ID or exact title. For standalone use an absolute game directory.
     game: String,
     /// Record physical inputs for CLI replay. game_close returns the JSON script.
@@ -106,7 +108,11 @@ enum Mouse {
     Right,
     Middle,
 }
+mod media;
+use media::{Clip, Listen};
 enum Op {
+    Listen(Listen),
+    Watch(Clip, bool),
     Open(Open),
     Act(Computer),
     Close,
@@ -154,6 +160,32 @@ impl Bridge {
         }
     }
     #[tool(
+        description = "Return recent played host audio as 48 kHz stereo PCM WAV, up to 5000 ms."
+    )]
+    async fn game_listen(&self, Parameters(a): Parameters<Listen>) -> CallToolResult {
+        self.request(Op::Listen(a)).await
+    }
+    #[tool(
+        description = "Sample upcoming game screens as ordered PNG thumbnails with timing metadata."
+    )]
+    async fn game_watch(
+        &self,
+        Parameters(a): Parameters<Clip>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        tokio::select! { _=context.ct.cancelled()=>failure("cancelled"), r=self.request(Op::Watch(a,false))=>r }
+    }
+    #[tool(
+        description = "Sample upcoming screens, session state and matching played WAV audio when available."
+    )]
+    async fn game_observe(
+        &self,
+        Parameters(a): Parameters<Clip>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        tokio::select! { _=context.ct.cancelled()=>failure("cancelled"), r=self.request(Op::Watch(a,true))=>r }
+    }
+    #[tool(
         description = "Close the game. If recording, returns a JSON array for headless run --script."
     )]
     async fn game_close(&self) -> CallToolResult {
@@ -177,23 +209,55 @@ fn play(
 ) -> Result<()> {
     let temp = tempfile::tempdir()?;
     let mut registry = FamilyProviderRegistry::new();
-    let launch = resolve(&args.game, &mut registry, temp.path())?;
+    let mut launch = resolve(&args.game, &mut registry, temp.path())?;
     let path = launch
         .directory
         .canonicalize()?
         .to_str()
         .ok_or_else(|| err("game path must be UTF-8"))?
         .to_owned();
-    let chosen = registry.descriptor(&launch.plugin).cloned()
+    let chosen = registry
+        .descriptor(&launch.plugin)
+        .cloned()
         .ok_or_else(|| err("selected core is unavailable"))?;
+    let null = args.audio_device.is_some();
+    if let Some(device) = args.audio_device {
+        if device != "nullaudiodevice" {
+            return Err(err("expected nullaudiodevice"));
+        }
+        if !registry
+            .extensions(&launch.plugin)
+            .contains(&shinki_emu_probe::family::FamilyExtension::AudioOutput)
+        {
+            if !registry
+                .configuration(&launch.plugin)
+                .map_err(err)?
+                .iter()
+                .any(|f| {
+                    f.id == "headless_audio_device"
+                        && matches!(&f.kind,ConfigKind::Enum{choices} if choices.contains(&device))
+                })
+            {
+                return Err(err("core does not support nullaudiodevice"));
+            }
+            launch
+                .configuration
+                .retain(|f| f.id != "headless_audio_device");
+            launch.configuration.push(ConfigEntry {
+                id: "headless_audio_device".into(),
+                value: ConfigValue::Enum(device),
+            });
+        }
+    }
     let epoch = allocate_session_epoch()?;
     let window = files::HeadlessWindow::new(epoch);
     let mut session = registry
         .open_selected(
             &chosen,
-            open_request(&window, epoch, path, launch.configuration, false),
+            open_request(&window, epoch, path, launch.configuration, null),
         )
         .map_err(err)?;
+    let _ = session.capture_audio(0);
     let mut timeline = Timeline::start(&mut session, 30000)?;
     let mut log = args.record.then(Vec::new);
     let mut tick = 1;
@@ -208,6 +272,13 @@ fn play(
                 let _ = reply.send(failure("game already open"));
             }
             Ok((Op::Close, reply)) => break Some(reply),
+            Ok((Op::Listen(a), reply)) => {
+                let _ = reply.send(media::listen(&timeline, a).unwrap_or_else(failure));
+            }
+            Ok((Op::Watch(a, audio), reply)) => {
+                let result = media::watch(&mut timeline, a, audio, &mut tick, &reply);
+                let _ = reply.send(result.unwrap_or_else(failure));
+            }
             Ok((Op::Act(action), reply)) => {
                 let response = perform(&mut timeline, action, &mut log, &mut tick, &reply)
                     .unwrap_or_else(failure);

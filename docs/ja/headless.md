@@ -28,10 +28,17 @@ description: コアの描画確認、入力リプレイ、null 音声、画像�
 
 | Tool | Arguments |
 | --- | --- |
-| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true,"audio_device":"nullaudiodevice"}` |
 | `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
 | `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_listen` | `{"duration_ms":2000}` |
+| `game_watch` | `{"duration_ms":1000,"frames":4}` |
+| `game_observe` | `{"duration_ms":2000,"frames":4}` |
 | `game_close` | `{}` |
+
+無音テストではゲームのコピーを使い、`game_open` の `audio_device` に `nullaudiodevice` を指定します。省略時は通常再生です。
+
+`game_listen` は直近最大 5000 ミリ秒のホスト PCM を 48 kHz ステレオ WAV で返します。`game_watch` と `game_observe` は次の 100–5000 ミリ秒に 2–8 枚の PNG（最大 640 × 360）を取得します。入力座標には `game_computer` の原寸画像を使います。JSON に経過ミリ秒と音声フレーム位置を記録します。`game_observe` は対応する音声も返します。PCM の欠落やリセットは `audio` で確認できます。クライアント側の MCP 音声対応が必要です。
 
 記録は任意です。`record: true` の場合、`game_close` の応答テキストを JSON として保存し、同じ開始状態から `run --script` で再生します。チェックポイント名は一意にし、共有前にキー入力を確認してください。
 

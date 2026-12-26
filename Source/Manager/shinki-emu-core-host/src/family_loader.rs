@@ -1088,6 +1088,11 @@ pub struct NativeSession {
     surface: shinki_emu_manager_core::SurfaceRecord,
 }
 impl NativeSession {
+    /// Start retaining host PCM on first call. Returns generation, played frame clock
+    /// and up to `frames` recent played stereo frames at 48 kHz, interleaved.
+    pub fn capture_audio(&self, frames: usize) -> Option<(u64, u64, Vec<i16>)> {
+        self.audio.as_ref().map(|a| a.capture(frames))
+    }
     pub fn callback_queue(&self) -> Option<crate::callbacks::CallQueue> {
         self.callbacks.as_ref().map(|p| p.queue())
     }

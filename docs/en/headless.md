@@ -28,10 +28,17 @@ Call these tools in order. Coordinates are pixels from the top left of the retur
 
 | Tool | Arguments |
 | --- | --- |
-| `game_open` | `{"game":"C:/Games/MyGame","record":true}` |
+| `game_open` | `{"game":"C:/Games/MyGame","record":true,"audio_device":"nullaudiodevice"}` |
 | `game_computer` | `{"actions":[{"type":"screenshot"}],"checkpoint":"initial"}` |
 | `game_computer` | `{"actions":[{"type":"keypress","key":"Space"},{"type":"wait","duration_ms":350}],"checkpoint":"after-space"}` |
+| `game_listen` | `{"duration_ms":2000}` |
+| `game_watch` | `{"duration_ms":1000,"frames":4}` |
+| `game_observe` | `{"duration_ms":2000,"frames":4}` |
 | `game_close` | `{}` |
+
+For silent tests, set `audio_device` to `nullaudiodevice` in `game_open`. Omit it for normal playback. Use a separate test copy.
+
+`game_listen` returns up to 5000 ms of recently played host PCM as stereo 48 kHz WAV. `game_watch` and `game_observe` sample the next 100–5000 ms as 2–8 PNGs up to 640 × 360. Use `game_computer` screenshots for input coordinates. JSON lists elapsed milliseconds and audio frame offsets. Only `game_observe` includes synchronized audio. Check `audio` for missing PCM or resets. The client must support MCP audio.
 
 Recording is opt-in. With `record: true`, save the text returned by `game_close` as JSON for `run --script`. Replay from the same starting state. Use unique checkpoint names. Review key events before sharing.
 

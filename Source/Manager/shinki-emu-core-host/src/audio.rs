@@ -15,7 +15,37 @@ use std::{
     },
 };
 
+#[derive(Default)]
+struct History {
+    samples: std::collections::VecDeque<i16>,
+    end: u64,
+}
+
+impl History {
+    fn append(&mut self, end: u64, pcm: &[f32]) {
+        const LIMIT: usize = 48000 * 2 * 15;
+        if self.end + (pcm.len() / 2) as u64 != end {
+            self.samples.clear();
+        }
+        self.end = end;
+        let pcm = &pcm[pcm.len().saturating_sub(LIMIT)..];
+        self.samples
+            .drain(..(self.samples.len() + pcm.len()).saturating_sub(LIMIT));
+        self.samples
+            .extend(pcm.iter().map(|s| (s * 32768.0).round() as i16));
+    }
+    fn recent(&self, played: u64, frames: usize) -> Vec<i16> {
+        let pending = self.end.saturating_sub(played) as usize;
+        let end = self.samples.len().saturating_sub(pending.saturating_mul(2));
+        self.samples
+            .range(end.saturating_sub(frames.saturating_mul(2))..end)
+            .copied()
+            .collect()
+    }
+}
+
 struct Timeline {
+    history: Option<History>,
     base: abi::AudioProgressV2,
     #[cfg(not(target_env = "ohos"))]
     reader: NativeAudioProgressReader,
@@ -24,6 +54,7 @@ struct Timeline {
 pub(crate) struct Output {
     timeline: Mutex<Timeline>,
     reset: Mutex<()>,
+    capturing: AtomicBool,
     terminal: AtomicBool,
     #[cfg(target_env = "ohos")]
     writer: Mutex<()>,
@@ -53,10 +84,12 @@ impl Output {
         Ok(Box::new(Self {
             reader,
             timeline: Mutex::new(Timeline {
+                history: None,
                 base: Default::default(),
             }),
             writer: Mutex::new(()),
             reset: Mutex::new(()),
+            capturing: AtomicBool::new(false),
             terminal: AtomicBool::new(false),
             stop: Arc::new(AtomicBool::new(false)),
         }))
@@ -73,10 +106,12 @@ impl Output {
         Ok(Box::new(Self {
             stop,
             timeline: Mutex::new(Timeline {
+                history: None,
                 reader: device.progress_reader(),
                 base: Default::default(),
             }),
             reset: Mutex::new(()),
+            capturing: AtomicBool::new(false),
             terminal: AtomicBool::new(false),
             writer: Mutex::new((device, vec![])),
         }))
@@ -148,6 +183,9 @@ impl Output {
         base.discarded_frames = base.accepted_frames - base.played_frames;
         base.generation += 1;
         timeline.base = base;
+        if let Some(h) = &mut timeline.history {
+            *h = History::default();
+        }
         self.stop.store(false, Ordering::Release);
         if self.terminal.load(Ordering::Acquire) {
             self.stop.store(true, Ordering::Release);
@@ -156,6 +194,27 @@ impl Output {
         abi::OK
     }
 
+    pub fn capture(&self, frames: usize) -> (u64, u64, Vec<i16>) {
+        let mut t = self.timeline.lock();
+        let p = self.snapshot(&t);
+        let h = t.history.get_or_insert_with(|| History {
+            end: p.accepted_frames,
+            ..Default::default()
+        });
+        self.capturing.store(true, Ordering::Release);
+        (
+            p.generation,
+            p.played_frames,
+            h.recent(p.played_frames + p.discarded_frames, frames),
+        )
+    }
+    fn record(&self, pcm: &[f32]) {
+        let mut t = self.timeline.lock();
+        if t.history.is_some() {
+            let end = self.snapshot(&t).accepted_frames;
+            t.history.as_mut().unwrap().append(end, pcm);
+        }
+    }
     pub fn stop(&self) {
         self.terminal.store(true, Ordering::Release);
         self.stop.store(true, Ordering::Release);
@@ -182,26 +241,23 @@ unsafe extern "C" fn write(p: *mut c_void, data: *const f32, frames: usize) -> a
         if out.stop.load(Ordering::Acquire) {
             return abi::CANCELLED;
         }
+        #[cfg(not(target_env = "ohos"))]
+        let mut writer = writer;
+        let pcm = unsafe { std::slice::from_raw_parts(data, frames * 2) };
         #[cfg(target_env = "ohos")]
-        let _guard = writer;
-        #[cfg(target_env = "ohos")]
-        return match out
-            .reader
-            .write(unsafe { std::slice::from_raw_parts(data, frames * 2) }.to_vec())
-        {
+        let status = match out.reader.write(pcm.to_vec()) {
             Ok(Some(_)) => abi::OK,
             Ok(None) => abi::CANCELLED,
             Err(_) => abi::CORE_ERROR,
         };
         #[cfg(not(target_env = "ohos"))]
-        {
-            let mut writer = writer;
+        let status = {
             let (device, tmp) = &mut *writer;
             if device.check().is_err() {
                 return abi::CORE_ERROR;
             }
             tmp.clear();
-            tmp.extend_from_slice(unsafe { std::slice::from_raw_parts(data, frames * 2) });
+            tmp.extend_from_slice(pcm);
             match device.write(std::mem::take(tmp), &out.stop) {
                 Ok(Some(reuse)) => {
                     *tmp = reuse;
@@ -210,7 +266,11 @@ unsafe extern "C" fn write(p: *mut c_void, data: *const f32, frames: usize) -> a
                 Ok(None) => abi::CANCELLED,
                 Err(_) => abi::CORE_ERROR,
             }
+        };
+        if status == abi::OK && out.capturing.load(Ordering::Acquire) {
+            out.record(pcm);
         }
+        status
     })
 }
 unsafe extern "C" fn flush(p: *mut c_void) -> abi::Status {
@@ -229,7 +289,20 @@ unsafe extern "C" fn flush(p: *mut c_void) -> abi::Status {
         #[cfg(not(target_env = "ohos"))]
         let result = {
             let mut writer = writer;
-            writer.0.flush(&out.stop)
+            let result = writer.0.flush(&out.stop);
+            // The SDK writes silence to drain partial blocks. Preserve those
+            // frame positions so subsequent audio stays on the device clock.
+            if out.capturing.load(Ordering::Acquire) {
+                let mut t = out.timeline.lock();
+                let end = out.snapshot(&t).accepted_frames;
+                if let Some(h) = &mut t.history {
+                    let padding = end.saturating_sub(h.end).min(48000 * 15);
+                    if padding > 0 {
+                        h.append(end, &vec![0.0; padding as usize * 2]);
+                    }
+                }
+            }
+            result
         };
         match result {
             Ok(Some(())) => abi::OK,
@@ -391,4 +464,33 @@ mod tests {
             assert!(p.played_frames >= 512);
         });
     }
+}
+
+#[cfg(all(test, not(target_env = "ohos")))]
+#[test]
+fn clocked_null_capture_tracks_playback_and_reset() {
+    let out = Output::open(true).unwrap();
+    let service = out.service();
+    assert!(out.capture(4800).2.is_empty());
+    let pcm = [-1.0, 0.5].repeat(4800);
+    assert_eq!(
+        unsafe { write(service.context, pcm.as_ptr(), 4800) },
+        abi::OK
+    );
+    assert_eq!(unsafe { flush(service.context) }, abi::OK);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        let (_, played, samples) = out.capture(48000);
+        assert_eq!(samples.len() as u64, played * 2);
+        if played >= 4800 {
+            assert_eq!(&samples[..9600], [-32768i16, 16384].repeat(4800));
+            assert!(samples[9600..].iter().all(|s| *s == 0));
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    assert_eq!(out.discard(), abi::OK);
+    assert!(out.capture(4800).2.is_empty());
 }
