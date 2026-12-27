@@ -67,6 +67,14 @@ Android Manager installs cores **dynamically on demand** so the base APK stays l
 
 ---
 
+## Assemble an iOS or OpenHarmony package on desktop
+
+In desktop Manager on Windows, Linux or macOS, open **Settings → Package assembly**, choose **iOS** or **OpenHarmony** and click **Fetch releases**. Select a Manager base version and cores, then click **Assemble and export**. Manager downloads and verifies the selected files automatically. Use an external tool to sign and install the exported IPA or HAP.
+
+To keep the original files, click **Download selected resources** and choose a folder. Manager saves the selected online base package and core ZIPs in a new subfolder.
+
+For offline assembly, use **Choose a local base package** and **Add local core ZIPs** to import those files. **Save profile** stores selections and paths. Loading a profile with online resources requires a connection to check the release list.
+
 ## iOS Assembly & Sideloading Guide (iOS 16+)
 
 ### Why Does iOS Require Assembling Cores?
@@ -134,6 +142,7 @@ Official release and cloud-assembled device IPAs are **ad hoc signed** and **con
 
 ### 2. Assemble & Install the HAP
 
+- **Desktop Manager** Select OpenHarmony in the desktop assembly steps above. Sign and install the exported HAP with an external tool.
 - **Cloud assembly**: Just like iOS, run **Assemble Mobile Package** (`.github/workflows/assemble-mobile.yml`) in your fork with `platform` set to `ohos` and `cores` set to `all` or a specific core list. The workflow provisions the HarmonyOS command-line tools automatically and outputs a temporary test-signed HAP.
 - **Local assembly & installation**: Pass the 8 `--ohos-*` signing flags to `shinki-pack assemble` (see the [CLI & Environment Reference](cli-reference.md)), then install via `hdc` onto a developer-enabled ARM64 device that trusts your signature:
 

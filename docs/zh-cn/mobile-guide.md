@@ -67,6 +67,14 @@ Android 版 Manager 采用**按需动态安装核心**（APK 本身不内置庞�
 
 ---
 
+## 在桌面 Manager 中装配 iOS 和 OpenHarmony 安装包
+
+在 Windows、Linux 或 macOS 的桌面 Manager 中打开 **设置 → 安装包装配**，选择 **iOS** 或 **OpenHarmony**，点击 **获取发布列表**。选好 Manager 基础包版本并勾选核心后，点击 **装配并导出**。Manager 会自动下载并校验所选资源，生成待签名的 IPA 或 HAP。请用外部工具签名并安装。
+
+如需保留原始文件，点击 **下载所选资源**，选择保存目录。Manager 会将所选在线基础包和核心 ZIP 放进新建的子目录。
+
+离线装配时，使用 **选择本地基础包** 和 **添加本地核心 ZIP** 加载已下载的文件。**保存配置** 只记录选择和文件路径，载入含在线资源的配置时需要联网核对发布清单。
+
 ## 三、iOS 装配与侧载指南（iOS 16+）
 
 ### 为什么 iOS 需要“装配核心”？
@@ -78,7 +86,7 @@ iOS 系统不允许应用在安装后从网络动态下载并加载新的原生�
 
 目前支持 iOS Framework 的核心详见[`build/cores.toml`](../../build/cores.toml)（带 `ios_framework = true` 标记，如 `rfvp`、`siglus_rs`、`shinki.emu.musica`、`shinki.emu.cmvs`、`sena-rs`、`ethornell-rs`、`ReMinori`、`krkr2` 等）。
 
-### 方式一：通过 GitHub Actions 云端一键装配（无需 Mac，最简单）
+### 方式一：通过 GitHub Actions 云端一键装配（无需 Mac）
 
 如果你没有 macOS 电脑，可以直接用 GitHub 提供的云端工作流装配 IPA：
 
@@ -134,6 +142,7 @@ cargo build --locked --release -p shinki-emu-pack
 
 ### 2. 装配与安装 HAP
 
+- **桌面 Manager** 选择 OpenHarmony，按上面的桌面装配步骤导出 HAP，再用外部工具签名安装。
 - **云端装配**：与 iOS 相同，运行 Fork 仓库中的 **Assemble Mobile Package**（`.github/workflows/assemble-mobile.yml`），将 `platform` 设为 `ohos`、`cores` 设为 `all` 或指定核心列表，工作流会自动下载 HarmonyOS 命令行工具并生成临时测试签名 HAP。
 - **本机装配与安装**：使用 `shinki-pack assemble` 传入 8 个 `--ohos-*` 签名参数（详见 [CLI 与环境变量参考](cli-reference.md#三shinki-packsourcetoolsshinki-emu-pack)），再通过 `hdc` 安装到已信任对应签名且开启开发者调试的 ARM64 设备：
 

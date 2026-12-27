@@ -3879,3 +3879,63 @@ msgstr "仮想ボタンを表示"
 
 msgid "手动翻译"
 msgstr "手動翻訳"
+
+msgid "安装包装配"
+msgstr "パッケージの作成"
+
+msgid "目标平台"
+msgstr "対象プラットフォーム"
+
+msgid "导出后请使用外部工具签名和安装。"
+msgstr "書き出したパッケージは外部ツールで署名してインストールしてください。"
+
+msgid "获取发布列表"
+msgstr "リリース一覧を取得"
+
+msgid "载入配置"
+msgstr "構成を読み込む"
+
+msgid "Manager 基础包"
+msgstr "Manager ベースパッケージ"
+
+msgid "选择本地基础包"
+msgstr "ローカルのベースパッケージを選択"
+
+msgid "已选 {} 个核心"
+msgstr "選択中のコア数：{}"
+
+msgid "添加本地核心 ZIP"
+msgstr "ローカルのコア ZIP を追加"
+
+msgid "保存配置"
+msgstr "構成を保存"
+
+msgid "装配并导出"
+msgstr "作成して書き出す"
+
+msgid "打开输出目录"
+msgstr "出力フォルダーを開く"
+
+msgid "发布列表已更新"
+msgstr "リリース一覧を更新しました"
+
+msgid "已载入配置"
+msgstr "構成を読み込みました"
+
+msgid "已保存配置"
+msgstr "構成を保存しました"
+
+msgid "已导出，待外部签名"
+msgstr "書き出しました。外部ツールで署名してください"
+
+msgid "处理中…"
+msgstr "処理中…"
+
+msgid "以下版本已变更或不可用，请重新选择"
+msgstr "次のバージョンは変更されたか利用できません。再選択してください。"
+
+msgid "下载所选资源"
+msgstr "選択したファイルをダウンロード"
+
+msgid "资源已下载并校验"
+msgstr "ダウンロードと検証が完了しました"

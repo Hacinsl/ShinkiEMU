@@ -1,6 +1,7 @@
 import { PageScroll, SettingGroup } from "./settings/common.slint";
 import { MaterialPalette, MaterialText, MaterialTypography, SmallAppBar, Icon, ScrollView } from "@material";
-import { App } from "../globals.slint";
+import { AssemblySection } from "./settings/assembly.slint";
+import { App, Assembly } from "../globals.slint";
 import { Icons } from "../icons.slint";
 import { AppearanceSection } from "./settings/appearance.slint";
 import { SystemSection } from "./settings/system.slint";
@@ -48,7 +49,7 @@ component CategoryItem {
     in property <bool> show-chevron;
     callback activate();
 
-    height: 56px;
+    height: self.visible ? 56px : 0px;
     forward-focus: keys;
     accessible-role: tab;
     accessible-label: root.label;
@@ -149,6 +150,7 @@ component CategoryList {
             alignment: start;
 
             for c in root.categories : CategoryItem {
+                visible: c.id != "assembly" || Assembly.available;
                 label: c.label;
                 icon: c.icon;
                 selected: root.highlight-selected && (App.settings-category == "" ? "appearance" : App.settings-category) == c.id;
@@ -214,6 +216,11 @@ component SectionHost {
         height: root.height;
         show-title: root.show-title;
     }
+    if Assembly.available && root.category == "assembly" : AssemblySection {
+        width: root.width;
+        height: root.height;
+        show-title: root.show-title;
+    }
     if root.category == "updates" : UpdatesSection {
         x: 0px;
         y: 0px;
@@ -263,6 +270,7 @@ export component SettingsPage {
         { id: "translation", label: @tr("实时翻译"), icon: Icons.translate },
         { id: "input", label: @tr("输入与手柄"), icon: Icons.sports-esports },
         { id: "updates", label: @tr("管理器更新"), icon: Icons.refresh },
+        { id: "assembly", label: @tr("安装包装配"), icon: Icons.download },
         { id: "about", label: @tr("关于"), icon: Icons.info },
     ];
     property <bool> two-pane: root.width >= 760px && !AboutNav.is-subpage(App.settings-category);
@@ -278,6 +286,7 @@ export component SettingsPage {
             : id == "network" ? @tr("联网与资料")
             : id == "translation" ? @tr("实时翻译")
             : id == "input" ? @tr("输入与手柄")
+            : id == "assembly" ? @tr("安装包装配")
             : id == "updates" ? @tr("管理器更新")
             : id == "about" ? @tr("关于")
             : id == "about-credits" ? @tr("致谢")

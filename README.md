@@ -30,7 +30,7 @@ ShinkiEMU is a cross-platform library manager and modular native runtime host fo
 
 ## Highlights
 
-- **Modular Native Cores** — Each core preserves the original engine's VM, rendering, audio, menus, and save behavior while handling Shift-JIS/CP932 natively. Desktop and Android install verified core packages on demand; iOS and OpenHarmony publish 0-core base bundles that you assemble with `shinki-pack` or GitHub Actions.
+- **Modular Native Cores** — Each core preserves the original engine's VM, rendering, audio, menus, and save behavior while handling Shift-JIS/CP932 natively. Desktop and Android install verified core packages on demand; iOS and OpenHarmony publish 0-core base bundles that you assemble with desktop Manager, `shinki-pack` or GitHub Actions.
 - **Unified Library & Metadata** — Automatically detects **84 visual novel engine families**, supports optical disc playback on desktop, 5-dimension search & filtering, NextMoe / VNDB metadata with manual Bangumi play-status sync, a trilingual UI (English, Simplified Chinese, Japanese), light/dark themes, and desktop controller navigation.
 - **Built-in Store Downloads** — Sign in directly to **Steam** or **DLsite** inside Manager to download PC titles you own, with incremental updates and file verification for Steam. Credentials stay strictly in your OS secret store. *(DMM GAMES/FANZA currently supports sign-in only.)*
 - **Pure-WGSL GPU Filters & Real-Time AI Translation** — Built-in cross-platform Anime4K v4.0.1, AMD FSR 1.0, xBRZ, Deband, SharpBilinear, Lanczos3, and Real-ESRGAN AnimeVideo v3 (with user-converted weights), plus Magpie Format 4 HLSL on desktop; built-in live LLM translation with 11 presets (OpenAI, Anthropic, Gemini, DeepSeek, DashScope, Kimi, SiliconFlow, OpenRouter, Ollama, LM Studio, and Custom).
@@ -67,6 +67,12 @@ See more screenshots (Patches, Settings, and light/dark themes) on the [ShinkiEM
 2. **Add your games** — Open Manager and click **Add folder**, or sign in under **Download** to fetch owned PC titles. Linux users should install the [runtime libraries](docs/en/troubleshooting.md#linux-desktop-runtime-libraries) first.
 3. **Install a core and play** — Open **Cores** to install the matching engine core (on desktop and Android; see the [Mobile Guide](docs/en/mobile-guide.md) to assemble cores for iOS and OpenHarmony), then return to your library and press **Start game**.
 
+### Assemble an iOS or OpenHarmony package on desktop
+
+In desktop Manager on Windows, Linux or macOS, open **Settings → Package assembly**, choose **iOS** or **OpenHarmony** and click **Fetch releases**. Select a Manager base version and cores, then click **Assemble and export**. Manager downloads and verifies the selected files automatically. Use an external tool to sign and install the exported IPA or HAP.
+
+To keep the original files, click **Download selected resources** and choose a folder. Manager saves the selected online base package and core ZIPs in a new subfolder.
+
 Read the [3-Minute Quick Start](docs/en/quick-start.md), full [User Guide](docs/en/user-guide.md), or [Mobile Play & Core Assembly Guide](docs/en/mobile-guide.md) for details on saves, filters, live translation, store logins, and patches.
 
 ## Supported Platforms & Cores
@@ -99,7 +105,7 @@ ShinkiEMU supports **Windows x64**, **Linux x64**, **macOS (Apple Silicon & Inte
 | Multi-engine (33) | [`CrySirror`](docs/en/cores/crysirror.md) | ✓ | ✓ | ✓ | Dynamic | — | — |
 | Leaf | [`whitealbum2-Android`](docs/en/cores/whitealbum2-android.md) | ✓ | ✓ | ✓ | ✓ (exp.) | — | — |
 
-- **✓** = standalone desktop/Android build target; **Dynamic** = verified dynamic core ZIP admitted by Android Manager (`android_dynamic`); **Framework** and **HAP** = mobile cores assembled into 0-core iOS `.ipa` or OpenHarmony `.hap` Manager base packages via `shinki-pack` or `assemble-mobile.yml`.
+- **✓** = standalone desktop/Android build target; **Dynamic** = verified dynamic core ZIP admitted by Android Manager (`android_dynamic`); **Framework** and **HAP** = mobile cores assembled into 0-core iOS `.ipa` or OpenHarmony `.hap` Manager base packages via desktop Manager, `shinki-pack` or `assemble-mobile.yml`.
 
 </details>
 

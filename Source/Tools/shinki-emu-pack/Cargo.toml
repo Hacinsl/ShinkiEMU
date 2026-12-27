@@ -6,6 +6,9 @@ rust-version.workspace = true
 license = "MIT OR Apache-2.0"
 publish = false
 
+[lib]
+path = "lib.rs"
+
 [[bin]]
 name = "shinki-pack"
 path = "main.rs"

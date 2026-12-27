@@ -67,6 +67,27 @@ export global Network {
 }
 
 // Manager self-update check: detect and announce only, never download or install.
+export struct AssemblyItem {
+    label: string,
+    detail: string,
+    selected: bool,
+}
+
+export global Assembly {
+    in-out property <bool> downloadable;
+    in-out property <bool> available;
+    in-out property <bool> busy;
+    in-out property <bool> ohos;
+    in-out property <bool> exported;
+    in-out property <bool> failed;
+    in-out property <string> status;
+    in-out property <string> base;
+    in-out property <int> count;
+    in-out property <[AssemblyItem]> versions;
+    in-out property <[AssemblyItem]> cores;
+    callback action(string, int);
+}
+
 export global SelfUpdate {
     in-out property <string> current-version;
     in-out property <bool> include-prerelease;

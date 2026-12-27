@@ -264,6 +264,13 @@ impl ManagerController for ShinkiEmuManagerController {
     fn language(&self) -> String {
         self.appearance.language.clone()
     }
+    fn assembly_titles(&self) -> std::collections::BTreeMap<String, String> {
+        self.metadata_catalog
+            .as_ref()
+            .map(|catalog| catalog.core_titles.clone())
+            .unwrap_or_default()
+    }
+
     fn data_dir(&self) -> &Path {
         &self.data_dir
     }

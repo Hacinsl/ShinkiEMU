@@ -67,6 +67,14 @@ Android 版 Manager はパッケージサイズを抑えるため、**必要な�
 
 ---
 
+## デスクトップ版で iOS・OpenHarmony パッケージを作成する
+
+Windows、Linux、macOS のデスクトップ版 Manager で **設定 → パッケージの作成** を開き、**iOS** または **OpenHarmony** を選んで **リリース一覧を取得** を押します。Manager のバージョンとコアを選び、**作成して書き出す** を押すと、必要なファイルを自動でダウンロードして検証します。書き出した IPA または HAP は外部ツールで署名し、インストールしてください。
+
+元のファイルを保存するには **選択したファイルをダウンロード** を押して保存先を選びます。オンラインで選んだベースパッケージとコア ZIP が新しいサブフォルダーに保存されます。
+
+オフラインで作成する場合は **ローカルのベースパッケージを選択** と **ローカルのコア ZIP を追加** で保存したファイルを読み込みます。**構成を保存** は選択内容とパスを記録します。オンラインの項目を含む構成の読み込みにはリリース一覧の確認のため通信が必要です。
+
 ## 3. iOS コア組み込みとサイドロードガイド（iOS 16+）
 
 ### なぜ iOS では「コアの組み込み」が必要なのか？
@@ -78,7 +86,7 @@ iOS では、アプリをインストールした後にネットワークから�
 
 現在 iOS Framework に対応しているコアは [`build/cores.toml`](../../build/cores.toml) に `ios_framework = true` として記載されています（`rfvp`、`siglus_rs`、`shinki.emu.musica`、`shinki.emu.cmvs`、`sena-rs`、`ethornell-rs`、`ReMinori`、`krkr2` など）。
 
-### 方法 1：GitHub Actions でクラウド自動組み込み（Mac 不要・もっとも簡単）
+### 方法 1：GitHub Actions でクラウド自動組み込み（Mac 不要）
 
 macOS の PC をお持ちでない場合でも、GitHub Actions のクラウドワークフローを使って簡単に IPA を組み立てられます。
 
@@ -134,6 +142,7 @@ cargo build --locked --release -p shinki-emu-pack
 
 ### 2. HAP の組み込みとインストール
 
+- **デスクトップ版 Manager** 上記の手順で OpenHarmony を選び、書き出した HAP を外部ツールで署名してインストールします。
 - **クラウド組み込み**：iOS と同様に Fork リポジトリで **Assemble Mobile Package**（`.github/workflows/assemble-mobile.yml`）を実行し、`platform` に `ohos`、`cores` に `all` または任意のコア一覧を指定します。ワークフローが HarmonyOS コマンドラインツールを自動取得し、一時テスト署名の HAP を生成します。
 - **ローカル組み込みとインストール**：`shinki-pack assemble` に 8 つの `--ohos-*` 署名引数を渡して生成し（詳細は [CLI・環境変数リファレンス](cli-reference.md) を参照）、対応する署名を信頼済みかつ開発者デバッグを有効にした ARM64 端末へ `hdc` でインストールします。
 

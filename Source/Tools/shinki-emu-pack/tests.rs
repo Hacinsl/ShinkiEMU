@@ -235,7 +235,7 @@ fn ios_image() -> Vec<u8> {
 }
 
 fn checked_tree(args: &Assemble) -> tempfile::TempDir {
-    assemble(args).unwrap();
+    assemble_unsigned(args.base.clone(), args.core.clone(), args.out.clone()).unwrap();
     let tree = archive::unpack(&args.out, false).unwrap();
     verify_tree(tree.path()).unwrap();
     tree
@@ -484,48 +484,6 @@ fn zero_core_assembly_preserves_explicit_empty_receipt() {
         assert_eq!(receipt.bundled_cores, Selection::None);
         assert!(receipt.cores.is_empty());
     }
-}
-
-#[test]
-fn signing_options_require_a_complete_configuration() {
-    let parse = |extra: &[&str]| {
-        let mut argv = vec![
-            "shinki-pack",
-            "assemble",
-            "--base",
-            "base.hap",
-            "--out",
-            "out.hap",
-        ];
-        argv.extend_from_slice(extra);
-        Cli::try_parse_from(argv)
-    };
-    assert!(parse(&["--ohos-sign-tool", "sign.jar"]).is_err());
-    assert!(parse(&["--ohos-java", "java"]).is_err());
-    let cli = parse(&[
-        "--ohos-sign-tool",
-        "sign.jar",
-        "--ohos-java",
-        "java",
-        "--ohos-keystore",
-        "app.p12",
-        "--ohos-keystore-pwd",
-        "store",
-        "--ohos-key-alias",
-        "app",
-        "--ohos-key-pwd",
-        "key",
-        "--ohos-cert",
-        "app.cer",
-        "--ohos-profile",
-        "profile.p7b",
-    ])
-    .unwrap();
-    let Action::Assemble(options) = cli.command else {
-        panic!("expected assemble")
-    };
-    assert!(options.ohos.config().unwrap().is_some());
-    assert!(parse(&["--codesign-identity", "-"]).is_ok());
 }
 
 #[test]

@@ -30,7 +30,7 @@ ShinkiEMU 是跨平台视觉小说游戏库管理器与模块化原生运行宿�
 
 ## 核心亮点
 
-- **模块化原生核心** — 每个核心保留原引擎的虚拟机、渲染、音频、菜单与存档行为，原生处理 Shift-JIS/CP932 无需转区。桌面端与 Android 按需下载并校验核心包；iOS 与 OpenHarmony 发布 0 核心基础包，可通过 `shinki-pack` 或 GitHub Actions 按需装配核心。
+- **模块化原生核心** — 每个核心保留原引擎的虚拟机、渲染、音频、菜单与存档行为，原生处理 Shift-JIS/CP932 无需转区。桌面端与 Android 按需下载并校验核心包；iOS 与 OpenHarmony 发布 0 核心基础包，可通过 桌面 Manager、`shinki-pack` 或 GitHub Actions 按需装配核心。
 - **统一游戏库与元数据** — 自动识别 **84 个视觉小说引擎家族**，支持实体光盘直读、五维组合筛选、NextMoe / VNDB 作品资料与 Bangumi 手动进度同步，内置简中 / 英文 / 日文三语界面、深浅主题与桌面手柄导航。
 - **正版商店直连下载** — 在应用内登录 **Steam** 或 **DLsite**，直接下载你已拥有的 PC 游戏；Steam 支持增量更新与文件校验，登录凭据仅存于系统安全密钥库。*（DMM GAMES/FANZA 目前仅支持登录。）*
 - **纯 WGSL 画质滤镜与 AI 实时翻译** — 内置全平台通用的 Anime4K v4.0.1、AMD FSR 1.0、xBRZ、Deband、SharpBilinear、Lanczos3 与 Real-ESRGAN AnimeVideo v3（需自备转换权重），桌面端亦支持 Magpie v4 HLSL；实时翻译内置 OpenAI / Anthropic / Gemini / DeepSeek / 阿里云百炼 / Kimi / Ollama / LM Studio 等 11 个预设，助力啃生肉。
@@ -67,6 +67,12 @@ ShinkiEMU 是跨平台视觉小说游戏库管理器与模块化原生运行宿�
 2. **添加游戏** — 启动 Manager，从游戏库顶部点击「添加文件夹」，或在「下载」页登录正版商店获取已购 PC 游戏。Linux 用户请先安装[系统运行库](docs/zh-cn/troubleshooting.md#linux-桌面运行库与-appimage)。
 3. **安装核心并启动** — 桌面端与 Android 在「核心」页按需安装匹配核心（iOS 与 OpenHarmony 按[移动端指南](docs/zh-cn/mobile-guide.md)装配），回到游戏库即可启动。
 
+### 在桌面 Manager 中装配 iOS 和 OpenHarmony 安装包
+
+在 Windows、Linux 或 macOS 的桌面 Manager 中打开 **设置 → 安装包装配**，选择 **iOS** 或 **OpenHarmony**，点击 **获取发布列表**。选好 Manager 基础包版本并勾选核心后，点击 **装配并导出**。Manager 会自动下载并校验所选资源，生成待签名的 IPA 或 HAP。请用外部工具签名并安装。
+
+如需保留原始文件，点击 **下载所选资源**，选择保存目录。Manager 会将所选在线基础包和核心 ZIP 放进新建的子目录。
+
 详细用法请查阅 [3 分钟快速上手](docs/zh-cn/quick-start.md)、[完整用户指南](docs/zh-cn/user-guide.md)与[移动端游玩与装配指南](docs/zh-cn/mobile-guide.md)。
 
 ## 支持的平台与引擎核心
@@ -99,7 +105,7 @@ ShinkiEMU 支持 **Windows x64**、**Linux x64**、**macOS（Apple Silicon / Int
 | 多引擎（33 子核） | [`CrySirror`](docs/zh-cn/cores/crysirror.md) | ✓ | ✓ | ✓ | 动态安装 | — | — |
 | Leaf | [`whitealbum2-Android`](docs/zh-cn/cores/whitealbum2-android.md) | ✓ | ✓ | ✓ | ✓（实验性） | — | — |
 
-- **✓** 表示独立桌面/Android 构建目标；**动态安装**表示通过 Android Manager `android_dynamic` 策略校验的独立核心 ZIP；**Framework** 与 **HAP** 表示可通过 `shinki-pack` 或 `assemble-mobile.yml` 装配到 0 核心 iOS/OpenHarmony 基础包中的核心。
+- **✓** 表示独立桌面/Android 构建目标；**动态安装**表示通过 Android Manager `android_dynamic` 策略校验的独立核心 ZIP；**Framework** 与 **HAP** 表示可通过 桌面 Manager、`shinki-pack` 或 `assemble-mobile.yml` 装配到 0 核心 iOS/OpenHarmony 基础包中的核心。
 
 </details>
 

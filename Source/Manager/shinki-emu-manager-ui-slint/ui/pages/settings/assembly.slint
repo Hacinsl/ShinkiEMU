@@ -1,0 +1,90 @@
+import { TonalButton, FilledButton, TextButton } from "@material";
+import { Assembly } from "../../globals.slint";
+import { PageScroll, SettingGroup, SwitchRow, RowText } from "./common.slint";
+
+export component AssemblySection inherits PageScroll {
+    title: @tr("安装包装配");
+
+    SettingGroup {
+        title: @tr("目标平台");
+        description: @tr("导出后请使用外部工具签名和安装。");
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for name[i] in ["iOS", "OpenHarmony"] : TonalButton {
+                text: (Assembly.ohos == (i == 1) ? "✓ " : "") + name;
+                enabled: !Assembly.busy;
+                clicked => { Assembly.action("platform", i); }
+            }
+        }
+        TextButton {
+            text: @tr("获取发布列表");
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("refresh", 0); }
+        }
+        TextButton {
+            text: @tr("载入配置");
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("load", 0); }
+        }
+        if Assembly.status != "" : RowText {
+            label: Assembly.status;
+            error: Assembly.failed;
+        }
+    }
+    SettingGroup {
+        title: @tr("Manager 基础包");
+        description: Assembly.base;
+        for version[i] in Assembly.versions : TextButton {
+            text: (version.selected ? "✓ " : "") + version.label;
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("version", i); }
+        }
+        TextButton {
+            text: @tr("选择本地基础包");
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("base", 0); }
+        }
+    }
+    SettingGroup {
+        title: @tr("已选 {} 个核心", Assembly.count);
+        TextButton {
+            text: @tr("添加本地核心 ZIP");
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("local", 0); }
+        }
+        for core[i] in Assembly.cores : SwitchRow {
+            label: core.label;
+            description: core.detail;
+            value: core.selected;
+            enabled: !Assembly.busy;
+            toggled(on) => { Assembly.action("toggle", i); }
+        }
+    }
+    SettingGroup {
+        if Assembly.status != "" : RowText {
+            label: Assembly.status;
+            error: Assembly.failed;
+        }
+        TextButton {
+            text: @tr("保存配置");
+            enabled: !Assembly.busy && Assembly.base != "" && Assembly.count > 0;
+            clicked => { Assembly.action("save", 0); }
+        }
+        TonalButton {
+            text: @tr("下载所选资源");
+            enabled: !Assembly.busy && Assembly.downloadable;
+            clicked => { Assembly.action("download", 0); }
+        }
+        FilledButton {
+            text: @tr("装配并导出");
+            enabled: !Assembly.busy && Assembly.base != "" && Assembly.count > 0;
+            clicked => { Assembly.action("export", 0); }
+        }
+        if Assembly.exported : TonalButton {
+            text: @tr("打开输出目录");
+            enabled: !Assembly.busy;
+            clicked => { Assembly.action("open", 0); }
+        }
+    }
+}

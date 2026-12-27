@@ -8156,6 +8156,7 @@ name = "shinki-emu-manager"
 version = "0.8.3"
 dependencies = [
  "android-activity 0.6.1",
+ "anyhow",
  "bytes",
  "cap-fs-ext",
  "cap-std",
@@ -8211,6 +8212,7 @@ dependencies = [
  "shinki-emu-manager-domain",
  "shinki-emu-manager-ui-slint",
  "shinki-emu-metadata",
+ "shinki-emu-pack",
  "shinki-emu-patch",
  "shinki-emu-probe",
  "shinki-emu-render",

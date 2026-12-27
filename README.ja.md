@@ -30,7 +30,7 @@ ShinkiEMU は、PC とモバイル向けのビジュアルノベルライブラ�
 
 ## 主な特徴
 
-- **モジュール式ネイティブコア** — 各コアは元のエンジンの VM・描画・音声・メニュー・セーブ仕様を保ち、Shift-JIS/CP932 をネイティブ処理します。デスクトップ版と Android では検証済みコアパッケージをオンデマンド導入でき、iOS と OpenHarmony は 0 コア基本パッケージに `shinki-pack` または GitHub Actions でコアを組み込めます。
+- **モジュール式ネイティブコア** — 各コアは元のエンジンの VM・描画・音声・メニュー・セーブ仕様を保ち、Shift-JIS/CP932 をネイティブ処理します。デスクトップ版と Android では検証済みコアパッケージをオンデマンド導入でき、iOS と OpenHarmony は 0 コア基本パッケージに デスクトップ版 Manager、`shinki-pack` または GitHub Actions でコアを組み込めます。
 - **統一ライブラリとメタデータ** — **84 のビジュアルノベルエンジン系統**を自動検出し、デスクトップの光学ディスク直接読み込み、5 軸絞り込み検索、NextMoe / VNDB 作品情報と Bangumi 手動進捗同期、日本語・英語・簡体字中国語の 3 言語 UI、ライト／ダークテーマ、デスクトップコントローラー操作に対応しています。
 - **ストア連携ダウンロード** — Manager 内で **Steam** や **DLsite** にサインインし、所有済みの PC 版作品を直接ライブラリへダウンロード可能。Steam は差分更新と整合性検証に対応し、認証情報は OS の安全な資格情報ストアのみに保存されます。*（DMM GAMES/FANZA は現在サインインのみ対応）*
 - **純粋 WGSL フィルター＆AI リアルタイム翻訳** — 全プラットフォーム共通の Anime4K v4.0.1、AMD FSR 1.0、xBRZ、Deband、SharpBilinear、Lanczos3、Real-ESRGAN AnimeVideo v3（変換済み重み対応）を内蔵し、デスクトップでは Magpie v4 HLSL も利用可能。さらに OpenAI / Anthropic / Gemini / DeepSeek / Ollama / LM Studio など 11 種のプリセットによるリアルタイム LLM 翻訳を搭載しています。
@@ -67,6 +67,12 @@ ShinkiEMU は、PC とモバイル向けのビジュアルノベルライブラ�
 2. **ゲームを追加** — Manager を起動し、ライブラリ上部からフォルダを追加するか、**ダウンロード**画面から購入済み PC 作品を取得します。Linux では[実行時ライブラリ](docs/ja/troubleshooting.md#linux-デスクトップランタイムと-appimage)を先に導入してください。
 3. **コアを入れて起動** — デスクトップと Android では**コア**画面から対応コアを導入し（iOS / OpenHarmony は[モバイルガイド](docs/ja/mobile-guide.md)参照）、ライブラリで作品を選んで起動します。
 
+### デスクトップ版で iOS・OpenHarmony パッケージを作成する
+
+Windows、Linux、macOS のデスクトップ版 Manager で **設定 → パッケージの作成** を開き、**iOS** または **OpenHarmony** を選んで **リリース一覧を取得** を押します。Manager のバージョンとコアを選び、**作成して書き出す** を押すと、必要なファイルを自動でダウンロードして検証します。書き出した IPA または HAP は外部ツールで署名し、インストールしてください。
+
+元のファイルを保存するには **選択したファイルをダウンロード** を押して保存先を選びます。オンラインで選んだベースパッケージとコア ZIP が新しいサブフォルダーに保存されます。
+
 詳しくは[クイックスタート](docs/ja/quick-start.md)、[ユーザーガイド](docs/ja/user-guide.md)、[モバイル導入・コア組み込みガイド](docs/ja/mobile-guide.md)をご覧ください。
 
 ## 対応プラットフォームとコア
@@ -99,7 +105,7 @@ ShinkiEMU は **Windows x64**、**Linux x64**、**macOS（Apple Silicon / Intel�
 | 複数エンジン（33） | [`CrySirror`](docs/ja/cores/crysirror.md) | ✓ | ✓ | ✓ | 動的導入 | — | — |
 | Leaf | [`whitealbum2-Android`](docs/ja/cores/whitealbum2-android.md) | ✓ | ✓ | ✓ | ✓（実験的） | — | — |
 
-- **✓** は独立ビルド対象、**動的導入**は Android Manager の `android_dynamic` ポリシーで検証・導入される独立 ZIP、**Framework** と **HAP** は `shinki-pack` または `assemble-mobile.yml` で 0 コアの iOS `.ipa` / OpenHarmony `.hap` 基本パッケージに組み込めるコアです。
+- **✓** は独立ビルド対象、**動的導入**は Android Manager の `android_dynamic` ポリシーで検証・導入される独立 ZIP、**Framework** と **HAP** は デスクトップ版 Manager、`shinki-pack` または `assemble-mobile.yml` で 0 コアの iOS `.ipa` / OpenHarmony `.hap` 基本パッケージに組み込めるコアです。
 
 </details>
 

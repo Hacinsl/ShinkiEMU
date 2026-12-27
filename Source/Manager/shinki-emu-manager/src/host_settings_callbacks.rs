@@ -9,6 +9,8 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>, restart: &std::r
         let w = wiring.clone();
         adapter.set_on_self_update_action(move |action| w.run(|c| c.self_update_action(action)));
     }
+    #[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))]
+    assembly::install(wiring, &window);
     install_app(wiring, &window, restart);
     install_settings(wiring, &window);
     install_cores(wiring, &window);

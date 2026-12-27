@@ -3883,3 +3883,63 @@ msgstr "Show virtual controls"
 
 msgid "手动翻译"
 msgstr "Manual translation"
+
+msgid "安装包装配"
+msgstr "Package assembly"
+
+msgid "目标平台"
+msgstr "Target platform"
+
+msgid "导出后请使用外部工具签名和安装。"
+msgstr "Use an external tool to sign and install the exported package."
+
+msgid "获取发布列表"
+msgstr "Fetch releases"
+
+msgid "载入配置"
+msgstr "Load profile"
+
+msgid "Manager 基础包"
+msgstr "Manager base package"
+
+msgid "选择本地基础包"
+msgstr "Choose a local base package"
+
+msgid "已选 {} 个核心"
+msgstr "Selected cores: {}"
+
+msgid "添加本地核心 ZIP"
+msgstr "Add local core ZIPs"
+
+msgid "保存配置"
+msgstr "Save profile"
+
+msgid "装配并导出"
+msgstr "Assemble and export"
+
+msgid "打开输出目录"
+msgstr "Open output folder"
+
+msgid "发布列表已更新"
+msgstr "Releases updated"
+
+msgid "已载入配置"
+msgstr "Profile loaded"
+
+msgid "已保存配置"
+msgstr "Profile saved"
+
+msgid "已导出，待外部签名"
+msgstr "Exported for external signing"
+
+msgid "处理中…"
+msgstr "Working…"
+
+msgid "以下版本已变更或不可用，请重新选择"
+msgstr "These releases changed or are unavailable. Please select them again."
+
+msgid "下载所选资源"
+msgstr "Download selected resources"
+
+msgid "资源已下载并校验"
+msgstr "Resources downloaded and verified"

@@ -38,6 +38,9 @@ mod modals;
 mod pointer;
 #[path = "host_settings_callbacks.rs"]
 mod settings_callbacks;
+#[cfg(any(windows, target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))]
+#[path = "host_assembly.rs"]
+mod assembly;
 #[cfg(target_env = "ohos")]
 #[path = "host_software_frame.rs"]
 mod software_frame;
@@ -186,6 +189,10 @@ pub trait ManagerController: 'static {
     fn language(&self) -> String;
     fn finish_onboarding(&mut self) -> Result<ManagerViewModel, String>;
     fn game_location(&self, game_id: &str) -> Result<std::path::PathBuf, String>;
+    fn assembly_titles(&self) -> std::collections::BTreeMap<String, String> {
+        Default::default()
+    }
+
     fn data_dir(&self) -> &std::path::Path;
     fn model(&mut self) -> Result<ManagerViewModel, String>;
     fn select_case(&mut self, case_id: &str) -> Result<ManagerViewModel, String>;
