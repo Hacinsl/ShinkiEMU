@@ -1008,9 +1008,10 @@ pub(crate) fn bind_controls(window: &shinki_emu_manager_ui_slint::ManagerWindow)
                 session.invoke_contact(0, 3, 0., 0., 0);
             }
             let scale = window.window().scale_factor();
+            let menu_corner = window.get_menu_corner();
             let mut bounds = Vec::new();
             if live && w > 0. && h > 0. {
-                // Game panels sit below the keys and leave the host toolbar accessible.
+                // Game panels sit below the keys and leave the menu button accessible.
                 if session.get_native_touch() {
                     let game = |top: f32, width: f32, height: f32| {
                         [
@@ -1021,8 +1022,8 @@ pub(crate) fn bind_controls(window: &shinki_emu_manager_ui_slint::ManagerWindow)
                             -2,
                         ]
                     };
-                    bounds.push(game(0., w - 168., h.min(74.)));
-                    bounds.push(game(74., w, h - 74.));
+                    bounds.push(game(0., w - menu_corner, h.min(menu_corner)));
+                    bounds.push(game(menu_corner, w, h - menu_corner));
                 }
                 for (index, key) in session.get_virtual_keys().iter().enumerate() {
                     if !session.get_pad_visible() {
@@ -1031,14 +1032,7 @@ pub(crate) fn bind_controls(window: &shinki_emu_manager_ui_slint::ManagerWindow)
                     let size = key.size.min(w).min(h);
                     let left = key.x * (w - size);
                     let top = key.y * (h - size);
-                    // Never occlude the edit/exit controls.
-                    let visible = left + size
-                        <= w - (if session.get_native_touch() {
-                            168.
-                        } else {
-                            120.
-                        })
-                        || top >= 74.;
+                    let visible = left + size <= w - menu_corner || top >= menu_corner;
                     bounds.push([
                         ((x + left) * scale).round() as i32,
                         ((y + top) * scale).round() as i32,

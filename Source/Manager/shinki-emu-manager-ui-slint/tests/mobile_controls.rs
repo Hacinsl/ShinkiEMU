@@ -34,6 +34,9 @@ fn launch_and_edit_at_phone_sizes() {
     model.session.launch_game_id = "phone".into();
     model.session.launch_title = "Mobile UI".into();
     model.library.prepare_state = "ready".into();
+    model.app.appearance.reduce_motion = true;
+    model.session.native_touch = true;
+    model.session.prefer_touch = true;
     ui.show().unwrap();
     let session = ui.global::<Session>();
     use slint::platform::WindowEvent;
@@ -140,7 +143,7 @@ fn launch_and_edit_at_phone_sizes() {
         model.session.phase = "running".into();
         adapter.apply(&model);
         assert_eq!(session.get_launch_cover().size().width, 0);
-        session.set_editing_controls(true);
+        assert!(!session.get_editing_controls());
         session.set_virtual_keys(ModelRc::new(VecModel::from(vec![VirtualKey {
             command: "space".into(),
             label: "Space".into(),
@@ -149,7 +152,28 @@ fn launch_and_edit_at_phone_sizes() {
             opacity: 0.8,
             size: 60.,
         }])));
+        render("playing");
+        assert!(!session.get_pad_visible());
+        for label in ["编辑", "编辑键位", "+", "−", "完成"] {
+            assert!(common::visible_labeled_item(&surface, label).is_none());
+        }
+        common::click_label(&surface, "打开游戏菜单");
+        render("menu");
+        assert!(session.get_menu_open());
+        common::click_label(&surface, "虚拟按键");
+        render("controls");
+        assert_eq!(session.get_menu_page(), "controls");
+        common::click_label(&surface, "显示虚拟按键");
+        assert!(session.get_pad_visible());
+        common::key_press(&surface, slint::platform::Key::Escape);
+        render("back-to-menu");
+        assert_eq!(session.get_menu_page(), "main");
+        common::click_label(&surface, "虚拟按键");
+        render("controls-visible");
+        common::click_label(&surface, "编辑键位");
         render("edit");
+        assert!(session.get_editing_controls());
+        assert!(session.get_menu_open(), "editing must keep the session paused");
         common::click_pos(
             &surface,
             LogicalPosition::new(w as f32 / (2. * scale), h as f32 / (2. * scale)),
@@ -178,6 +202,10 @@ fn launch_and_edit_at_phone_sizes() {
             &common::visible_labeled_item(&surface, "完成").unwrap(),
         );
         assert!(!session.get_editing_controls());
+        assert!(!session.get_menu_open());
+        render("resumed");
+        assert!(session.get_pad_visible());
+        assert!(common::visible_labeled_item(&surface, "打开游戏菜单").is_some());
         adapter.set_session_active(false);
         resize(h, w, scale);
         app.set_page("library".into());

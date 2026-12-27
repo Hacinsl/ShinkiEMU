@@ -113,7 +113,6 @@ struct Demand {
     desired: BTreeSet<usize>,
     completed: HashSet<usize>,
     in_flight: HashSet<usize>,
-    revalidate_after_inflight: bool,
     cache: VecDeque<Cached>,
 }
 
@@ -137,6 +136,12 @@ impl Demand {
             })
     }
 
+    fn cancel_pending(&mut self, shared: &Shared) {
+        self.revision += 1;
+        self.in_flight.clear();
+        shared.cancel(self.revision);
+    }
+
     fn next_rows(&self) -> impl Iterator<Item = usize> + '_ {
         self.desired
             .iter()
@@ -144,20 +149,10 @@ impl Demand {
             .filter(|row| !self.completed.contains(row) && !self.in_flight.contains(row))
             .take(IN_FLIGHT.saturating_sub(self.in_flight.len()))
     }
-
-    fn take_revalidation(&mut self) -> Option<u64> {
-        if !self.in_flight.is_empty() || !self.revalidate_after_inflight {
-            return None;
-        }
-        self.revision += 1;
-        self.completed.clear();
-        self.revalidate_after_inflight = false;
-        Some(self.revision)
-    }
 }
 
 /// A row with a lazily decoded cover.
-pub(crate) trait CoverRow: Clone + 'static {
+pub(crate) trait CoverRow: Clone + PartialEq + 'static {
     /// Covers decode only on these pages.
     const PAGES: &'static [&'static str];
     const LAUNCH: bool = false;
@@ -316,14 +311,62 @@ impl<T: CoverRow> CoverModel<T> {
     }
 
     pub(crate) fn replace(&self, cards: Vec<(T, String)>, window: &ManagerWindow) {
-        self.reset();
+        // Card text (e.g. "last played") can change as a side effect of selecting
+        // a game. Keep images attached to their source, even across sorting.
+        let (mut cards, locators): (Vec<_>, Vec<_>) = cards.into_iter().unzip();
+        let mut same_order = cards.len() == self.rows.row_count();
+        let mut changed = Vec::new();
+        let mut resident = BTreeSet::new();
+        let mut completed = HashSet::new();
+        {
+            let demand = self.demand.borrow();
+            let indices = self.indices.borrow();
+            let old_paths = self.locators.borrow();
+            for (i, card) in cards.iter_mut().enumerate() {
+                let old = indices.get(card.id()).copied();
+                same_order &= old == Some(i);
+                if let Some(old) = old
+                    && let Some(previous) = self.rows.row_data(old)
+                    && old_paths[old] == locators[i]
+                    && previous.grayscale() == card.grayscale()
+                {
+                    let (image, tint) = previous.cover();
+                    card.set_cover(image, tint);
+                    if demand.desired.contains(&old) {
+                        resident.insert(i);
+                    }
+                    if demand.completed.contains(&old) {
+                        completed.insert(i);
+                    }
+                } else {
+                    changed.push(i);
+                }
+            }
+        }
+        *self.locators.borrow_mut() = locators;
+        if same_order {
+            self.invalidate_rows(&changed);
+            for (row, card) in cards.into_iter().enumerate() {
+                if self.rows.row_data(row).as_ref() != Some(&card) {
+                    self.rows.set_row_data(row, card);
+                }
+            }
+            self.update_demand(window);
+            return;
+        }
+        {
+            let mut demand = self.demand.borrow_mut();
+            demand.cancel_pending(&self.shared);
+            // Keep loaded and missing results across a sort. Remap the previous
+            // viewport too, so update_demand can release rows that left it.
+            demand.desired = resident;
+            demand.completed = completed;
+        }
         *self.indices.borrow_mut() = cards
             .iter()
             .enumerate()
-            .map(|(row, (card, _))| (card.id().to_owned(), row))
+            .map(|(row, card)| (card.id().to_owned(), row))
             .collect();
-        let (cards, locators): (Vec<_>, Vec<_>) = cards.into_iter().unzip();
-        *self.locators.borrow_mut() = locators;
         self.rows.set_vec(cards);
         self.demand
             .borrow_mut()
@@ -341,27 +384,27 @@ impl<T: CoverRow> CoverModel<T> {
             && !window.global::<Session>().get_active()
     }
 
-    pub(crate) fn refresh(&self, window: &ManagerWindow) {
-        if !Self::active(window) {
-            self.update_demand(window);
-            return;
-        }
-        // Revalidate metadata off-thread even when a locator did not change.
-        if self.demand.borrow().in_flight.is_empty() {
-            self.reset();
-        } else {
-            self.demand.borrow_mut().revalidate_after_inflight = true;
-        }
-        self.update_demand(window);
+    pub(crate) fn invalidate(&self, changed: impl Fn(&str) -> bool) {
+        let demand = self.demand.borrow();
+        let rows: Vec<_> = demand
+            .desired
+            .iter()
+            .chain(&demand.in_flight)
+            .copied()
+            .filter(|&i| self.rows.row_data(i).is_some_and(|card| changed(card.id())))
+            .collect();
+        drop(demand);
+        self.invalidate_rows(&rows);
     }
 
-    fn reset(&self) {
+    fn invalidate_rows(&self, rows: &[usize]) {
         let mut demand = self.demand.borrow_mut();
-        demand.revision += 1;
-        demand.completed.clear();
-        demand.in_flight.clear();
-        demand.revalidate_after_inflight = false;
-        self.shared.cancel(demand.revision);
+        for row in rows {
+            demand.completed.remove(row);
+        }
+        if rows.iter().any(|i| demand.in_flight.contains(i)) {
+            demand.cancel_pending(&self.shared);
+        }
     }
 
     pub(crate) fn demand(
@@ -380,7 +423,7 @@ impl<T: CoverRow> CoverModel<T> {
         self.update_demand(window);
     }
 
-    fn update_demand(&self, window: &ManagerWindow) {
+    pub(crate) fn update_demand(&self, window: &ManagerWindow) {
         let mut desired = BTreeSet::new();
         if T::LAUNCH {
             let launch = window.global::<Session>().get_launch_id();
@@ -411,10 +454,12 @@ impl<T: CoverRow> CoverModel<T> {
             for row in &removed {
                 demand.completed.remove(row);
             }
-            if demand.desired != desired {
-                demand.revision += 1;
-                demand.in_flight.clear();
-                self.shared.cancel(demand.revision);
+            // A new selection can add an off-screen row. Keep decoding the
+            // visible rows and let accepts() discard obsolete completions.
+            if !demand.in_flight.is_empty()
+                && demand.in_flight.iter().all(|i| !desired.contains(i))
+            {
+                demand.cancel_pending(&self.shared);
             }
             demand.desired = desired;
             removed
@@ -431,9 +476,6 @@ impl<T: CoverRow> CoverModel<T> {
 
     fn pump(&self) {
         let mut demand = self.demand.borrow_mut();
-        if let Some(revision) = demand.take_revalidation() {
-            self.shared.cancel(revision);
-        }
         loop {
             let Some(row) = demand.next_rows().next() else {
                 break;
@@ -588,9 +630,11 @@ impl<T: CoverRow> CoverModel<T> {
                 }
             }
         };
-        card.set_cover(image, tint);
-        self.rows.set_row_data(request.row, card);
-        self.update_inspector(window);
+        if card.cover() != (image.clone(), tint) {
+            card.set_cover(image, tint);
+            self.rows.set_row_data(request.row, card);
+            self.update_inspector(window);
+        }
         self.pump();
     }
 
@@ -913,29 +957,6 @@ mod tests {
         demand.revision = 3;
         demand.desired.clear();
         assert!(!demand.accepts(&request, Some(("game-0", "cover-0", false))));
-    }
-
-    #[test]
-    fn refresh_during_decode_revalidates_after_the_current_batch() {
-        let old = request(0, 3);
-        let card = Some(("game-0", "cover-0", false));
-        let mut demand = Demand {
-            revision: 3,
-            desired: [0, 1].into(),
-            completed: [0].into(),
-            in_flight: [1].into(),
-            revalidate_after_inflight: true,
-            ..Demand::default()
-        };
-        assert!(demand.take_revalidation().is_none());
-        assert!(demand.next_rows().next().is_none());
-        demand.in_flight.remove(&1);
-        demand.completed.insert(1);
-        let revision = demand.take_revalidation().unwrap();
-        assert_eq!(demand.next_rows().collect::<Vec<_>>(), [0, 1]);
-        assert!(!demand.accepts(&old, card));
-        assert!(demand.accepts(&Request { revision, ..old }, card));
-        assert!(demand.take_revalidation().is_none());
     }
 
     #[test]

@@ -196,7 +196,6 @@ $('help').onclick = (e) => {
   e.preventDefault()
   alert((guide[language] ?? guide.en) + '\n\n' + warning)
 }
-$('exit').textContent = { zh: '退出', ja: '終了' }[language] ?? 'Exit'
 function updateTheme() {
   const setting = localStorage.theme
   document.documentElement.toggleAttribute(

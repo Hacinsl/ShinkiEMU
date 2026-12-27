@@ -306,8 +306,8 @@ pub(super) fn install<C: ManagerController>(
                         window.get_game_viewport_width(),
                         window.get_game_viewport_height(),
                     );
-                    let toolbar = y < 74. && x > w - 168.;
-                    if !toolbar {
+                    let corner = window.get_menu_corner();
+                    if y >= corner || x <= w - corner {
                         let keys = session.get_virtual_keys();
                         let pad = if session.get_pad_visible() {
                             (0..keys.row_count()).rev().find_map(|i| {

@@ -60,6 +60,7 @@ pub fn wire(w: &ManagerWindow) {
     bind_menu(w, |open| {
         shinki("session", if open { "pause" } else { "resume" })
     });
+    w.global::<Session>().on_manual_translation(|| shinki("session", "translate"));
     bind_leave(w, || shinki("session", "leave"));
     bind_fullscreen(w, |full| {
         shinki("session", if full { "fullscreen" } else { "windowed" })
@@ -460,11 +461,16 @@ pub fn recommended(game: &str, plugin: &str, spec: &str) -> Result<String, JsVal
 }
 
 #[wasm_bindgen]
-pub fn session_menu(open: bool, title: &str, fullscreen: bool) {
+pub fn session_menu(open: bool, title: &str, fullscreen: bool, hide_pad: bool) -> bool {
     WINDOW.with(|cell| {
         if let Some(adapter) = cell.get() {
             let w = adapter.window();
             let s = w.global::<Session>();
+            if open {
+                s.set_prefer_touch(false);
+                s.set_toggle_pad(hide_pad);
+            }
+            let visible = s.get_pad_visible();
             s.set_title(title.into());
             s.set_phase("running".into());
             s.set_active(open);
@@ -475,7 +481,9 @@ pub fn session_menu(open: bool, title: &str, fullscreen: bool) {
                 s.set_frame(slint::Image::default())
             }
             w.window().request_redraw();
+            return visible;
         }
+        true
     })
 }
 #[wasm_bindgen]

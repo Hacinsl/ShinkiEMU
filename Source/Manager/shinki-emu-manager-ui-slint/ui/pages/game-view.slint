@@ -2,7 +2,7 @@ import {
     MaterialPalette, MaterialText, MaterialTypography, MaterialStyleMetrics, Icon, IconButton, OutlineButton,
     CircularProgressIndicator, HorizontalDivider, ScrollView, StateLayerArea,
 } from "@material";
-import { Session, Selection, Dialogs, Notices, Filters, Performance, Settings } from "../globals.slint";
+import { App, Session, Selection, Dialogs, Notices, Filters, Performance, Settings } from "../globals.slint";
 import { Icons } from "../icons.slint";
 import { OutputScalingChooser } from "./settings/system.slint";
 import { FilterChainScroll } from "../components/filter-chain.slint";
@@ -174,7 +174,6 @@ component KeyTool inherits Rectangle {
 }
 
 component VirtualControls inherits Rectangle {
-    in property <bool> show-editor;
     property <bool> editing <=> Session.editing-controls;
     property <int> selected: -1;
 
@@ -222,18 +221,6 @@ component VirtualControls inherits Rectangle {
             }
         }
     }
-    if root.show-editor && !root.editing && Session.native-touch : KeyTool {
-        x: max(0px,root.width - 162px);
-        y: 16px;
-        label: Session.pad-visible ? "−" : "+";
-        activate => { Session.toggle-pad = !Session.toggle-pad; }
-    }
-    if root.show-editor && !root.editing : KeyTool {
-        x: max(0px,root.width - 112px);
-        y: 16px;
-        label: @tr("编辑");
-        activate => { root.selected = -1; root.editing = true; }
-    }
     if root.editing : Rectangle {
         width: min(parent.width, 352px);
         height: root.has-selection ? 132px : 84px;
@@ -260,7 +247,7 @@ component VirtualControls inherits Rectangle {
                 KeyTool { label: @tr("按键"); activate => { Session.edit-key(-1,"add",0,0); root.selected = Session.virtual-keys.length - 1; } }
                 KeyTool { label: @tr("摇杆"); activate => { Session.edit-key(-1,"stick",0,0); root.selected = Session.virtual-keys.length - 1; } }
                 KeyTool { label: @tr("手势"); activate => { Session.edit-key(-1,"gesture",0,0); root.selected = Session.virtual-keys.length - 1; } }
-                KeyTool { label: @tr("完成"); activate => { Session.edit-key(-1,"save",0,0); root.editing = false; } }
+                KeyTool { label: @tr("完成"); activate => { Session.finish-editing(); } }
             }
             if root.has-selection : HorizontalLayout {
                 alignment: center;
@@ -308,15 +295,19 @@ export component GameView inherits Rectangle {
     // cancel ends without a matching up and leaves this set; the next game
     // tap overwrites it, and the trigger appears when that tap lifts.
     property <int> game-touch: 0;
-    property <bool> trigger-shown: !root.opening && !Session.menu-open && root.game-touch == 0
+    property <bool> trigger-shown: !root.input-blocked && !Session.editing-controls && root.game-touch == 0
         && (Theme.touch || root.pointer-recent || trigger-button.has-hover);
 
     // Keyboard focus inside the menu.
     property <int> action-count: Session.actions.length;
-    property <int> filters-index: root.action-count + 1;
-    property <int> fullscreen-index: root.action-count + 2;
-    property <int> leave-index: root.action-count + 3;
-    property <int> menu-count: root.action-count + 4;
+    property <int> controls-index: 1;
+    property <int> controls-focus: 0;
+    property <int> action-start: root.controls-index + 1;
+    property <int> filters-index: root.action-start + root.action-count;
+    property <int> translation-index: root.filters-index + 1;
+    property <int> fullscreen-index: root.filters-index + (App.web ? 2 : 1);
+    property <int> leave-index: root.fullscreen-index + 1;
+    property <int> menu-count: root.leave-index + 1;
     property <int> menu-focus: 0;
     property <bool> filter-sheet: Session.menu-page == "filters" && root.width < 600px && root.height >= 600px;
     property <length> menu-w: root.filter-sheet ? root.width : min(360px, root.width);
@@ -360,7 +351,7 @@ export component GameView inherits Rectangle {
     }
 
     function show-main() {
-        root.menu-focus = root.filters-index;
+        root.menu-focus = Session.menu-page == "controls" ? root.controls-index : root.filters-index;
         Session.menu-page = "main";
     }
 
@@ -513,10 +504,9 @@ export component GameView inherits Rectangle {
         }
     }
 
-    if !root.input-blocked : VirtualControls {
+    if !root.input-blocked || (Session.editing-controls && !Dialogs.modal-active && !Dialogs.fatal-active) : VirtualControls {
         width: root.width;
         height: root.height;
-        show-editor: root.trigger-shown;
     }
 
     // Hidden or fading out, the trigger takes no input and taps reach the game.
@@ -678,14 +668,14 @@ export component GameView inherits Rectangle {
     menu-slide := SlideLayer {
         width: root.width;
         height: root.height;
-        open: Session.menu-open;
+        open: Session.menu-open && !Session.editing-controls;
         from-bottom: root.menu-w == root.width;
         surface-width: root.menu-w;
         surface-height: root.filter-sheet ? min(root.height, max(440px, root.height * 0.58)) : root.height;
         dim: 0.32;
         dismiss => { root.close-menu(); }
 
-        if menu-slide.present : FocusScope {
+        if menu-slide.present && !Session.editing-controls : FocusScope {
             width: menu-slide.surface-width;
             height: menu-slide.surface-height;
             enabled: Session.menu-open;
@@ -693,7 +683,7 @@ export component GameView inherits Rectangle {
                 if event.text == Key.Escape || event.text == Key.Back {
                     if Session.menu-page == "leave" {
                         root.close-menu();
-                    } else if Session.menu-page == "filters" {
+                    } else if Session.menu-page == "filters" || Session.menu-page == "controls" {
                         root.show-main();
                     } else {
                         root.close-menu();
@@ -773,20 +763,36 @@ export component GameView inherits Rectangle {
                                 }
                             }
 
+                            MenuRow {
+                                dense: root.dense-menu;
+                                icon: Icons.tune;
+                                label: @tr("虚拟按键");
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.controls-index;
+                                activated => {
+                                    root.controls-focus = 0;
+                                    Session.menu-page = "controls";
+                                }
+                                step(delta) => { root.move-menu-focus(delta); }
+                                focused(top, size) => {
+                                    root.menu-focus = root.controls-index;
+                                    main-scroll.reveal(top, size);
+                                }
+                            }
+
                             if root.action-count > 0 : MenuDivider { }
 
                             for action[index] in Session.actions : MenuRow {
                                 dense: root.dense-menu;
                                 icon: Icons.session-icon(action.icon);
                                 label: action.label;
-                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == index + 1;
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.action-start + index;
                                 activated => {
                                     Session.engine-action(action.control);
                                     root.close-menu();
                                 }
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
-                                    root.menu-focus = index + 1;
+                                    root.menu-focus = root.action-start + index;
                                     main-scroll.reveal(top, size);
                                 }
                             }
@@ -802,6 +808,19 @@ export component GameView inherits Rectangle {
                                 step(delta) => { root.move-menu-focus(delta); }
                                 focused(top, size) => {
                                     root.menu-focus = root.filters-index;
+                                    main-scroll.reveal(top, size);
+                                }
+                            }
+
+                            if App.web : MenuRow {
+                                dense: root.dense-menu;
+                                icon: Icons.library-books;
+                                label: @tr("手动翻译");
+                                wanted: Session.menu-open && Session.menu-page == "main" && root.menu-focus == root.translation-index;
+                                activated => { Session.manual-translation(); }
+                                step(delta) => { root.move-menu-focus(delta); }
+                                focused(top, size) => {
+                                    root.menu-focus = root.translation-index;
                                     main-scroll.reveal(top, size);
                                 }
                             }
@@ -844,6 +863,53 @@ export component GameView inherits Rectangle {
                         horizontal-alignment: center;
                         height: 28px;
                         vertical-alignment: bottom;
+                    }
+                }
+
+                if Session.menu-page == "controls" && !Session.editing-controls : VerticalLayout {
+                    width: panel.width;
+                    height: panel.height;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    alignment: start;
+                    MaterialText {
+                        text: @tr("虚拟按键");
+                        style: MaterialTypography.title-large;
+                        color: MaterialPalette.on-surface;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        height: 48px;
+                    }
+                    MenuRow {
+                        dense: root.dense-menu;
+                        icon: Icons.build;
+                        label: @tr("编辑键位");
+                        wanted: Session.menu-open && root.controls-focus == 0;
+                        activated => {
+                            // Keep the game paused while the layout editor replaces the panel.
+                            Session.editing-controls = true;
+                            game-focus.focus();
+                        }
+                        step(delta) => { root.controls-focus = delta > 0 ? 1 : 2; }
+                    }
+                    MenuRow {
+                        dense: root.dense-menu;
+                        icon: Icons.tune;
+                        label: @tr("显示虚拟按键");
+                        checkable: true;
+                        selected: Session.pad-visible;
+                        wanted: Session.menu-open && root.controls-focus == 1;
+                        activated => { Session.toggle-pad = !Session.toggle-pad; }
+                        step(delta) => { root.controls-focus = delta > 0 ? 2 : 0; }
+                    }
+                    MenuDivider {}
+                    MenuRow {
+                        dense: root.dense-menu;
+                        icon: Icons.arrow-back;
+                        label: @tr("返回");
+                        wanted: Session.menu-open && root.controls-focus == 2;
+                        activated => { root.show-main(); }
+                        step(delta) => { root.controls-focus = delta > 0 ? 0 : 1; }
                     }
                 }
 

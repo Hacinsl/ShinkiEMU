@@ -127,6 +127,7 @@ Open **Cores** in the navigation bar to browse all known cores grouped by engine
 
 Inside the in-game menu you will find:
 
+- Under **Virtual controls**, toggle **Show virtual controls** or choose **Edit layout** to move, add or remove buttons. Tap **Done** to save and resume the game.
 - **Resume**: Closes the menu and returns to the game. Opening the menu suspends game input; if the core supports the `shinki.emu.session_pause` extension (listed as **Session pause** on its Cores detail page), it also pauses the game clock and audio. Manual pause stays independent from OS minimize/background events so switching back to the window will not unpause unexpectedly.
 - **Core quick actions**: Cores implementing the `SessionMenu` extension can add native shortcuts (such as quick save, quick load, auto-play, skip, backlog, or system settings). Manager does not fabricate out-of-engine save states.
 - **Screen filter**: Toggle the **Performance overlay** (game FPS, filtered output FPS, resolution, and per-stage CPU/GPU frame timings), adjust scaling, or tweak your filter chain live while playing.

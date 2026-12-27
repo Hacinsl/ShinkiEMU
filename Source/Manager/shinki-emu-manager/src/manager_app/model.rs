@@ -234,6 +234,13 @@ impl ShinkiEmuManagerController {
         let engine_choices = engines.choices(&self.navigation);
         let mut inventory_notice = None;
         let cores = self.cores_model(&mut inventory_notice)?;
+        let mut cover_revisions = std::collections::BTreeMap::<String, i64>::new();
+        for snapshot in metadata_snapshots.into_values() {
+            let revision = cover_revisions
+                .entry(snapshot.game_id)
+                .or_insert(snapshot.fetched_at_unix_ms);
+            *revision = (*revision).max(snapshot.fetched_at_unix_ms);
+        }
         Ok(ManagerViewModel {
             app: AppViewModel {
                 version: shinki_emu_manager::version().into(),
@@ -245,6 +252,7 @@ impl ShinkiEmuManagerController {
             network: self.network_view(now_ms),
             self_update: self.self_update_view(),
             library: LibraryViewModel {
+                cover_revisions,
                 games: cards,
                 total_count,
                 engine_choices,

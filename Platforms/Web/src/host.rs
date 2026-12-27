@@ -404,7 +404,10 @@ pub fn overlay_contact(index:usize, finger:i32, phase:u8, x:f32, y:f32)->Option<
         Some(match event{
             pad::TouchOutput::Stick(x,y)=>json!(["axis",x,y]),
             pad::TouchOutput::Menu=>json!(["menu"]),
-            pad::TouchOutput::Key(_,pressed)=>json!(["key",key.command.as_str(),pressed]),
+            pad::TouchOutput::Key(_, pressed) => match InputMapping::pad_target(key.command.as_str()) {
+                Some(port) => json!(["pad", port, pressed]),
+                None => json!(["key", key.command.as_str(), pressed]),
+            },
         }.to_string())
     })
 }

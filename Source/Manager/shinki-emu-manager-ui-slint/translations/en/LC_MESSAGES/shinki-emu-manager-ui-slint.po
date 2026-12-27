@@ -3871,3 +3871,15 @@ msgstr "Replace"
 
 msgid "未映射的按键保留原功能。手柄输出需要核心支持。"
 msgstr "Unmapped inputs keep their original behavior. Gamepad output requires core support."
+
+msgid "虚拟按键"
+msgstr "Virtual controls"
+
+msgid "编辑键位"
+msgstr "Edit layout"
+
+msgid "显示虚拟按键"
+msgstr "Show virtual controls"
+
+msgid "手动翻译"
+msgstr "Manual translation"

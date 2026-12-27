@@ -927,6 +927,13 @@ export global Session {
     callback edit-key(int, string, float, float);
     in-out property <bool> editing-controls;
     callback sync-controls(bool, float, float, float, float);
+    callback manual-translation();
+    public function finish-editing() {
+        self.edit-key(-1, "save", 0, 0);
+        self.editing-controls = false;
+        self.menu-page = "main";
+        self.menu-open = false;
+    }
 
     in-out property <string> caption;
     in-out property <bool> active;

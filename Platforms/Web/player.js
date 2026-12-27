@@ -3,7 +3,7 @@
 import { launchExtensions, actionNames, invokeAction } from './extensions.js'
 let directPad=false, stickContact=null
 const axes=[0,0,0,0]
-let extensionSession
+let extensionSession, refreshOverlay, releaseOverlay
 import { subtitle, translateText, presentView, resetCaptions } from './services.js'
 import { options, trace } from './platform.js'
 import {
@@ -77,14 +77,14 @@ export async function play(core, entries, storage, font, settings, notify) {
     if (document.fullscreenElement === document.documentElement)
       await document.exitFullscreen().catch(() => {})
     if (dialog.open) dialog.close()
-    $('exit').onclick = $('full').onclick = $('pause').onclick = null
+    $('pause').onclick = null
     $('perf').textContent = ''
     modalRequest = null
     game_modal('', '', '[]')
     resetCaptions()
     session_actions('[]')
     region = null
-    session_menu(false, '', false)
+    session_menu(false, '', false, false)
     document.body.classList.remove('menu-open')
     const effect = $('effect')
     effect.hidden = true
@@ -132,9 +132,6 @@ async function open(core, entries, storage, font, settings) {
   }
   const output = $('effect').transferControlToOffscreen()
   $('pause').onclick = () => sessionAction('menu')
-  $('exit').onclick = () => sessionAction('leave')
-  $('full').onclick = () =>
-    sessionAction(document.fullscreenElement ? 'windowed' : 'fullscreen')
   worker.postMessage(
     {
       type: 'start',
@@ -240,6 +237,10 @@ function menuVisible() {
 }
 export async function sessionAction(command) {
   if (!worker || finished) return
+  if (command === 'translate') {
+    $('manual').click()
+    return
+  }
   if (command === 'fullscreen' || command === 'windowed') {
     if (command === 'fullscreen' && !document.fullscreenElement)
       await document.documentElement.requestFullscreen()
@@ -259,17 +260,24 @@ export async function sessionAction(command) {
   if (command === 'menu' || command === 'pause') {
     if (menuVisible() || !started || document.querySelector('dialog[open]'))
       return
+    releaseOverlay?.()
     releaseKeys()
     document.body.classList.add('menu-open')
     $('canvas').hidden = false
     $('canvas').focus()
     worker.postMessage({ type: 'menu' })
     audio?.setPaused(true)
-    session_menu(true, document.title, !!document.fullscreenElement)
+    session_menu(true, document.title, !!document.fullscreenElement, $('touch-layer').hidden)
+    const current = worker
+    actionNames().then(actions => {
+      if (worker === current && menuVisible())
+        overlay_edit(-1, 'actions:' + actions.join(','), 0, 0)
+    }).catch(error => trace('error', String(error)))
     return
   }
   if (menuVisible()) {
-    session_menu(false, '', !!document.fullscreenElement)
+    $('touch-layer').hidden = !session_menu(false, '', !!document.fullscreenElement, false)
+    refreshOverlay?.()
     document.body.classList.remove('menu-open')
     $('canvas').hidden = true
     $('screen').focus()
@@ -455,7 +463,17 @@ function releaseKeys() {
 }
 function attachOverlay(signal) {
   const layer=$('touch-layer')
-  let selected=-1, editing=false, layout=JSON.parse(overlay_edit(-1,'orientation',layer.clientWidth,layer.clientHeight))
+  layer.hidden = false
+  let layout = []
+  const held = new Map()
+  function edge(id, kind, code, pressed) {
+    if (pressed) held.set(id, {kind, code})
+    else held.delete(id)
+    if ([...held.entries()].some(([other, item]) => other !== id && item.kind === kind && item.code === code)) return
+    if (kind === 'pad') {
+      if (directPad) send(8, Number(pressed), 0, code)
+    } else send(pressed ? DOWN : UP, pointX, pointY, code)
+  }
   const contacts=new Map()
   function routeContact(e, index, phase) {
     const box=e.target.getBoundingClientRect()
@@ -465,6 +483,11 @@ function attachOverlay(signal) {
     if (op==='menu') sessionAction('menu')
     if(op==='key' && a.startsWith('action.')) {
       if(b) invokeAction(a).catch(error=>trace('error',String(error)))
+      return
+    }
+    if (op === 'pad') edge(e.pointerId, 'pad', a, b)
+    if (op === 'key' && a.startsWith('pointer.')) {
+      edge(e.pointerId, 'mouse', a === 'pointer.primary' ? LEFT : a === 'pointer.secondary' ? RIGHT : 3, b)
       return
     }
     if (op==='key') mappedKey('touch:'+e.pointerId,vk(a),b)
@@ -484,6 +507,7 @@ function attachOverlay(signal) {
     if(worker&&!finished){send(8,0,0,16);send(8,0,0,17)}
   }
   function release(){
+    for (const [id, {kind, code}] of held) edge(id, kind, code, false)
     clear_contacts()
     stopStick()
     for(const id of contacts.keys()) mappedKey('touch:'+id,0,false)
@@ -496,45 +520,19 @@ function attachOverlay(signal) {
   function draw(){
     release()
     layer.replaceChildren()
-    layer.classList.toggle('editing',editing)
-    $('layout').textContent=editing?'✓':'XY'
+    layout = JSON.parse(overlay_edit(-1, 'orientation', layer.clientWidth, layer.clientHeight))
     for(const [index,k] of layout.entries()){
       const el=document.createElement('button')
       el.className='virtual'
       el.textContent=k.label
-      if (k.command==='stick.left') el.style.fontSize=Math.round(k.size/2)+'px'
       el.dataset.index=index
-      el.classList.toggle('selected',editing&&selected===index)
       position(el,k)
       layer.append(el)
     }
-    if(!editing)return
-    const tools=document.createElement('div')
-    tools.className='tools'
-    for(const [label,op] of [['+','add'],['↻','next'],['±','size'],['◐','opacity'],['◎','stick'],['↑','gesture'],['−','delete']]){
-      const el=document.createElement('button')
-      el.textContent=label
-      el.onclick=()=>{
-        const add=op==='add'||op==='gesture'||op==='stick'
-        layout=JSON.parse(overlay_edit(selected,op,0,0))
-        if(add)selected=layout.length-1
-        if(op==='delete')selected=-1
-        draw()
-      }
-      tools.append(el)
-    }
-    layer.append(tools)
   }
-  $('layout').addEventListener('click',async ()=>{
-    if(!editing) {
-      const actions=await actionNames()
-      if(signal.aborted)return
-      overlay_edit(-1,'actions:'+actions.join(','),0,0)
-    }
-    if (editing) overlay_edit(-1,'save',0,0)
-    editing=!editing
-    draw()
-  },{signal})
+  // The Slint overlay owns editing. This layer only forwards gameplay contacts.
+  refreshOverlay = draw
+  releaseOverlay = release
   layer.addEventListener('pointerdown',e=>{
     const el=e.target.closest('.virtual')
     if(!el||e.button!==0||menuVisible())return
@@ -542,41 +540,34 @@ function attachOverlay(signal) {
     const index=Number(el.dataset.index)
     el.setPointerCapture(e.pointerId)
     contacts.set(e.pointerId,{index})
-    if(editing){
-      selected=index
-      layer.querySelector('.selected')?.classList.remove('selected')
-      el.classList.add('selected')
-    }else routeContact(e,index,0)
+    routeContact(e,index,0)
   },{signal})
   layer.addEventListener('pointermove',e=>{
     const contact=contacts.get(e.pointerId)
-    if(!contact)return
-    if(!editing){routeContact(e,contact.index,1);return}
-    const {index}=contact,box=layer.getBoundingClientRect(),size=layout[index].size
-    layout=JSON.parse(overlay_edit(index,'move',
-      (e.clientX-box.left-size/2)/Math.max(1,box.width-size),
-      (e.clientY-box.top-size/2)/Math.max(1,box.height-size)))
-    position(e.target,layout[index])
+    if(contact)routeContact(e,contact.index,1)
   },{signal})
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
     layer.addEventListener(type,e=>{
       const contact=contacts.get(e.pointerId)
       if(!contact)return
       contacts.delete(e.pointerId)
-      if (!editing) routeContact(e,contact.index,type==='pointerup'?2:3)
+      routeContact(e,contact.index,type==='pointerup'?2:3)
     },{signal})
   }
   window.addEventListener('blur',()=>{release();releaseKeys()},{signal})
   const resize = new ResizeObserver(()=>{
     if(!layer.clientWidth||!layer.clientHeight)return
     releaseKeys()
-    layout=JSON.parse(overlay_edit(-1,'orientation',layer.clientWidth,layer.clientHeight))
-    selected=-1
     draw()
   })
   resize.observe(layer)
   signal.addEventListener('abort',()=>resize.disconnect(),{once:true})
-  signal.addEventListener('abort',()=>{if(editing)overlay_edit(-1,'save',0,0); release();reset_virtual_keys();layer.replaceChildren();layer.classList.remove('editing')})
+  signal.addEventListener('abort',()=>{
+    refreshOverlay = releaseOverlay = undefined
+    release()
+    reset_virtual_keys()
+    layer.replaceChildren()
+  })
   draw()
 }
 function attachInput(canvas, size) {

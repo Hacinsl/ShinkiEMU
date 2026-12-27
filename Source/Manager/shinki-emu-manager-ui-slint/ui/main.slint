@@ -130,6 +130,9 @@ export component ManagerWindow inherits MaterialWindow {
 
     property <bool> controls-live: Session.active && Session.phase == "running" && !Session.menu-open
         && !Dialogs.modal-active && !Dialogs.fatal-active && !Session.editing-controls;
+    // The native touch surface leaves room only for the single menu trigger.
+    out property <length> menu-corner: Theme.control-height + 24px;
+    changed menu-corner => { root.sync-controls(); }
     property <bool> watch-pad: Session.pad-visible;
     property <bool> watch-native: Session.native-touch;
     changed watch-pad => { root.sync-controls(); }
@@ -383,8 +386,7 @@ export component ManagerWindow inherits MaterialWindow {
             }
             if Session.active {
                 if Session.editing-controls {
-                    Session.edit-key(-1,"save",0,0);
-                    Session.editing-controls = false;
+                    Session.finish-editing();
                     return accept;
                 }
                 if Session.handles-back && !Session.menu-open && Session.phase == "running" {

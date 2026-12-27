@@ -111,6 +111,8 @@ pub enum SelfUpdateAction {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibraryViewModel {
+    /// Native metadata writes may replace the image without changing its path.
+    pub cover_revisions: std::collections::BTreeMap<String, i64>,
     pub games: Vec<GameCardViewModel>,
     pub total_count: i32,
     pub query: String,
@@ -136,6 +138,7 @@ pub struct LibraryViewModel {
 impl Default for LibraryViewModel {
     fn default() -> Self {
         Self {
+            cover_revisions: Default::default(),
             games: Vec::new(),
             total_count: 0,
             query: String::new(),

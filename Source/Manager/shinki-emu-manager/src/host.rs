@@ -890,6 +890,10 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                     && !dialogs.get_fatal_active()
                 {
                     if !dialogs.get_modal_active() {
+                        if session.get_editing_controls() {
+                            session.invoke_edit_key(-1, "save".into(), 0., 0.);
+                            session.set_editing_controls(false);
+                        }
                         session.set_menu_page("leave".into());
                         session.set_menu_open(true);
                     }

@@ -256,7 +256,7 @@ $('translate-info').textContent = t(
 )
 $('translate-close').textContent = t('关闭', 'Close', '閉じる')
 $('translate-close').onclick = () => $('translator').close()
-$('translate').onclick = $('manual').onclick = () => {
+$('manual').onclick = () => {
   $('translator').showModal()
   $('segment').focus()
 }

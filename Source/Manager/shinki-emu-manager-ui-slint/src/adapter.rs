@@ -64,6 +64,7 @@ pub struct SlintManagerAdapter {
     store_branches: ListModel<ChoiceViewModel, Choice>,
     cached_store_depots: RefCell<Vec<StoreDepotViewModel>>,
     cached_store_qr: RefCell<String>,
+    cached_cover_revisions: RefCell<std::collections::BTreeMap<String, i64>>,
     cached_games: RefCell<Vec<GameCardViewModel>>,
     cached_patch_games: RefCell<Vec<PatchGameViewModel>>,
     cached_game_fields: RefCell<Vec<ConfigFieldViewModel>>,
@@ -132,6 +133,7 @@ impl SlintManagerAdapter {
             store_branches: ListModel::new(choice),
             cached_store_depots: RefCell::default(),
             cached_store_qr: RefCell::default(),
+            cached_cover_revisions: RefCell::default(),
             cached_games: RefCell::default(),
             cached_patch_games: RefCell::default(),
             cached_game_fields: RefCell::default(),
@@ -380,6 +382,7 @@ impl SlintManagerAdapter {
         let session = &model.session;
         let launch = if session.phase == "opening" { session.launch_game_id.as_str() } else { "" };
         self.window.global::<Session>().set_launch_id(launch.into());
+        self.invalidate_covers(&model.library);
         self.apply_library(model);
         self.apply_selection(model);
         self.apply_game_settings(model);
@@ -428,6 +431,20 @@ impl SlintManagerAdapter {
         update.set_banner_visible(view.banner_visible);
     }
 
+    fn invalidate_covers(&self, view: &crate::LibraryViewModel) {
+        let library = self.window.global::<Library>();
+        let scan_finished = matches!(library.get_prepare_state().as_str(), "importing" | "scanning")
+            && !matches!(view.prepare_state.as_str(), "importing" | "scanning");
+        let mut previous = self.cached_cover_revisions.borrow_mut();
+        if !scan_finished && *previous == view.cover_revisions {
+            return;
+        }
+        let changed = |id: &str| scan_finished || previous.get(id) != view.cover_revisions.get(id);
+        self.games.invalidate(changed);
+        self.patch_games.invalidate(changed);
+        previous.clone_from(&view.cover_revisions);
+    }
+
     fn apply_library(&self, model: &ManagerViewModel) {
         let library = self.window.global::<Library>();
         let view = &model.library;
@@ -459,7 +476,7 @@ impl SlintManagerAdapter {
             self.games.replace(cards, &self.window);
             view.games.clone_into(&mut self.cached_games.borrow_mut());
         } else {
-            self.games.refresh(&self.window);
+            self.games.update_demand(&self.window);
         }
     }
 
@@ -564,7 +581,7 @@ impl SlintManagerAdapter {
             view.games
                 .clone_into(&mut self.cached_patch_games.borrow_mut());
         } else {
-            self.patch_games.refresh(&self.window);
+            self.patch_games.update_demand(&self.window);
         }
         self.recipes.update(&view.recipes);
         self.patch_downloads.update(&view.state.downloads);
