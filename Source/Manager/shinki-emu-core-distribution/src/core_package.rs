@@ -207,6 +207,26 @@ fn check_file_table(files: &[CoreFile], entries: &ZipEntries) -> Result<(), Stri
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+fn executable_resource(path: &str, mode: Option<u32>, header: &[u8]) -> bool {
+    path.starts_with("Resources/")
+        && mode.is_some_and(|bits| bits & 0o170100 == 0o100100)
+        && header.starts_with(b"\x7fELF")
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn linux_worker_mode_requires_an_executable_regular_elf_resource() {
+    let worker = "Resources/player";
+    let elf = b"\x7fELF";
+    assert!(executable_resource(worker, Some(0o100700), elf));
+    assert!(!executable_resource(worker, Some(0o100644), elf));
+    assert!(!executable_resource(worker, Some(0o120777), elf));
+    assert!(!executable_resource("licenses/player", Some(0o100700), elf));
+    assert!(!executable_resource(worker, Some(0o100700), b"data"));
+    assert!(!executable_resource(worker, None, elf));
+}
+
 fn extract_package(
     zip: &mut PackageArchive,
     entries: &ZipEntries,
@@ -234,6 +254,8 @@ fn extract_package(
                 .map_err(io_error("SHINKI_EMU_CORE_INSTALL_COPY"))?;
             continue;
         }
+        #[cfg(target_os = "linux")]
+        let mut header = Vec::with_capacity(4);
         let mut hasher = Sha256::new();
         let mut remaining = source.size();
         loop {
@@ -246,6 +268,10 @@ fn extract_package(
             remaining = remaining
                 .checked_sub(read as u64)
                 .ok_or("SHINKI_EMU_CORE_PACKAGE_BOUNDS")?;
+            #[cfg(target_os = "linux")]
+            if header.len() < 4 {
+                header.extend_from_slice(&buffer[..read.min(4 - header.len())]);
+            }
             hasher.update(&buffer[..read]);
             output
                 .write_all(&buffer[..read])
@@ -262,6 +288,14 @@ fn extract_package(
                 "SHINKI_EMU_CORE_PACKAGE_HASH_MISMATCH: {}",
                 file.path
             ));
+        }
+        // Only grant the installing user execute permission after the hash check.
+        #[cfg(target_os = "linux")]
+        if executable_resource(&file.path, source.unix_mode(), &header) {
+            use std::os::unix::fs::PermissionsExt;
+            output
+                .set_permissions(fs::Permissions::from_mode(0o700))
+                .map_err(io_error("SHINKI_EMU_CORE_INSTALL_COPY"))?;
         }
     }
     Ok(())
