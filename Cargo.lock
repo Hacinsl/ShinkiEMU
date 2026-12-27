@@ -8153,7 +8153,7 @@ dependencies = [
 
 [[package]]
 name = "shinki-emu-manager"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "android-activity 0.6.1",
  "anyhow",
