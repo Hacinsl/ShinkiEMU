@@ -230,7 +230,7 @@ impl Failure {
         Self(
             abi::CORE_ERROR,
             "SHINKI_EMU_GPU_SCENE_RENDER",
-            format!("{:?} during {}", cause.code, cause.operation),
+            cause.to_string(),
         )
     }
 }
