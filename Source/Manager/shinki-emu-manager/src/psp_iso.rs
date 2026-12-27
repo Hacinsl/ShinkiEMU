@@ -114,15 +114,20 @@ pub(super) fn extract(source: &Path, parent: &Path) -> io::Result<PathBuf> {
         file,
         entries: 100_000,
     };
-    let mut dir = Entry::parse(&volume[156..190])?;
-    for part in ["PSP_GAME", "USRDIR"] {
-        dir = disc
-            .children(dir)?
-            .into_iter()
+    let root = Entry::parse(&volume[156..190])?;
+    let (_, game) = disc
+        .children(root)?
+        .into_iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("PSP_GAME"))
+        .ok_or_else(invalid)?;
+    let children = disc.children(game)?;
+    let find = |part: &str| {
+        children
+            .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(part))
-            .ok_or_else(invalid)?
-            .1;
-    }
+            .map(|(_, entry)| *entry)
+    };
+    let dir = find("USRDIR").ok_or_else(invalid)?;
     let stem = source.file_stem().ok_or_else(invalid)?;
     if stem == "." || stem == ".." {
         return Err(invalid());
@@ -133,6 +138,12 @@ pub(super) fn extract(source: &Path, parent: &Path) -> io::Result<PathBuf> {
         .tempdir_in(parent)?;
     if disc.unpack(dir, output.path(), 0)? == 0 {
         return Err(invalid());
+    }
+    // Preserve the flat USRDIR root. Never merge or overwrite a same-named folder.
+    if let Some(install) = find("INSDIR") {
+        let path = output.path().join("INSDIR");
+        fs::create_dir(&path)?;
+        disc.unpack(install, &path, 0)?;
     }
     Ok(output.keep())
 }

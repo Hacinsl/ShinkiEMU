@@ -61,3 +61,28 @@ fn rejects_invalid_images_and_cleans_up() {
         assert!(!temp.path().join("Game").exists());
     }
 }
+
+#[test]
+fn imports_install_data_alongside_flat_usrdir() {
+    let temp = tempfile::tempdir().unwrap();
+    let iso = temp.path().join("Game.iso");
+    let mut data = image(b"STORY.DAT;1");
+    let at = 18 * 2048 + 39;
+    data.copy_within(18 * 2048..at, at);
+    data[at + 2] = 22;
+    data[at + 33..at + 39].copy_from_slice(b"INSDIR");
+    data.resize(24 * 2048, 0);
+    data.copy_within(20 * 2048..21 * 2048, 22 * 2048);
+    data[22 * 2048 + 2] = 23;
+    data[23 * 2048..].fill(73);
+    fs::write(&iso, data).unwrap();
+    let root = extract(&iso, temp.path()).unwrap();
+    assert_eq!(
+        fs::read(root.join("INSDIR/STORY.DAT")).unwrap(),
+        vec![73; 2048]
+    );
+    assert_eq!(
+        fs::read(root.join("DATA/STORY.DAT")).unwrap(),
+        vec![42; 2048]
+    );
+}
