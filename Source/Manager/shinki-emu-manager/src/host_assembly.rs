@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use inputs::{Catalog, Input, Plan};
 use parking_lot::Mutex;
 use shinki_emu_manager_ui_slint::{Assembly, AssemblyItem, ManagerWindow, tr};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default)]
@@ -24,7 +24,14 @@ impl State {
             self.plan
                 .base
                 .as_ref()
-                .map(Input::label)
+                .map(|base| match base {
+                    Input::Local(path) => path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    Input::Release { .. } => base.label(),
+                })
                 .unwrap_or_default()
                 .into(),
         );
@@ -35,11 +42,7 @@ impl State {
             .catalog
             .bases
             .iter()
-            .map(|base| AssemblyItem {
-                label: base.label().into(),
-                selected: self.plan.base.as_ref() == Some(base),
-                ..Default::default()
-            })
+            .map(|base| slint::SharedString::from(base.label()))
             .collect::<Vec<_>>();
         ui.set_versions(versions.as_slice().into());
         let cores = self
@@ -182,26 +185,39 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>, window: &Manager
     ui.set_available(true);
     let weak = window.as_weak();
     let controller = wiring.controller.clone();
-    let state = Arc::new(Mutex::new(State::default()));
+    let mut ohos = State::default();
+    ohos.plan.ohos = true;
+    let states = Arc::new(Mutex::new([State::default(), ohos]));
+    let version_window = window.as_weak();
+    ui.on_select_version(move |version| {
+        if let Some(window) = version_window.upgrade() {
+            let ui = window.global::<Assembly>();
+            if let Some(index) = ui.get_versions().iter().position(|item| item == version) {
+                ui.invoke_action("version".into(), index as i32);
+            }
+        }
+    });
     ui.on_action(move |action, index| {
         let Some(window) = weak.upgrade() else { return };
         let ui = window.global::<Assembly>();
         if ui.get_busy() {
             return;
         }
-        let mut next = state.lock().clone();
+        let mut next = states.lock()[usize::from(ui.get_ohos())].clone();
         let index = index as usize;
         let ext = next.plan.extension();
         let dialog = rfd::FileDialog::new();
         let profile = || rfd::FileDialog::new().add_filter("ShinkiEMU", &["json"]);
         let job = match action.as_str() {
             "platform" => {
-                if next.plan.ohos == (index == 1) {
+                if index > 1 || next.plan.ohos == (index == 1) {
                     return;
                 }
-                next = State::default();
-                next.plan.ohos = index == 1;
-                None
+                let cached = states.lock()[index].clone();
+                cached.show(&window, &controller.borrow().assembly_titles());
+                ui.set_status(Default::default());
+                ui.set_failed(false);
+                return;
             }
             "version" => {
                 next.plan.base = next.catalog.bases.get(index).cloned();
@@ -226,6 +242,14 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>, window: &Manager
                     if !next.plan.cores.contains(&item) {
                         next.plan.cores.push(item);
                     }
+                }
+                None
+            }
+            "all" => {
+                if next.plan.cores.len() == next.catalog.cores.len() {
+                    next.plan.cores.clear();
+                } else {
+                    next.plan.cores.clone_from(&next.catalog.cores);
                 }
                 None
             }
@@ -274,13 +298,21 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>, window: &Manager
         let Some(job) = job else {
             ui.set_status(Default::default());
             next.show(&window, &titles);
-            *state.lock() = next;
+            states.lock()[usize::from(ui.get_ohos())] = next;
             return;
         };
         ui.set_busy(true);
-        ui.set_status(tr!("处理中…").into());
+        ui.set_status(
+            match &job {
+                Job::Refresh => tr!("正在获取发布列表…"),
+                Job::Download(_) => tr!("正在下载并校验资源…"),
+                Job::Export(_) => tr!("正在准备资源并装配…"),
+                _ => tr!("处理中…"),
+            }
+            .into(),
+        );
         let weak = weak.clone();
-        let state = state.clone();
+        let states = states.clone();
         std::thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -293,7 +325,7 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>, window: &Manager
                 match result {
                     Ok(message) => {
                         next.show(&window, &titles);
-                        *state.lock() = next;
+                        states.lock()[usize::from(ui.get_ohos())] = next;
                         ui.set_status(message.into());
                     }
                     Err(error) => {

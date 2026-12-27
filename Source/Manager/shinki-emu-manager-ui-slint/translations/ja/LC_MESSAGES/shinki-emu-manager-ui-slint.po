@@ -3942,3 +3942,54 @@ msgstr "ダウンロードと検証が完了しました"
 
 msgid "套用并覆盖"
 msgstr "適用して上書き"
+
+msgid "正在获取发布列表…"
+msgstr "リリース一覧を取得中…"
+
+msgid "正在下载并校验资源…"
+msgstr "ダウンロードして検証中…"
+
+msgid "正在准备资源并装配…"
+msgstr "ファイルを準備して作成中…"
+
+msgid "选择基础包"
+msgstr "ベースを選択"
+
+msgid "清空"
+msgstr "解除"
+
+msgid "全选"
+msgstr "全選択"
+
+msgid "添加 ZIP"
+msgstr "ZIP を追加"
+
+msgid "获取发布列表以选择在线核心，或添加本地核心 ZIP。"
+msgstr "リリース一覧を取得するか、ローカルのコア ZIP を追加してください。"
+
+msgid "请选择在线版本或本地基础包"
+msgstr "リリースまたはローカルのベースパッケージを選択してください。"
+
+msgid "请至少选择一个核心"
+msgstr "コアを選択してください。"
+
+msgid "下载资源"
+msgstr "ダウンロード"
+
+msgid "导出"
+msgstr "書き出す"
+
+msgid "在线获取"
+msgstr "一覧取得"
+
+msgid "已选 {}"
+msgstr "選択中 {}"
+
+msgid "打开目录"
+msgstr "フォルダー"
+
+msgid "基础包"
+msgstr "ベース"
+
+msgid "导出后需外部签名"
+msgstr "書き出し後に外部ツールで署名"

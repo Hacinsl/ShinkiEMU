@@ -1,90 +1,202 @@
-import { TonalButton, FilledButton, TextButton } from "@material";
+import { MaterialPalette, MaterialText, MaterialTypography, TonalButton, FilledButton, TextButton, ScrollView, CheckBoxTile, CheckState, LinearProgressIndicator } from "@material";
 import { Assembly } from "../../globals.slint";
-import { PageScroll, SettingGroup, SwitchRow, RowText } from "./common.slint";
+import { Icons } from "../../icons.slint";
+import { ListSelect } from "./list-select.slint";
 
-export component AssemblySection inherits PageScroll {
-    title: @tr("安装包装配");
+component Actions inherits HorizontalLayout {
+    in property <bool> ready;
+    in property <bool> compact;
+    spacing: 8px;
+    TonalButton {
+        text: root.compact ? @tr("下载资源") : @tr("下载所选资源");
+        enabled: !Assembly.busy && Assembly.downloadable;
+        clicked => { Assembly.action("download", 0); }
+    }
+    FilledButton {
+        text: (root.compact ? @tr("导出") : @tr("装配并导出")) + (Assembly.ohos ? " HAP" : " IPA");
+        enabled: !Assembly.busy && root.ready;
+        clicked => { Assembly.action("export", 0); }
+    }
+}
 
-    SettingGroup {
-        title: @tr("目标平台");
-        description: @tr("导出后请使用外部工具签名和安装。");
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            for name[i] in ["iOS", "OpenHarmony"] : TonalButton {
-                text: (Assembly.ohos == (i == 1) ? "✓ " : "") + name;
-                enabled: !Assembly.busy;
-                clicked => { Assembly.action("platform", i); }
+export component AssemblySection {
+    in property <bool> show-title;
+    property <bool> ready: Assembly.base != "" && Assembly.count > 0;
+    property <length> pad: self.width < 500px ? 12px : 24px;
+    property <length> inner: max(0px, min(760px, root.width - 2 * root.pad));
+    property <bool> narrow: root.inner < 440px;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding-bottom: 12px;
+        spacing: 8px;
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                x: root.pad;
+                y: 0px;
+                width: root.inner;
+                height: self.preferred-height;
+                padding-top: root.show-title ? 16px : 4px;
+                padding-bottom: 8px;
+                spacing: 12px;
+                alignment: start;
+                if root.show-title && root.narrow : MaterialText {
+                    text: @tr("安装包装配");
+                    style: MaterialTypography.headline-small;
+                    color: MaterialPalette.on-surface;
+                }
+                HorizontalLayout {
+                    if root.show-title && !root.narrow : MaterialText {
+                        text: @tr("安装包装配");
+                        style: MaterialTypography.headline-small;
+                        color: MaterialPalette.on-surface;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    TextButton {
+                        text: @tr("载入配置");
+                        enabled: !Assembly.busy;
+                        clicked => { Assembly.action("load", 0); }
+                    }
+                    TextButton {
+                        text: @tr("保存配置");
+                        enabled: !Assembly.busy && root.ready;
+                        clicked => { Assembly.action("save", 0); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    ListSelect {
+                        label: root.narrow ? @tr("平台") : @tr("目标平台");
+                        items: ["iOS", "OpenHarmony"];
+                        value: Assembly.ohos ? "OpenHarmony" : "iOS";
+                        enabled: !Assembly.busy;
+                        selected(v) => { Assembly.action("platform", v == "iOS" ? 0 : 1); }
+                    }
+                    ListSelect {
+                        label: root.narrow ? @tr("基础包") : @tr("Manager 基础包");
+                        items: Assembly.versions;
+                        value: Assembly.base;
+                        placeholder: @tr("选择基础包");
+                        extra-label: @tr("选择本地基础包");
+                        enabled: !Assembly.busy;
+                        selected(v) => { Assembly.select-version(v); }
+                        extra => { Assembly.action("base", 0); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    TonalButton {
+                        text: root.narrow ? @tr("在线获取") : @tr("获取发布列表");
+                        icon: Icons.refresh;
+                        enabled: !Assembly.busy;
+                        clicked => { Assembly.action("refresh", 0); }
+                    }
+                    TextButton {
+                        text: root.narrow ? @tr("本地导入") : @tr("选择本地基础包");
+                        icon: Icons.folder-open;
+                        enabled: !Assembly.busy;
+                        clicked => { Assembly.action("base", 0); }
+                    }
+                }
+                HorizontalLayout {
+                    MaterialText {
+                        text: root.narrow ? @tr("已选 {}", Assembly.count) : @tr("已选 {} 个核心", Assembly.count);
+                        style: MaterialTypography.title-small;
+                        color: MaterialPalette.on-surface;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if Assembly.cores.length > 0 : TextButton {
+                        text: Assembly.count == Assembly.cores.length ? @tr("清空") : @tr("全选");
+                        enabled: !Assembly.busy;
+                        clicked => { Assembly.action("all", 0); }
+                    }
+                    TextButton {
+                        text: root.narrow ? @tr("添加 ZIP") : @tr("添加本地核心 ZIP");
+                        icon: Icons.add;
+                        enabled: !Assembly.busy;
+                        clicked => { Assembly.action("local", 0); }
+                    }
+                }
+                Rectangle {
+                    background: MaterialPalette.surface-container-low;
+                    border-radius: 16px;
+                    clip: true;
+                    height: rows.preferred-height;
+                    rows := VerticalLayout {
+                        if Assembly.cores.length == 0 : MaterialText {
+                            text: @tr("获取发布列表以选择在线核心，或添加本地核心 ZIP。");
+                            style: MaterialTypography.body-medium;
+                            color: MaterialPalette.on-surface-variant;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            min-height: 88px;
+                        }
+                        for core[i] in Assembly.cores : Rectangle {
+                            height: 72px;
+                            background: core.selected ? MaterialPalette.secondary-container : transparent;
+                            CheckBoxTile {
+                                width: parent.width;
+                                height: parent.height;
+                                enabled: !Assembly.busy;
+                                text: core.label;
+                                supporting-text: core.detail;
+                                property <CheckState> stored: core.selected ? CheckState.checked : CheckState.unchecked;
+                                check-state: self.stored;
+                                changed stored => { self.check-state = self.stored; }
+                                checked-state-changed(state) => {
+                                    if state != self.stored {
+                                        Assembly.action("toggle", i);
+                                        self.check-state = self.stored;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        TextButton {
-            text: @tr("获取发布列表");
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("refresh", 0); }
+        Rectangle {
+            height: 1px;
+            background: MaterialPalette.outline-variant;
         }
-        TextButton {
-            text: @tr("载入配置");
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("load", 0); }
+        if Assembly.busy : LinearProgressIndicator { indeterminate: true; }
+        HorizontalLayout {
+            padding-left: root.pad;
+            padding-right: max(root.pad, root.width - root.inner - root.pad);
+            spacing: 8px;
+            MaterialText {
+                horizontal-stretch: 1;
+                text: Assembly.status != "" ? Assembly.status
+                    : Assembly.base == "" ? @tr("请选择在线版本或本地基础包")
+                    : Assembly.count == 0 ? @tr("请至少选择一个核心")
+                    : root.narrow ? @tr("导出后需外部签名") : @tr("导出后请使用外部工具签名和安装。");
+                style: MaterialTypography.body-medium;
+                color: Assembly.failed ? MaterialPalette.error : MaterialPalette.on-surface-variant;
+                wrap: word-wrap;
+                max-height: 64px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if Assembly.exported && !Assembly.busy : TextButton {
+                text: root.narrow ? @tr("打开目录") : @tr("打开输出目录");
+                clicked => { Assembly.action("open", 0); }
+            }
         }
-        if Assembly.status != "" : RowText {
-            label: Assembly.status;
-            error: Assembly.failed;
-        }
-    }
-    SettingGroup {
-        title: @tr("Manager 基础包");
-        description: Assembly.base;
-        for version[i] in Assembly.versions : TextButton {
-            text: (version.selected ? "✓ " : "") + version.label;
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("version", i); }
-        }
-        TextButton {
-            text: @tr("选择本地基础包");
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("base", 0); }
-        }
-    }
-    SettingGroup {
-        title: @tr("已选 {} 个核心", Assembly.count);
-        TextButton {
-            text: @tr("添加本地核心 ZIP");
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("local", 0); }
-        }
-        for core[i] in Assembly.cores : SwitchRow {
-            label: core.label;
-            description: core.detail;
-            value: core.selected;
-            enabled: !Assembly.busy;
-            toggled(on) => { Assembly.action("toggle", i); }
-        }
-    }
-    SettingGroup {
-        if Assembly.status != "" : RowText {
-            label: Assembly.status;
-            error: Assembly.failed;
-        }
-        TextButton {
-            text: @tr("保存配置");
-            enabled: !Assembly.busy && Assembly.base != "" && Assembly.count > 0;
-            clicked => { Assembly.action("save", 0); }
-        }
-        TonalButton {
-            text: @tr("下载所选资源");
-            enabled: !Assembly.busy && Assembly.downloadable;
-            clicked => { Assembly.action("download", 0); }
-        }
-        FilledButton {
-            text: @tr("装配并导出");
-            enabled: !Assembly.busy && Assembly.base != "" && Assembly.count > 0;
-            clicked => { Assembly.action("export", 0); }
-        }
-        if Assembly.exported : TonalButton {
-            text: @tr("打开输出目录");
-            enabled: !Assembly.busy;
-            clicked => { Assembly.action("open", 0); }
+        HorizontalLayout {
+            padding-left: root.pad;
+            padding-right: max(root.pad, root.width - root.inner - root.pad);
+            Actions { ready: root.ready; compact: root.narrow; }
         }
     }
 }

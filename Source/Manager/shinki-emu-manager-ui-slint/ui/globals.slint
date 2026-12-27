@@ -83,7 +83,8 @@ export global Assembly {
     in-out property <string> status;
     in-out property <string> base;
     in-out property <int> count;
-    in-out property <[AssemblyItem]> versions;
+    in-out property <[string]> versions;
+    callback select-version(string);
     in-out property <[AssemblyItem]> cores;
     callback action(string, int);
 }

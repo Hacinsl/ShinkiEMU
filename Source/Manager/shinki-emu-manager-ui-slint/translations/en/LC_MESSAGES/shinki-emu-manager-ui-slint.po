@@ -3946,3 +3946,54 @@ msgstr "Resources downloaded and verified"
 
 msgid "套用并覆盖"
 msgstr "Apply and overwrite"
+
+msgid "正在获取发布列表…"
+msgstr "Fetching releases…"
+
+msgid "正在下载并校验资源…"
+msgstr "Downloading and verifying files…"
+
+msgid "正在准备资源并装配…"
+msgstr "Preparing files and assembling the package…"
+
+msgid "选择基础包"
+msgstr "Select a base"
+
+msgid "清空"
+msgstr "Clear"
+
+msgid "全选"
+msgstr "Select all"
+
+msgid "添加 ZIP"
+msgstr "Add ZIP"
+
+msgid "获取发布列表以选择在线核心，或添加本地核心 ZIP。"
+msgstr "Fetch releases to choose online cores or add local core ZIPs."
+
+msgid "请选择在线版本或本地基础包"
+msgstr "Choose a release or a local base package."
+
+msgid "请至少选择一个核心"
+msgstr "Select at least one core."
+
+msgid "下载资源"
+msgstr "Download"
+
+msgid "导出"
+msgstr "Export"
+
+msgid "在线获取"
+msgstr "Fetch online"
+
+msgid "已选 {}"
+msgstr "{} selected"
+
+msgid "打开目录"
+msgstr "Open folder"
+
+msgid "基础包"
+msgstr "Base package"
+
+msgid "导出后需外部签名"
+msgstr "Sign externally after export."

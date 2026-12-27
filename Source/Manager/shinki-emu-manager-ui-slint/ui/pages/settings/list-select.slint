@@ -143,16 +143,17 @@ export component ListSelect {
                         text: item;
                         selected: !root.extra-active && item == root.value;
                         clicked => {
-                            menu.close();
+                            // Closing the popup can dispose the row before it sends the selection.
                             root.selected(item);
+                            menu.close();
                         }
                     }
                     if root.extra-label != "" : MenuRow {
                         text: root.extra-label;
                         selected: root.extra-active;
                         clicked => {
-                            menu.close();
                             root.extra();
+                            menu.close();
                         }
                     }
                 }
