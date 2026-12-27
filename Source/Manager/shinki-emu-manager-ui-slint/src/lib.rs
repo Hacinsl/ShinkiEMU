@@ -437,6 +437,7 @@ pub struct GameSettingsViewModel {
     pub recommended_available: bool,
     pub recommended_summary: String,
     pub input_override: bool,
+    pub mapping_preset: String,
     pub bindings: Vec<GamepadBindingViewModel>,
     /// Empty fields with `ready` means the emulator really has no parameters.
     pub configuration_state: String,
@@ -663,6 +664,7 @@ pub struct SettingsViewModel {
     pub compat_summary: String,
     pub gamepad_enabled: bool,
     pub deadzone: String,
+    pub mapping_preset: String,
     pub bindings: Vec<GamepadBindingViewModel>,
     pub roots: Vec<String>,
     pub excluded: Vec<ExcludedViewModel>,
@@ -684,6 +686,7 @@ impl Default for SettingsViewModel {
             compat_summary: String::new(),
             gamepad_enabled: true,
             deadzone: "medium".into(),
+            mapping_preset: String::new(),
             bindings: Vec::new(),
             roots: Vec::new(),
             excluded: Vec::new(),

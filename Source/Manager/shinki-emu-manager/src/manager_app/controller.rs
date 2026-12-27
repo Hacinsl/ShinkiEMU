@@ -139,6 +139,7 @@ impl ManagerController for ShinkiEmuManagerController {
         fn set_gamepad_enabled(&mut self, enabled: bool) -> ModelResult;
         fn set_gamepad_deadzone(&mut self, deadzone: &str) -> ModelResult;
         fn set_gamepad_binding(&mut self, button: &str, key: &str) -> ModelResult;
+        fn edit_input_rule(&mut self, game: &str, old: &str, source: &str, target: &str) -> ModelResult;
         fn reset_gamepad_bindings(&mut self) -> ModelResult;
         fn set_game_input_override(&mut self, game_id: &str, enabled: bool) -> ModelResult;
         fn set_game_gamepad_binding(&mut self, game_id: &str, button: &str, key: &str) -> ModelResult;

@@ -190,9 +190,8 @@ fn gamepad_worker(
             return;
         }
     };
-    let (press, release) = initial.deadzone.thresholds();
-    let mut left_x = DirectionalAxis::new(press, release);
-    let mut left_y = DirectionalAxis::new(press, release);
+    let mut hub = ControllerInput::default();
+    let mut previous = initial;
     while !stop.load(Ordering::Acquire) {
         let Some(event) = backend.next_event_blocking(Some(Duration::from_millis(250))) else {
             continue;
@@ -209,17 +208,12 @@ fn gamepad_worker(
                 return;
             }
         };
-        if !current_mapping.gamepad_enabled {
-            continue;
+        if current_mapping != previous {
+            hub = ControllerInput::default();
+            previous = current_mapping;
         }
         let mut output = Vec::new();
-        process_gamepad_event(
-            &current_mapping,
-            &mut left_x,
-            &mut left_y,
-            event,
-            &mut output,
-        );
+        process_gamepad_event(&previous, &mut hub, event, &mut output);
         if !output.is_empty() {
             send_gamepad_batch(&batches, &wake, &stop, Ok(output));
         }
@@ -253,51 +247,24 @@ fn send_gamepad_batch(
 ))]
 fn process_gamepad_event(
     mapping: &InputMapping,
-    left_x: &mut DirectionalAxis,
-    left_y: &mut DirectionalAxis,
+    hub: &mut ControllerInput,
     event: gilrs::Event,
     output: &mut Vec<GameInput>,
 ) {
     use gilrs::{Axis, EventType};
-    let mut raw=|control:u32,value:f32|{
-        if value.is_finite(){
-            output.push(GameInput{control:format!("raw.{control}"),pressed:value!=0.,value:value.clamp(-1.,1.),button:None});
-        }
-    };
-    match event.event {
-        EventType::Disconnected=>{
-            for id in 0..20{raw(id,0.)}
-        }
-        EventType::AxisChanged(Axis::RightStickX,value,_)=>raw(18,value),
-        EventType::AxisChanged(Axis::RightStickY,value,_)=>raw(19,-value),
+    let sample = match event.event {
+        EventType::Disconnected => Sample::Remove,
+        EventType::AxisChanged(Axis::LeftStickX, v, _) => Sample::Axis(0, v),
+        EventType::AxisChanged(Axis::LeftStickY, v, _) => Sample::Axis(1, -v),
+        EventType::AxisChanged(Axis::RightStickX, v, _) => Sample::Axis(2, v),
+        EventType::AxisChanged(Axis::RightStickY, v, _) => Sample::Axis(3, -v),
         EventType::ButtonPressed(button, _) | EventType::ButtonReleased(button, _) => {
-            let Some(input) = pad_button(button) else {
-                return;
-            };
-            let pressed = matches!(event.event, EventType::ButtonPressed(..));
-            if let Some(index)=input.port_index(){raw(index,if pressed {1.}else{0.});}
-            // Unbound buttons still reach the session menu; an empty control skips the game.
-            output.push(GameInput {
-                control: mapping.gamepad.get(&input).cloned().unwrap_or_default(),
-                pressed,
-                value: if pressed { 1.0 } else { 0.0 },
-                button: Some(input),
-            });
+            let Some(input) = pad_button(button) else { return };
+            Sample::Key(input, matches!(event.event, EventType::ButtonPressed(..)))
         }
-        EventType::AxisChanged(Axis::LeftStickX, value, _) => {
-            raw(16,value);
-            let negative = mapping.gamepad.get(&GamepadInput::LeftStickLeft).cloned();
-            let positive = mapping.gamepad.get(&GamepadInput::LeftStickRight).cloned();
-            left_x.update(value, negative, positive, output);
-        }
-        EventType::AxisChanged(Axis::LeftStickY, value, _) => {
-            raw(17,-value);
-            let negative = mapping.gamepad.get(&GamepadInput::LeftStickDown).cloned();
-            let positive = mapping.gamepad.get(&GamepadInput::LeftStickUp).cloned();
-            left_y.update(value, negative, positive, output);
-        }
-        _ => {}
-    }
+        _ => return,
+    };
+    hub.push(usize::from(event.id) as i32, sample, mapping, output);
 }
 
 #[cfg(any(
@@ -333,19 +300,18 @@ fn pad_button(button: gilrs::Button) -> Option<GamepadInput> {
     all(target_os = "linux", not(target_env = "ohos")),
     target_os = "macos"
 ))]
-use shinki_emu_manager_domain::pad::DirectionalAxis;
+use shinki_emu_manager_domain::controller_input::{ControllerInput, Sample};
 
-/// Gamepad pump for platforms without a gamepad backend (Android today).
-///
-/// NativeActivity owns the input queue and Slint's android-activity backend
-/// consumes it: D-pad keys reach Slint as arrow keys, other controller
-/// buttons and sticks are dropped. There is no separate device stream to
-/// read, so the pump starts, accepts mappings and wake callbacks, and never
-/// produces game input. Forwarding gamepads to cores is desktop-only for now.
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "android")]
+pub(crate) mod android;
+#[cfg(target_os = "android")]
+pub(crate) use android::GameInputPump;
+
+/// Fallback for hosts without a controller event stream.
+#[cfg(not(any(target_os = "android", target_os = "windows", target_os = "linux", target_os = "macos")))]
 pub(crate) struct GameInputPump;
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "android", target_os = "windows", target_os = "linux", target_os = "macos")))]
 impl GameInputPump {
     pub(crate) fn new(_mapping: InputMapping) -> Result<Self, String> {
         Ok(Self)

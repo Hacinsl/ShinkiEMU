@@ -289,6 +289,7 @@ impl ShinkiEmuManagerController {
                 compat_summary: self.compatibility_summary(),
                 gamepad_enabled: self.input_mapping.gamepad_enabled,
                 deadzone: self.input_mapping.deadzone.as_str().into(),
+                mapping_preset: self.input_mapping.preset().into(),
                 bindings: view_fields::binding_views(&self.input_mapping),
                 roots: roots.clone(),
                 excluded: self

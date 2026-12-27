@@ -37,6 +37,10 @@ pub enum GamepadInput {
     LeftStickDown,
     LeftStickLeft,
     LeftStickRight,
+    RightStickUp,
+    RightStickDown,
+    RightStickLeft,
+    RightStickRight,
     LeftShoulder,
     RightShoulder,
     LeftTrigger,
@@ -71,7 +75,7 @@ impl GamepadInput {
     }
 
     /// All mappable inputs in a stable order for the settings UI.
-    pub const DISPLAY_ORDER: [GamepadInput; 20] = [
+    pub const DISPLAY_ORDER: [GamepadInput; 24] = [
         GamepadInput::South,
         GamepadInput::East,
         GamepadInput::North,
@@ -86,6 +90,10 @@ impl GamepadInput {
         GamepadInput::LeftStickDown,
         GamepadInput::LeftStickLeft,
         GamepadInput::LeftStickRight,
+        GamepadInput::RightStickUp,
+        GamepadInput::RightStickDown,
+        GamepadInput::RightStickLeft,
+        GamepadInput::RightStickRight,
         GamepadInput::LeftShoulder,
         GamepadInput::RightShoulder,
         GamepadInput::LeftTrigger,
@@ -111,6 +119,10 @@ impl GamepadInput {
             GamepadInput::LeftStickDown => "left_stick_down",
             GamepadInput::LeftStickLeft => "left_stick_left",
             GamepadInput::LeftStickRight => "left_stick_right",
+            GamepadInput::RightStickUp => "right_stick_up",
+            GamepadInput::RightStickDown => "right_stick_down",
+            GamepadInput::RightStickLeft => "right_stick_left",
+            GamepadInput::RightStickRight => "right_stick_right",
             GamepadInput::LeftShoulder => "left_shoulder",
             GamepadInput::RightShoulder => "right_shoulder",
             GamepadInput::LeftTrigger => "left_trigger",
@@ -137,6 +149,10 @@ impl GamepadInput {
             "left_stick_down" => Some(GamepadInput::LeftStickDown),
             "left_stick_left" => Some(GamepadInput::LeftStickLeft),
             "left_stick_right" => Some(GamepadInput::LeftStickRight),
+            "right_stick_up" => Some(GamepadInput::RightStickUp),
+            "right_stick_down" => Some(GamepadInput::RightStickDown),
+            "right_stick_left" => Some(GamepadInput::RightStickLeft),
+            "right_stick_right" => Some(GamepadInput::RightStickRight),
             "left_shoulder" => Some(GamepadInput::LeftShoulder),
             "right_shoulder" => Some(GamepadInput::RightShoulder),
             "left_trigger" => Some(GamepadInput::LeftTrigger),
@@ -164,6 +180,10 @@ impl GamepadInput {
             GamepadInput::LeftStickDown => "Left Stick Down",
             GamepadInput::LeftStickLeft => "Left Stick Left",
             GamepadInput::LeftStickRight => "Left Stick Right",
+            GamepadInput::RightStickUp => "Right Stick Up",
+            GamepadInput::RightStickDown => "Right Stick Down",
+            GamepadInput::RightStickLeft => "Right Stick Left",
+            GamepadInput::RightStickRight => "Right Stick Right",
             GamepadInput::LeftShoulder => "Left Shoulder (L1)",
             GamepadInput::RightShoulder => "Right Shoulder (R1)",
             GamepadInput::LeftTrigger => "Left Trigger (L2)",
@@ -240,6 +260,9 @@ pub struct InputMapping {
     pub gamepad_enabled: bool,
     pub deadzone: GamepadDeadzone,
     pub gamepad: BTreeMap<GamepadInput, String>,
+    /// Preserve the editable profile while a built-in preset is selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_custom: Option<(BTreeMap<String, String>, BTreeMap<GamepadInput, String>)>,
 }
 
 impl InputMapping {
@@ -267,24 +290,64 @@ impl InputMapping {
                     "arrow_up",
                     "arrow_down",
                     "arrow_left",
-                    "arrow_right",
+                    "arrow_right", "backspace", "page_up", "page_down", "delete", "home", "end",
+                    "control_left", "control_right", "shift_left", "shift_right", "alt_left", "alt_right",
+                    "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
                 ]
                 .into_iter()
                 .map(|k| format!("key.{k}")),
             )
     }
+    pub fn pad_target(target: &str) -> Option<u32> {
+        GamepadInput::parse(target.strip_prefix("pad.")?)?.port_index()
+    }
+
+    pub fn valid_target(target: &str) -> bool {
+        input_key_code(target).is_some() || Self::pad_target(target).is_some()
+            || matches!(target, "pointer.primary" | "pointer.secondary" | "pointer.middle")
+    }
+
     pub fn remapped(&self, source: &str) -> Option<crate::KeyCode> {
         self.remap.get(source).and_then(|k| input_key_code(k))
     }
     /// Existing user-defined keyboard bindings take precedence over passthrough.
     pub fn direct_pad(&self) -> bool {
-        self.gamepad_enabled && self.gamepad == default_vn_preset().gamepad
+        static DEFAULT: std::sync::LazyLock<InputMapping> = std::sync::LazyLock::new(default_vn_preset);
+        self.gamepad_enabled && self.saved_custom.is_none() && self.gamepad == DEFAULT.gamepad
     }
+
+    /// A rule for one direction of a stick must leave the opposite half usable.
+    pub fn consumes_pad_value(&self, control: u32, value: f32) -> bool {
+        use GamepadInput::*;
+        if self.direct_pad() { return false; }
+        let positive = value > 0.;
+        let direction = match control {
+            16 => if positive { LeftStickRight } else { LeftStickLeft },
+            17 => if positive { LeftStickDown } else { LeftStickUp },
+            18 => if positive { RightStickRight } else { RightStickLeft },
+            19 => if positive { RightStickDown } else { RightStickUp },
+            _ => return self.gamepad.keys().any(|key| key.port_index() == Some(control)),
+        };
+        self.gamepad.contains_key(&direction)
+    }
+    pub fn preset(&self) -> &'static str {
+        if self.saved_custom.is_none() {
+            "custom"
+        } else if self.gamepad.is_empty() {
+            "standard"
+        } else {
+            "vn"
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
+        if let Some((remap, gamepad)) = &self.saved_custom {
+            Self { remap: remap.clone(), gamepad: gamepad.clone(), ..Self::default() }.validate()?;
+        }
         if self
             .remap
             .iter()
-            .any(|(k, v)| !Self::sources().any(|name| name == *k) || input_key_code(v).is_none())
+            .any(|(k, v)| !Self::sources().any(|name| name == *k) || !Self::valid_target(v))
         {
             return Err("SHINKI_EMU_INPUT_RULE_INVALID".into());
         }
@@ -301,7 +364,7 @@ impl InputMapping {
                         || !(40.0..=128.0).contains(&key.size)
                         || (!matches!(key.command.as_str(), "gesture.menu" | "stick.left")
                             && Self::action_label(&key.command).is_none()
-                            && input_key_code(&key.command).is_none())
+                            && !Self::valid_target(&key.command))
                 })
         {
             return Err("SHINKI_EMU_OVERLAY_INVALID".into());
@@ -310,7 +373,7 @@ impl InputMapping {
         if self
             .gamepad
             .values()
-            .any(|key| input_key_code(key).is_none())
+            .any(|key| !Self::valid_target(key))
         {
             return Err("SHINKI_EMU_INPUT_KEY_INVALID".into());
         }
@@ -348,6 +411,7 @@ pub fn default_vn_preset() -> InputMapping {
     InputMapping {
         overlay: Vec::new(),
         portrait_overlay: None,
+        saved_custom: None,
         remap: BTreeMap::new(),
         gamepad_enabled: true,
         deadzone: GamepadDeadzone::Medium,

@@ -174,6 +174,24 @@ impl ShinkiEmuManagerController {
         {
             let original = *code;
             if let Some(name) = shinki_emu_manager_core::input_key_name(original)
+                && let Some(button) = self.session_mapping.as_ref()
+                    .and_then(|map| map.remap.get(&format!("key.{name}")))
+                    .filter(|target| pointer_button(target).is_some())
+            {
+                if *state == KeyState::Repeated { return Ok(()); }
+                return self.game_input(&format!("keyboard.{name}:{button}"), *state == KeyState::Pressed, 0.);
+            }
+            if let Some(name) = shinki_emu_manager_core::input_key_name(original)
+                && let Some(port) = self.session_mapping.as_ref()
+                    .and_then(|map| map.remap.get(&format!("key.{name}")))
+                    .and_then(|target| shinki_emu_manager_core::InputMapping::pad_target(target))
+            {
+                if *state == KeyState::Repeated {
+                    return Ok(());
+                }
+                return self.mapped_pad(name, port, *state == KeyState::Pressed);
+            }
+            if let Some(name) = shinki_emu_manager_core::input_key_name(original)
                 && let Some(target) = self
                     .session_mapping
                     .as_ref()
@@ -226,6 +244,38 @@ impl ShinkiEmuManagerController {
         }
     }
 
+    // Keep each source held independently when several rules share a button.
+    fn mapped_pad(&mut self, source: &str, control: u32, pressed: bool) -> Result<(), String> {
+        let prefix = format!("gamepad.{control}:");
+        let id = format!("{prefix}{source}");
+        let held = self.held_controls.iter().filter(|s| s.starts_with(&prefix)).count();
+        if self.held_controls.contains(&id) == pressed {
+            return Ok(());
+        }
+        if pressed {
+            self.held_controls.insert(id);
+        } else {
+            self.held_controls.remove(&id);
+        }
+        if (pressed && held == 0) || (!pressed && held == 1) {
+            self.pending_events.push(FamilyEvent::Gamepad {
+                control,
+                value: if pressed { 1. } else { 0. },
+            });
+        }
+        Ok(())
+    }
+
+    fn pad_axis(&mut self, control: u32, value: f32) {
+        let id = format!("gamepad.{control}:axis");
+        if value == 0. {
+            if !self.held_controls.remove(&id) { return; }
+        } else {
+            self.held_controls.insert(id);
+        }
+        self.pending_events.push(FamilyEvent::Gamepad { control, value });
+    }
+
     pub(super) fn game_input(
         &mut self,
         control: &str,
@@ -238,6 +288,17 @@ impl ShinkiEmuManagerController {
             .is_none_or(|active| active.closing.is_some())
         {
             return Err("SHINKI_EMU_FAMILY_SESSION_NOT_ACTIVE".into());
+        }
+        if let Some(name) = control.strip_prefix("keyboard.") {
+            if let Some(code) = key_code(&name.to_ascii_lowercase()) {
+                return self.handle_physical_event(FamilyEvent::Key {
+                    code,
+                    state: if pressed { KeyState::Pressed } else { KeyState::Released },
+                    modifiers: self.key_modifiers,
+                    logical: (name.len() == 1).then(|| name.to_owned()),
+                });
+            }
+            return Ok(());
         }
         if control == "navigation.back" && self.input_profile().back() {
             return self.handle_physical_event(FamilyEvent::Routed(shinki_emu_abi::RoutedInput {
@@ -282,7 +343,9 @@ impl ShinkiEmuManagerController {
             }
             let displayed = self.mailbox.displayed_identity()?;
             for id in controls {
-                if self.held_controls.remove(id) {
+                if self.held_controls.remove(id)
+                    && !self.held_controls.iter().any(|held| held.starts_with(&format!("{id}:")))
+                {
                     self.pending_events.push(FamilyEvent::PointerCancel {
                         button: pointer_button(id).expect("pointer cancel control"),
                         legacy_position: None,
@@ -297,10 +360,7 @@ impl ShinkiEmuManagerController {
         }
         if matches!(control, "stick.x" | "stick.y") {
             if self.active.as_ref().is_some_and(|a| a.direct_pad) && value.is_finite() {
-                self.pending_events.push(FamilyEvent::Gamepad {
-                    control: if control == "stick.x" { 16 } else { 17 },
-                    value: value.clamp(-1., 1.),
-                });
+                self.pad_axis(if control == "stick.x" { 16 } else { 17 }, value.clamp(-1., 1.));
             }
             return Ok(());
         }
@@ -313,15 +373,29 @@ impl ShinkiEmuManagerController {
                     let control = index
                         .parse::<u32>()
                         .map_err(|_| "invalid controller index")?;
-                    self.pending_events
-                        .push(FamilyEvent::Gamepad { control, value });
+                    let bound = self.session_mapping.as_ref()
+                        .is_some_and(|map| map.consumes_pad_value(control, value));
+                    if control < 16 {
+                        if !bound {
+                            return self.mapped_pad("physical-pad", control, value != 0.);
+                        }
+                    } else if control < 20 && value.is_finite() {
+                        self.pad_axis(control, if bound { 0. } else { value.clamp(-1., 1.) });
+                    }
                 }
                 return Ok(());
             }
-            if direct {
+            if direct && self.session_mapping.as_ref().is_some_and(|map| map.direct_pad()) {
                 return Ok(());
             }
         }
+        if let Some((source, target)) = control.split_once(':')
+            && let Some(port) = shinki_emu_manager_core::InputMapping::pad_target(target)
+        {
+            return self.mapped_pad(source, port, pressed);
+        }
+        let pointer_source = control.split_once(':').filter(|(_, target)| pointer_button(target).is_some());
+        let control = pointer_source.map_or(control, |(_, target)| target);
         let mut event = match control {
             "pointer.x" => {
                 if !value.is_finite() {
@@ -346,11 +420,14 @@ impl ShinkiEmuManagerController {
                 }
             }
             "pointer.primary" | "pointer.secondary" | "pointer.middle" => {
-                if pressed {
-                    self.held_controls.insert(control.into());
-                } else {
-                    self.held_controls.remove(control);
+                let id = pointer_source.map_or_else(|| control.to_owned(), |(src, _)| format!("{control}:{src}"));
+                let prefix = format!("{control}:");
+                if self.held_controls.contains(&id) == pressed {
+                    return Ok(());
                 }
+                let other = self.held_controls.iter().any(|item| item != &id && (item == control || item.starts_with(&prefix)));
+                if pressed { self.held_controls.insert(id); } else { self.held_controls.remove(&id); }
+                if other { return Ok(()); }
                 FamilyEvent::PointerButton {
                     button: pointer_button(control).expect("pointer control checked above"),
                     state: if pressed {
@@ -428,17 +505,24 @@ impl ShinkiEmuManagerController {
         let held = self
             .held_controls
             .iter()
+            .map(|c| c.split_once(':').map_or(c.as_str(), |(name, _)| name))
             .filter(|c| pointer_button(c).is_some())
-            .cloned()
-            .collect::<Vec<_>>();
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>();
         let keys = self.physical_keys.targets();
-        let required = held.len() + keys.len();
+        let pads = self.held_controls.iter().filter_map(|id| {
+            id.strip_prefix("gamepad.")?.split_once(':')?.0.parse::<u32>().ok()
+        }).collect::<std::collections::BTreeSet<_>>();
+        let required = held.len() + keys.len() + pads.len();
         if self.pending_events.len().saturating_add(required)
             > shinki_emu_manager_core::model::MAX_INPUT_EVENTS
         {
             return Err("SHINKI_EMU_INPUT_QUEUE_FULL".into());
         }
         self.physical_keys.clear();
+        for control in pads {
+            self.pending_events.push(FamilyEvent::Gamepad { control, value: 0. });
+        }
         for code in keys {
             self.pending_events.push(FamilyEvent::Key {
                 logical: None,
@@ -561,6 +645,18 @@ impl ShinkiEmuManagerController {
         key: &str,
     ) -> Result<ManagerViewModel, String> {
         self.update_global_mapping(|mapping| bind(mapping, button, key))
+    }
+
+    pub(super) fn edit_input_rule(&mut self, game: &str, old: &str, source: &str, target: &str) -> Result<ManagerViewModel, String> {
+        let edit = |mapping: &mut shinki_emu_manager_core::InputMapping| {
+            shinki_emu_manager_domain::lifecycle::edit_rule(mapping, old, source, target)
+        };
+        if game.is_empty() {
+            self.update_global_mapping(edit)
+        } else {
+            let global = self.input_mapping.clone();
+            self.update_game_settings(game, |settings| edit(settings.input_mapping.get_or_insert(global)))
+        }
     }
 
     pub(super) fn reset_gamepad_bindings(&mut self) -> Result<ManagerViewModel, String> {

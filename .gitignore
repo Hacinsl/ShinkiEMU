@@ -6,4 +6,5 @@ __pycache__/
 *.pyc
 /ThirdParty/*
 !/ThirdParty/README.md
+!/ThirdParty/slint-android/
 /Cores/*

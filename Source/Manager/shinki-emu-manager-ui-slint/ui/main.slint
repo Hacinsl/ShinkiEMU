@@ -1,3 +1,4 @@
+import { Rules, RuleDialog } from "./components/binding-table.slint";
 import { Palette } from "std-widgets.slint";
 import { MaterialWindow, MaterialWindowAdapter, MaterialPalette, NavigationRail, NavigationBar, NavigationItem } from "@material";
 import { Theme } from "./theme.slint";
@@ -270,7 +271,34 @@ export component ManagerWindow inherits MaterialWindow {
         height: root.height;
         focus-on-tab-navigation: false;
 
+        // Android delivers hardware keys through Slint instead of winit.
+        function forward-android-key(key: string, down: bool) -> bool {
+            if !Session.android-game-window || !root.controls-live || key == Key.Back {
+                return false;
+            }
+            let name = key == Key.UpArrow ? "arrow_up" : key == Key.DownArrow ? "arrow_down"
+                : key == Key.LeftArrow ? "arrow_left" : key == Key.RightArrow ? "arrow_right"
+                : key == Key.Return ? "enter" : key == Key.Tab ? "tab" : key == Key.Escape ? "escape"
+                : key == " " ? "space" : key;
+            Session.input("keyboard." + name, down, down ? 1 : 0);
+            return true;
+        }
+        capture-key-released(event) => {
+            if self.forward-android-key(event.text, false) { return accept; }
+            reject
+        }
         capture-key-pressed(event) => {
+            if Rules.page != "" {
+                if Settings.listening && event.text != Key.Back {
+                    let key = event.text == Key.UpArrow ? "arrow_up" : event.text == Key.DownArrow ? "arrow_down"
+                        : event.text == Key.LeftArrow ? "arrow_left" : event.text == Key.RightArrow ? "arrow_right"
+                        : event.text == Key.Return ? "enter" : event.text == Key.Tab ? "tab" : event.text == Key.Escape ? "escape"
+                        : event.text == " " ? "space" : event.text;
+                    Settings.detected-input = "key." + key;
+                } else if event.text == Key.Back || event.text == Key.Escape { Rules.back(); }
+                return accept;
+            }
+            if self.forward-android-key(event.text, true) { return accept; }
             if root.show-import-dialog && (event.text == Key.Escape || event.text == Key.Back) {
                 root.cancel-import();
                 return accept;
@@ -591,6 +619,12 @@ export component ManagerWindow inherits MaterialWindow {
             CoreReplacementDialog { width: parent.width; height: parent.height; }
         }
 
+        if Rules.page != "" : RuleDialog {
+            x: root.usable-x;
+            y: root.usable-y;
+            width: root.usable-width;
+            height: root.usable-height;
+        }
         if logs-motion.present : LogsOverlay {
             x: root.usable-x;
             y: root.usable-y;

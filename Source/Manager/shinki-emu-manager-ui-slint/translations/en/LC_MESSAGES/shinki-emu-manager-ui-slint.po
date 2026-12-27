@@ -3778,3 +3778,96 @@ msgstr "Release · {} pinned"
 
 msgid "选择发行版本以匹配兼容性记录，再次点击已选版本可取消。"
 msgstr "Choose a release to match compatibility records. Select it again to clear it."
+
+msgid "键盘"
+msgstr "Keyboard"
+
+msgid "上"
+msgstr "Up"
+
+msgid "下"
+msgstr "Down"
+
+msgid "左"
+msgstr "Left"
+
+msgid "右"
+msgstr "Right"
+
+msgid "摇杆"
+msgstr "Stick"
+
+msgid "手势"
+msgstr "Swipe"
+
+msgid "换键"
+msgstr "Bind"
+
+msgid "缩小"
+msgstr "Smaller"
+
+msgid "放大"
+msgstr "Larger"
+
+msgid "透明"
+msgstr "Opacity"
+
+msgid "选择按键"
+msgstr "Choose a button"
+
+msgid "点选按键进行编辑，拖动调整位置"
+msgstr "Tap to edit, drag to move"
+
+msgid "点击输入来源，选择目标或按下键盘按键。"
+msgstr "Tap an input, then select a target or press a key."
+
+msgid "点击输入来源，选择目标或按下键盘按键。手柄输出需要核心支持。"
+msgstr "Tap an input, then select a target or press a key. Gamepad output requires core support."
+
+msgid "视觉小说"
+msgstr "Visual novel"
+
+msgid "标准手柄"
+msgstr "Standard"
+
+msgid "鼠标"
+msgstr "Mouse"
+
+msgid "添加映射"
+msgstr "Add mapping"
+
+msgid "编辑映射"
+msgstr "Edit mapping"
+
+msgid "删除映射"
+msgstr "Delete mapping"
+
+msgid "选择输入"
+msgstr "Choose input"
+
+msgid "选择输出"
+msgstr "Choose output"
+
+msgid "实按捕获"
+msgstr "Detect"
+
+msgid "捕获输入"
+msgstr "Detect input"
+
+msgid "切换预设"
+msgstr "Change preset"
+
+msgid "覆盖已有映射？"
+msgstr "Replace existing mapping?"
+
+msgid "按下键盘或手柄按键，或在此处点击鼠标。"
+msgstr "Press a key or gamepad button, or click here with the mouse."
+
+msgid "切换后将使用此预设的规则。"
+msgstr "Use this preset’s mappings."
+
+msgid "覆盖"
+msgstr "Replace"
+
+msgid "未映射的按键保留原功能。手柄输出需要核心支持。"
+msgstr "Unmapped inputs keep their original behavior. Gamepad output requires core support."

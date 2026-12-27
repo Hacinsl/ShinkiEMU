@@ -105,4 +105,5 @@ shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreK
 shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "d6606c3ba475ada1dc6947c883eb70a29b8c57e4", default-features = false }
 
 [patch.crates-io]
+i-slint-backend-android-activity = { path = "ThirdParty/slint-android" }
 mlua-sys = { git = "https://github.com/mlua-rs/mlua", rev = "ff96ed786295cae96f43ef1372bd22be0fbf7866" }

@@ -401,14 +401,34 @@ pub fn bind_overlay(
         ("s", "S"),
         ("q", "L"),
         ("e", "R"),
-        ("enter", "↵"),
+        ("enter", "Enter"),
         ("escape", "Esc"),
-        ("space", "␣"),
+        ("space", "Space"),
+        ("pointer.primary", "M1"),
+        ("pointer.secondary", "M2"),
+        ("pointer.middle", "M3"),
         ("arrow_up", "↑"),
         ("arrow_down", "↓"),
         ("arrow_left", "←"),
         ("arrow_right", "→"),
-        ("stick.left", "◎"),
+        ("stick.left", "Stick"),
+        ("gesture.menu", "Menu"),
+        ("pad.dpad_up", "Up"),
+        ("pad.dpad_down", "Down"),
+        ("pad.dpad_left", "Left"),
+        ("pad.dpad_right", "Right"),
+        ("pad.south", "A"),
+        ("pad.east", "B"),
+        ("pad.north", "X"),
+        ("pad.west", "Y"),
+        ("pad.start", "Start"),
+        ("pad.select", "Sel"),
+        ("pad.left_shoulder", "L1"),
+        ("pad.right_shoulder", "R1"),
+        ("pad.left_trigger", "L2"),
+        ("pad.right_trigger", "R2"),
+        ("pad.left_thumb", "L3"),
+        ("pad.right_thumb", "R3"),
     ];
 
     let actions = std::cell::RefCell::new(Vec::<String>::new());
@@ -418,7 +438,7 @@ pub fn bind_overlay(
             .iter()
             .map(|key| {
                 let label = if key.command == "gesture.menu" {
-                    "↑ ☰"
+                    "Menu"
                 } else {
                     BINDINGS
                         .iter()
@@ -448,6 +468,17 @@ pub fn bind_overlay(
     let save = Rc::new(save);
     let session = w.global::<Session>();
     session.set_virtual_keys(keys.clone().into());
+    let choices = Rc::new(VecModel::default());
+    session.set_virtual_targets(choices.clone().into());
+    let update_choices = move |names: &[String]| {
+        let targets: Vec<slint::SharedString> = ["stick.left", "gesture.menu"]
+            .into_iter()
+            .map(Into::into)
+            .chain(names.iter().map(|name| name.as_str().into()))
+            .collect();
+        choices.set_vec(targets);
+    };
+    update_choices(&[]);
     session.on_edit_key(move |index, op, x, y| {
         if let Some(names) = op.strip_prefix("actions:") {
             let mut available = actions.borrow_mut();
@@ -459,6 +490,7 @@ pub fn bind_overlay(
                 .collect();
             available.sort();
             available.dedup();
+            update_choices(&available);
             return;
         }
         let current = keys.clone();
@@ -528,11 +560,11 @@ pub fn bind_overlay(
                 return;
             }
             let (command, label) = if op == "gesture" {
-                ("gesture.menu", "↑ ☰")
+                ("gesture.menu", "Menu")
             } else if op == "stick" {
-                ("stick.left", "◎")
+                ("stick.left", "Stick")
             } else {
-                BINDINGS[count % BINDINGS.len()]
+                BINDINGS[0]
             };
             keys.push(VirtualKey {
                 command: command.into(),
@@ -559,13 +591,7 @@ pub fn bind_overlay(
                 key.x = x.clamp(0., 1.);
                 key.y = y.clamp(0., 1.)
             }
-            "size" => {
-                key.size = if key.size >= 108. {
-                    44.
-                } else {
-                    key.size + 16.
-                }
-            }
+            "size" => key.size = (key.size + x).clamp(40., 128.),
             "opacity" => {
                 key.opacity = if key.opacity < 0.4 {
                     1.
@@ -573,22 +599,16 @@ pub fn bind_overlay(
                     key.opacity - 0.2
                 }
             }
-            "next" => {
-                let available = actions.borrow();
-                let targets = BINDINGS.iter().copied().chain(available.iter().map(|name| {
-                    (
-                        name.as_str(),
-                        InputMapping::action_label(name).unwrap_or(name),
-                    )
-                }));
-                let next = targets
-                    .clone()
-                    .enumerate()
-                    .find(|(_, (id, _))| *id == key.command.as_str())
-                    .map_or(0, |(i, _)| i + 1);
-                let (id, label) = targets.cycle().nth(next).unwrap_or(BINDINGS[0]);
+            op if op.starts_with("assign:") => {
+                let id = &op["assign:".len()..];
+                if !InputMapping::valid_target(id) && !matches!(id, "stick.left" | "gesture.menu")
+                    && !actions.borrow().iter().any(|name| name == id)
+                {
+                    return;
+                }
                 key.command = id.into();
-                key.label = label.into();
+                key.label = BINDINGS.iter().find(|entry| entry.0 == id)
+                    .map_or_else(|| InputMapping::action_label(id).unwrap_or(id), |entry| entry.1).into();
             }
             _ => return,
         }

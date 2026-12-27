@@ -121,7 +121,7 @@ Open **Cores** in the navigation bar to browse all known cores grouped by engine
 |---|---|---|
 | **Top-right circular menu button** | Desktop & Mobile | Appears on desktop when you move the mouse and hides after 3 seconds of inactivity; stays translucent on touchscreens and hides while your finger touches the game view. |
 | **System Back button / edge-swipe** | Android / Mobile | Opens or closes the in-game menu directly. |
-| **Controller `R3` (right stick click)** | Desktop | Opens the in-game menu whenever `R3` is not bound to a game key. |
+| **Controller `R3` (right stick click)** | Desktop and Android | Opens the in-game menu whenever `R3` is not bound to a game key. |
 
 ### In-Game Menu Options, Pausing & Save-Safe Exit
 
@@ -133,12 +133,12 @@ Inside the in-game menu you will find:
 - **Fullscreen / Exit fullscreen**: Toggle fullscreen mode.
 - **End game and return (confirmation guard)**: Clicking this—or clicking the desktop window's close button `×`—opens a confirmation screen (**"End game and return to the library? Unsaved progress may be lost."**) with focus on **Resume** by default to prevent accidental save loss.
 
-### Desktop Controller Support (Settings → Input & controllers)
+### Controller mappings (Settings → Input & controllers)
 
-Windows, Linux, and macOS include built-in controller support powered by `gilrs` (not yet available on mobile):
+Windows, Linux, and macOS use `gilrs`. Android reads buttons, the D-pad, both sticks and triggers from its native input queue. Connected controllers share one game port.
 
 - **Global toggle & stick dead zone**: Enabled by default, with Low / Medium (default) / High dead-zone presets and a live button highlight indicator.
-- **VN default preset**: South (A / ×) → `Enter`, East (B / ○) → `Esc`, North (Y / △) → `Space`, Start → `Enter`, Select → `Esc`, D-pad and left stick → Arrow keys. All 20 controller inputs can be freely rebound to 58 keyboard keys, with **per-game overrides** available under **Game settings → Keys**.
+- Choose **Add mapping** and press **Detect** or select an input manually. Choose an output and save. For example, press A on the keyboard and select Up on the controller D-pad. Confirm before replacing an existing mapping. Game settings can override the global rules. **Visual novel** maps the controller to keys. **Standard** passes inputs to controller-aware cores. **Custom** restores the previous custom rules. Editing a preset saves the resulting rules as the custom profile.
 - **Full controller UI navigation**: Browse your library, details panel, and in-game menu using D-pad / left stick to move focus, `L1` / `R1` to switch focus groups, South to confirm, East to go back, and unbound `R3` to open the in-game menu—play comfortably from the couch with no mouse or keyboard.
 
 ---

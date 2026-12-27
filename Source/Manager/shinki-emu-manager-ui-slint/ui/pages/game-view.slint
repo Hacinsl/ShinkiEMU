@@ -8,6 +8,7 @@ import { OutputScalingChooser } from "./settings/system.slint";
 import { FilterChainScroll } from "../components/filter-chain.slint";
 import { SlideLayer } from "../components/motion.slint";
 import { PerformanceOverlay } from "../components/performance-overlay.slint";
+import { Rules } from "../components/binding-table.slint";
 import { Theme } from "../theme.slint";
 import { SwitchRow } from "./settings/common.slint";
 
@@ -162,13 +163,13 @@ component MenuDivider {
 component KeyTool inherits Rectangle {
     in property <string> label;
     callback activate();
-    height: 40px;
-    width: 42px;
+    height: 44px;
+    width: 48px;
     border-radius: 12px;
     background: area.pressed ? MaterialPalette.primary-container : MaterialPalette.surface-container-high;
     accessible-role: button;
     accessible-label: label;
-    Text { text: root.label; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+    Text { text: root.label; font-size: 13px; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
     area := TouchArea { clicked => { root.activate(); } }
 }
 
@@ -176,6 +177,9 @@ component VirtualControls inherits Rectangle {
     in property <bool> show-editor;
     property <bool> editing <=> Session.editing-controls;
     property <int> selected: -1;
+
+    property <bool> has-selection: selected >= 0 && selected < Session.virtual-keys.length;
+    property <bool> tools-above: has-selection && Session.virtual-keys[selected].y > 0.5;
     if editing : TouchArea { }
     for key[i] in Session.virtual-keys : Rectangle {
         width: min(root.width, key.size * 1px);
@@ -186,18 +190,24 @@ component VirtualControls inherits Rectangle {
         border-width: 2px;
         border-color: root.editing && root.selected == i ? MaterialPalette.primary : MaterialPalette.outline;
         background: pad.pressed ? MaterialPalette.primary-container : MaterialPalette.surface-container-high;
-        opacity: key.opacity;
+        opacity: root.editing ? 1 : key.opacity;
         visible: Session.pad-visible;
         property <int> finger;
-        Text { text: key.label; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
+        Text { text: key.label; font-size: min(16px, parent.width / 4); overflow: elide; color: MaterialPalette.on-surface; horizontal-alignment: center; vertical-alignment: center; }
         pad := TouchArea {
+            property <length> grab-x;
+            property <length> grab-y;
             function sample(phase:int) {
                 Session.pad-contact(i,parent.finger,phase,self.mouse-x / 1px,self.mouse-y / 1px,self.width / 1px);
             }
             pointer-event(e) => {
                 if e.kind == PointerEventKind.down {
                     parent.finger = e.touch-finger-id;
-                    if root.editing { root.selected = i; }
+                    if root.editing {
+                        self.grab-x = self.mouse-x;
+                        self.grab-y = self.mouse-y;
+                        root.selected = i;
+                    }
                     else { self.sample(0); }
                 } else if !root.editing && e.kind == PointerEventKind.up { self.sample(2); }
                 else if !root.editing && e.kind == PointerEventKind.cancel { self.sample(3); }
@@ -206,8 +216,8 @@ component VirtualControls inherits Rectangle {
                 if !root.editing && self.pressed { self.sample(1); }
                 if root.editing && self.pressed {
                     Session.edit-key(i, "move",
-                        (parent.x + self.mouse-x - parent.width / 2) / max(1px,root.width - parent.width),
-                        (parent.y + self.mouse-y - parent.height / 2) / max(1px,root.height - parent.height));
+                        (parent.x + self.mouse-x - self.grab-x) / max(1px,root.width - parent.width),
+                        (parent.y + self.mouse-y - self.grab-y) / max(1px,root.height - parent.height));
                 }
             }
         }
@@ -218,26 +228,52 @@ component VirtualControls inherits Rectangle {
         label: Session.pad-visible ? "−" : "+";
         activate => { Session.toggle-pad = !Session.toggle-pad; }
     }
-    if root.show-editor || root.editing : KeyTool {
-        x: max(0px,root.width - 116px);
+    if root.show-editor && !root.editing : KeyTool {
+        x: max(0px,root.width - 112px);
         y: 16px;
-        label: root.editing ? "✓" : "XY";
-        activate => { if root.editing { Session.edit-key(-1,"save",0,0); } root.editing = !root.editing; }
+        label: @tr("编辑");
+        activate => { root.selected = -1; root.editing = true; }
     }
-    if root.editing : HorizontalLayout {
+    if root.editing : Rectangle {
+        width: min(parent.width, 352px);
+        height: root.has-selection ? 132px : 84px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - 52px;
-        width: min(parent.width,312px);
-        height: 42px;
-        spacing: 3px;
-        KeyTool { label: "+"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"add",0,0);} }
-        KeyTool { label: "↻"; activate => { Session.edit-key(root.selected,"next",0,0); } }
-        KeyTool { label: "±"; activate => { Session.edit-key(root.selected,"size",0,0); } }
-        KeyTool { label: "◐"; activate => { Session.edit-key(root.selected,"opacity",0,0); } }
-        KeyTool { label: "◎"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"stick",0,0);} }
-        KeyTool { label: "↑"; activate => {root.selected = Session.virtual-keys.length;Session.edit-key(-1,"gesture",0,0);} }
-        KeyTool { label: "−"; activate => { Session.edit-key(root.selected,"delete",0,0);root.selected = -1; } }
+        y: root.tools-above ? 8px : max(0px, parent.height - self.height - 8px);
+        background: MaterialPalette.surface;
+        border-radius: 16px;
+        TouchArea { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
+            Text {
+                horizontal-alignment: center;
+                color: MaterialPalette.on-surface;
+                font-size: 13px;
+                overflow: elide;
+                text: root.has-selection ? Session.virtual-keys[root.selected].command + "   " +
+                    round(Session.virtual-keys[root.selected].size) + " px   " +
+                    round(Session.virtual-keys[root.selected].opacity * 100) + "%" : @tr("点选按键进行编辑，拖动调整位置");
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                KeyTool { label: @tr("按键"); activate => { Session.edit-key(-1,"add",0,0); root.selected = Session.virtual-keys.length - 1; } }
+                KeyTool { label: @tr("摇杆"); activate => { Session.edit-key(-1,"stick",0,0); root.selected = Session.virtual-keys.length - 1; } }
+                KeyTool { label: @tr("手势"); activate => { Session.edit-key(-1,"gesture",0,0); root.selected = Session.virtual-keys.length - 1; } }
+                KeyTool { label: @tr("完成"); activate => { Session.edit-key(-1,"save",0,0); root.editing = false; } }
+            }
+            if root.has-selection : HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                KeyTool { label: @tr("换键"); activate => { Rules.virtual-key(root.selected); } }
+                KeyTool { label: @tr("缩小"); activate => { Session.edit-key(root.selected,"size",-8,0); } }
+                KeyTool { label: @tr("放大"); activate => { Session.edit-key(root.selected,"size",8,0); } }
+                KeyTool { label: @tr("透明"); activate => { Session.edit-key(root.selected,"opacity",0,0); } }
+                KeyTool { label: @tr("删除"); activate => { Session.edit-key(root.selected,"delete",0,0); root.selected = -1; } }
+            }
+        }
     }
+
 }
 
 export component GameView inherits Rectangle {

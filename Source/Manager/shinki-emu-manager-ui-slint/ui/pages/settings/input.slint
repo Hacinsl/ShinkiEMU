@@ -52,7 +52,7 @@ export component InputSection inherits PageScroll {
 
     SettingGroup {
         title: @tr("按键映射");
-        description: @tr("点击一行后按下键盘按键完成绑定。Esc 也可以绑定。");
+        description: @tr("未映射的按键保留原功能。手柄输出需要核心支持。");
         flush: true;
 
         BindingTable {
@@ -65,7 +65,7 @@ export component InputSection inherits PageScroll {
             cancel-capture => { Settings.cancel-capture(); }
         }
 
-        if Settings.bindings.length == 0 : HorizontalLayout {
+        if !Settings.rule-picker && Settings.bindings.length == 0 : HorizontalLayout {
             padding: 16px;
             MaterialText {
                 text: @tr("没有可用的按键映射。");
@@ -74,7 +74,7 @@ export component InputSection inherits PageScroll {
             }
         }
 
-        HorizontalLayout {
+        if !Settings.rule-picker : HorizontalLayout {
             padding-left: 8px;
             padding-right: 8px;
             padding-top: 4px;

@@ -3774,3 +3774,96 @@ msgstr "リリース · {} を指定中"
 
 msgid "选择发行版本以匹配兼容性记录，再次点击已选版本可取消。"
 msgstr "互換性情報と照合するリリースを選択します。再度選択すると解除できます。"
+
+msgid "键盘"
+msgstr "キーボード"
+
+msgid "上"
+msgstr "上"
+
+msgid "下"
+msgstr "下"
+
+msgid "左"
+msgstr "左"
+
+msgid "右"
+msgstr "右"
+
+msgid "摇杆"
+msgstr "スティック"
+
+msgid "手势"
+msgstr "スワイプ"
+
+msgid "换键"
+msgstr "割当"
+
+msgid "缩小"
+msgstr "縮小"
+
+msgid "放大"
+msgstr "拡大"
+
+msgid "透明"
+msgstr "透明度"
+
+msgid "选择按键"
+msgstr "キーを選択"
+
+msgid "点选按键进行编辑，拖动调整位置"
+msgstr "タップで編集、ドラッグで移動"
+
+msgid "点击输入来源，选择目标或按下键盘按键。"
+msgstr "入力元を選び、割当先を選択するかキーを押します。"
+
+msgid "点击输入来源，选择目标或按下键盘按键。手柄输出需要核心支持。"
+msgstr "入力元を選び、割当先を選択するかキーを押します。ゲームパッド出力にはコアの対応が必要です。"
+
+msgid "视觉小说"
+msgstr "ノベル"
+
+msgid "标准手柄"
+msgstr "標準"
+
+msgid "鼠标"
+msgstr "マウス"
+
+msgid "添加映射"
+msgstr "割り当てを追加"
+
+msgid "编辑映射"
+msgstr "割り当てを編集"
+
+msgid "删除映射"
+msgstr "割り当てを削除"
+
+msgid "选择输入"
+msgstr "入力を選択"
+
+msgid "选择输出"
+msgstr "出力を選択"
+
+msgid "实按捕获"
+msgstr "自動検出"
+
+msgid "捕获输入"
+msgstr "入力の検出"
+
+msgid "切换预设"
+msgstr "プリセット変更"
+
+msgid "覆盖已有映射？"
+msgstr "既存の割り当てを上書きしますか？"
+
+msgid "按下键盘或手柄按键，或在此处点击鼠标。"
+msgstr "キーボードやゲームパッドのボタンを押すか、ここをクリックしてください。"
+
+msgid "切换后将使用此预设的规则。"
+msgstr "このプリセットの割り当てを使用します。"
+
+msgid "覆盖"
+msgstr "上書き"
+
+msgid "未映射的按键保留原功能。手柄输出需要核心支持。"
+msgstr "未割り当ての入力はそのまま送信します。ゲームパッド出力にはコアの対応が必要です。"

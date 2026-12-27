@@ -548,11 +548,18 @@ export global Settings {
     in-out property <bool> gamepad-enabled: true;
     in-out property <string> deadzone: "medium";
     in-out property <[GamepadBinding]> bindings;
+    in-out property <string> mapping-preset;
     in-out property <string> capture-button;
     in-out property <string> capture-hint;
     in-out property <[string]> pad-state;
     callback set-gamepad-enabled(bool);
     callback set-deadzone(string);
+    in-out property <bool> rule-picker;
+    callback set-rule(string, string, string, string);
+    callback bound-target(string, string) -> string;
+    pure callback rule-label(string, bool) -> string;
+    in-out property <bool> listening;
+    in-out property <string> detected-input;
     callback reset-bindings();
 
     in-out property <[string]> roots;
@@ -604,6 +611,7 @@ export global GameSettings {
 
     in-out property <bool> input-override;
     in-out property <[GamepadBinding]> bindings;
+    in-out property <string> mapping-preset;
     in-out property <string> capture-button;
     in-out property <string> capture-hint;
     // unprepared | loading | ready | failed | missing-core | selection-required | unrecognized
@@ -915,6 +923,7 @@ export struct VirtualKey {
 
 export global Session {
     in-out property <[VirtualKey]> virtual-keys;
+    in-out property <[string]> virtual-targets;
     callback edit-key(int, string, float, float);
     in-out property <bool> editing-controls;
     callback sync-controls(bool, float, float, float, float);
@@ -925,6 +934,7 @@ export global Session {
     in-out property <string> phase: "opening";
     in-out property <string> title;
     in-out property <string> launch-title;
+    in-out property <string> launch-id;
     in-out property <image> launch-cover;
     in-out property <image> frame;
     in-out property <float> output-aspect: 1.333333;

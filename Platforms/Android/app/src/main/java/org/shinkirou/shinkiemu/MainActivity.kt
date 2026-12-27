@@ -4,6 +4,7 @@ import android.app.Dialog
 import android.app.NativeActivity
 import android.content.ComponentName
 import android.content.Intent
+import android.hardware.input.InputManager
 import android.net.Uri
 import android.util.Log
 import android.view.PointerIcon
@@ -33,6 +34,13 @@ class MainActivity : NativeActivity() {
         private const val PICK_FILE = 1
         private const val PICK_LIBRARY_TREE = 2
         private const val FIRST_REQUEST_CODE = 0xA500
+    }
+
+    private external fun nativeControllerRemoved(deviceId: Int)
+    private val controllerListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) = nativeControllerRemoved(deviceId)
     }
 
     private val controlWindows by lazy { ControlWindows(this, ::nativeControlTouch) }
@@ -68,6 +76,7 @@ class MainActivity : NativeActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(controllerListener, null)
         gameWindow.resume()
         for (adapter in activityAdapters) adapter.resumed()
     }
@@ -79,6 +88,7 @@ class MainActivity : NativeActivity() {
     }
 
     override fun onPause() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(controllerListener)
         controlWindows.focus(false)
         for (adapter in activityAdapters) adapter.paused()
         super.onPause()

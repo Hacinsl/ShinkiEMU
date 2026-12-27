@@ -73,7 +73,7 @@ pub fn binding_views(
                 "pointer.primary" => tr!("鼠标左键").to_string(),
                 "pointer.secondary" => tr!("鼠标右键").to_string(),
                 "pointer.middle" => tr!("鼠标中键").to_string(),
-                _ => format!("⌨  {}", id.trim_start_matches("key.").to_ascii_uppercase()),
+                _ => format!("{} {}", tr!("键盘"), id.trim_start_matches("key.").to_ascii_uppercase()),
             };
             GamepadBindingViewModel {
                 key: mapping.remap.get(&id).cloned().unwrap_or_default(),
@@ -92,7 +92,7 @@ pub fn bind(
     if InputMapping::sources().any(|s| s == button) {
         if key.is_empty() || button.strip_prefix("key.") == Some(key) {
             mapping.remap.remove(button);
-        } else if input_key_code(key).is_some() {
+        } else if InputMapping::valid_target(key) {
             mapping.remap.insert(button.into(), key.into());
         } else {
             return Err("SHINKI_EMU_INPUT_KEY_INVALID".into());
@@ -103,11 +103,47 @@ pub fn bind(
         .ok_or_else(|| "SHINKI_EMU_GAMEPAD_BUTTON_INVALID".to_owned())?;
     if key.is_empty() {
         mapping.gamepad.remove(&button);
-    } else if input_key_code(key).is_some() {
+    } else if InputMapping::valid_target(key) {
         mapping.gamepad.insert(button, key.into());
     } else {
         return Err("SHINKI_EMU_INPUT_KEY_INVALID".into());
     }
+    Ok(())
+}
+
+/// Apply the entire edit to a candidate so moving a rule cannot lose its old
+/// source when the replacement fails validation.
+pub fn edit_rule(mapping: &mut InputMapping, old: &str, source: &str, target: &str) -> Result<(), String> {
+    let mut next = mapping.clone();
+    if source.is_empty() {
+        match target {
+            "custom" => {
+                if let Some((remap, gamepad)) = next.saved_custom.take() {
+                    next.remap = remap;
+                    next.gamepad = gamepad;
+                }
+            }
+            "vn" | "standard" => {
+                if next.saved_custom.is_none() {
+                    next.saved_custom = Some((next.remap.clone(), next.gamepad.clone()));
+                }
+                next.remap.clear();
+                next.gamepad.clear();
+                if target == "vn" {
+                    next.gamepad = default_vn_preset().gamepad;
+                }
+            }
+            _ => return Err("SHINKI_EMU_INPUT_RULE_INVALID".into()),
+        }
+    } else {
+        next.saved_custom = None;
+        if !old.is_empty() && old != source {
+            bind(&mut next, old, "")?;
+        }
+        bind(&mut next, source, target)?;
+    }
+    next.validate()?;
+    *mapping = next;
     Ok(())
 }
 
@@ -117,6 +153,7 @@ pub fn set_deadzone(mapping: &mut InputMapping, deadzone: &str) -> Result<(), St
     Ok(())
 }
 pub fn reset_bindings(mapping: &mut InputMapping) -> Result<(), String> {
+    mapping.saved_custom = None;
     mapping.remap.clear();
     mapping.gamepad = default_vn_preset().gamepad;
     Ok(())
@@ -210,6 +247,7 @@ pub fn game_settings_view(
         emulator_choices: choices,
         emulator_id: selected.unwrap_or_default().into(),
         input_override: mapping.is_some(),
+        mapping_preset: mapping.map(|m| m.preset().to_owned()).unwrap_or_default(),
         bindings: mapping.map(binding_views).unwrap_or_default(),
         ..Default::default()
     }
@@ -251,8 +289,40 @@ fn key_and_pointer_rules_preserve_old_profiles_and_ignore_invalid_edits() {
     assert_eq!(mapping.remapped("key.x"), input_key_code("enter"));
     bind(&mut mapping, "key.x", "x").unwrap();
     assert!(mapping.remapped("key.x").is_none());
+    for source in ["key.a", "pointer.primary", "south"] {
+        bind(&mut mapping, source, "pad.dpad_up").unwrap();
+        assert!(bind(&mut mapping, source, "pad.left_stick_up").is_err());
+    }
+    mapping.validate().unwrap();
+    assert_eq!(InputMapping::pad_target(&mapping.remap["key.a"]), Some(4));
+    assert_eq!(mapping.gamepad[&GamepadInput::South], "pad.dpad_up");
     let encoded = serde_json::to_string(&mapping).unwrap();
     let mut restored: InputMapping = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(restored, mapping);
     reset_bindings(&mut restored).unwrap();
     assert_eq!(restored, InputMapping::default());
+}
+
+#[test]
+fn rule_edits_and_preset_roundtrip() {
+    let mut mapping = InputMapping::default();
+    edit_rule(&mut mapping, "", "key.a", "pad.dpad_up").unwrap();
+    let old = mapping.clone();
+    assert!(edit_rule(&mut mapping, "key.a", "key.b", "invalid").is_err());
+    assert_eq!(mapping, old);
+    edit_rule(&mut mapping, "key.a", "key.b", "pointer.secondary").unwrap();
+    assert!(!mapping.remap.contains_key("key.a"));
+    assert_eq!(mapping.remap["key.b"], "pointer.secondary");
+    edit_rule(&mut mapping, "", "south", "pointer.primary").unwrap();
+    let custom = mapping.clone();
+    edit_rule(&mut mapping, "", "", "standard").unwrap();
+    assert!(mapping.gamepad.is_empty() && mapping.remap.is_empty());
+    edit_rule(&mut mapping, "", "", "vn").unwrap();
+    assert_eq!(mapping.gamepad, default_vn_preset().gamepad);
+    assert!(!mapping.direct_pad());
+    let mut restored: InputMapping = serde_json::from_str(&serde_json::to_string(&mapping).unwrap()).unwrap();
+    edit_rule(&mut restored, "", "", "custom").unwrap();
+    assert_eq!(restored, custom);
+    edit_rule(&mut restored, "key.b", "key.b", "").unwrap();
+    assert!(!restored.remap.contains_key("key.b"));
 }

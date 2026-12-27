@@ -71,7 +71,7 @@ pub struct SlintManagerAdapter {
     cached_filter_fields: RefCell<Vec<ConfigFieldViewModel>>,
     cached_bangumi: RefCell<Option<(String, BangumiViewModel)>>,
     cached_snackbar: RefCell<u32>,
-    cached_launch: RefCell<String>,
+
 }
 
 impl SlintManagerAdapter {
@@ -139,7 +139,7 @@ impl SlintManagerAdapter {
             cached_filter_fields: RefCell::default(),
             cached_bangumi: RefCell::default(),
             cached_snackbar: RefCell::new(0),
-            cached_launch: RefCell::default(),
+
             window,
         };
         tracing::info!(event = "shinki.emu.ui.init", phase = "models_allocated");
@@ -196,6 +196,44 @@ impl SlintManagerAdapter {
         settings.set_models(self.models.model());
         settings.set_translation_providers(self.translation_providers.model());
         settings.set_bindings(self.bindings.model());
+        let weak = window.as_weak();
+        settings.on_bound_target(move |game, source| {
+            let Some(window) = weak.upgrade() else { return SharedString::default() };
+            let rows = if game.is_empty() {
+                window.global::<Settings>().get_bindings()
+            } else {
+                window.global::<GameSettings>().get_bindings()
+            };
+            rows.iter().find(|row| row.id == source).map(|row| row.key).unwrap_or_default()
+        });
+        settings.on_rule_label(|name, source| {
+            let id = name.as_str();
+            let (device, key) = if let Some(button) = id.strip_prefix("pointer.") {
+                return match button {
+                    "primary" => tr!("鼠标左键").into(),
+                    "secondary" => tr!("鼠标右键").into(),
+                    _ => tr!("鼠标中键").into(),
+                };
+            } else if id.starts_with("pad.") || (source && !id.starts_with("key.")) {
+                (tr!("手柄"), id.trim_start_matches("pad."))
+            } else {
+                (tr!("键盘"), id.trim_start_matches("key."))
+            };
+            let label = match key {
+                "south" => "A", "east" => "B", "north" => "X", "west" => "Y",
+                "dpad_up" | "arrow_up" => "↑", "dpad_down" | "arrow_down" => "↓",
+                "dpad_left" | "arrow_left" => "←", "dpad_right" | "arrow_right" => "→",
+                "left_shoulder" => "L1", "right_shoulder" => "R1",
+                "left_trigger" => "L2", "right_trigger" => "R2",
+                "left_thumb" => "L3", "right_thumb" => "R3",
+                "right_stick_up" => "RS ↑", "right_stick_down" => "RS ↓",
+                "right_stick_left" => "RS ←", "right_stick_right" => "RS →",
+                "left_stick_up" => "LS ↑", "left_stick_down" => "LS ↓",
+                "left_stick_left" => "LS ←", "left_stick_right" => "LS →",
+                _ => key,
+            };
+            format!("{device} {}", label.replace('_', " ").to_ascii_uppercase()).into()
+        });
         settings.set_pad_state(self.pad_state.model());
         settings.set_roots(self.roots.model());
         settings.set_excluded(self.excluded.model());
@@ -339,6 +377,9 @@ impl SlintManagerAdapter {
 
     pub fn apply(&self, model: &ManagerViewModel) {
         self.apply_app(model);
+        let session = &model.session;
+        let launch = if session.phase == "opening" { session.launch_game_id.as_str() } else { "" };
+        self.window.global::<Session>().set_launch_id(launch.into());
         self.apply_library(model);
         self.apply_selection(model);
         self.apply_game_settings(model);
@@ -502,6 +543,7 @@ impl SlintManagerAdapter {
         settings.set_input_override(view.input_override);
         settings.set_configuration_state(view.configuration_state.as_str().into());
         settings.set_configuration_error(view.configuration_error.as_str().into());
+        settings.set_mapping_preset(view.mapping_preset.as_str().into());
         self.game_bindings.update(&view.bindings);
     }
 
@@ -599,6 +641,7 @@ impl SlintManagerAdapter {
         settings.set_compat_summary(view.compat_summary.as_str().into());
         settings.set_gamepad_enabled(view.gamepad_enabled);
         settings.set_deadzone(view.deadzone.as_str().into());
+        settings.set_mapping_preset(view.mapping_preset.as_str().into());
         self.bindings.update(&view.bindings);
         self.roots.update(&view.roots);
         self.excluded.update(&view.excluded);
@@ -625,15 +668,6 @@ impl SlintManagerAdapter {
         let view = &model.session;
         session.set_phase(view.phase.as_str().into());
         session.set_launch_title(view.launch_title.as_str().into());
-        if *self.cached_launch.borrow() != view.launch_game_id {
-            let (cover, _) = self
-                .games
-                .cover_of(view.launch_game_id.as_str())
-                .unwrap_or_default();
-            session.set_launch_cover(cover);
-            view.launch_game_id
-                .clone_into(&mut self.cached_launch.borrow_mut());
-        }
         self.actions.update(&view.actions);
         session.set_action_message(view.action_message.as_str().into());
         session.set_native_touch(view.native_touch);

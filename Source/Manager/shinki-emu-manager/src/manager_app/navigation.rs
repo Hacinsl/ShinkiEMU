@@ -217,7 +217,7 @@ impl ShinkiEmuManagerController {
             .map(|m| m.input)
             .unwrap_or_default();
         let extensions = self.registry.extensions(&candidate.plugin_id);
-        let direct_pad = session_mapping.direct_pad() && extensions.contains(&shinki_emu_probe::family::FamilyExtension::Gamepad);
+        let direct_pad = session_mapping.gamepad_enabled && extensions.contains(&shinki_emu_probe::family::FamilyExtension::Gamepad);
         let frame_pacing =
             extensions.contains(&shinki_emu_probe::family::FamilyExtension::FramePacing);
         let adaptive_extent = preference == shinki_emu_manager_core::RenderPreference::Adaptive

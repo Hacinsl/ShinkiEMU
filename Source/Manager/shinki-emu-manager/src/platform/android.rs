@@ -247,6 +247,9 @@ pub fn on_poll_event(event: &PollEvent<'_>) {
     let PollEvent::Main(event) = event else {
         return;
     };
+    if matches!(event, MainEvent::LostFocus | MainEvent::Pause | MainEvent::Destroy) {
+        crate::gamepad::android::reset();
+    }
     let event = match event {
         MainEvent::Destroy => {
             CONTEXT.write().expect("Android context lock").take();
@@ -947,6 +950,13 @@ pub extern "system" fn Java_org_shinkirou_shinkiemu_MainActivity_nativeControlTo
             handler(generation, index, finger, phase, x, y);
         }
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_shinkirou_shinkiemu_MainActivity_nativeControllerRemoved(
+    _: EnvUnowned<'_>, _: JObject<'_>, device: i32,
+) {
+    let _ = slint::invoke_from_event_loop(move || crate::gamepad::android::disconnected(device));
 }
 
 pub(crate) fn bind_controls(window: &shinki_emu_manager_ui_slint::ManagerWindow) {

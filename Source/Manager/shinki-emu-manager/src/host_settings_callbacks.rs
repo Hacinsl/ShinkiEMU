@@ -203,8 +203,12 @@ fn install_settings<C: ManagerController>(
             }
         });
     }
-    #[cfg(not(any(target_os = "ios", target_env = "ohos")))]
     let settings = window.global::<Settings>();
+    settings.set_rule_picker(true);
+    let rules = wiring.clone();
+    settings.on_set_rule(move |game, old, source, target| {
+        rules.run_mapping(|c| c.edit_input_rule(game.as_str(), old.as_str(), source.as_str(), target.as_str()));
+    });
     #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     if let Some(library) = wiring.controller.borrow_mut().graphics_library()
         && let Ok(exe) = std::env::current_exe()

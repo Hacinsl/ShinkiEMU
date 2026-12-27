@@ -340,6 +340,7 @@ pub mod translation;
 pub mod updates;
 pub mod works;
 pub const MAX_CONFIGURED_SCAN_DEPTH: usize = 16;
+pub mod controller_input;
 pub mod pad;
 pub mod persistence;
 pub mod render;

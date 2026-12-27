@@ -228,6 +228,18 @@ pub(super) fn install<C: ManagerController>(
             let Some(window) = weak.upgrade() else {
                 return EventResult::Propagate;
             };
+            let settings = window.global::<Settings>();
+            if settings.get_listening()
+                && let WindowEvent::KeyboardInput { event, .. } = event
+            {
+                if event.state == ElementState::Pressed && !event.repeat
+                    && let winit::keyboard::PhysicalKey::Code(key) = event.physical_key
+                    && let Some(name) = family_key(key).and_then(shinki_emu_manager_core::input_key_name)
+                {
+                    settings.set_detected_input(format!("key.{name}").into());
+                }
+                return EventResult::PreventDefault;
+            }
             let target = capture_target(&window);
             match sync_capture(&controller, target.as_ref()) {
                 Ok(Some(model)) => super::apply_model(&weak_adapter, &model),

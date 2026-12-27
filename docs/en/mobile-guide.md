@@ -63,7 +63,7 @@ Android Manager installs cores **dynamically on demand** so the base APK stays l
 - **Open the in-game menu**: Tap the translucent circular menu button in the top-right corner (it hides automatically while your finger touches the screen so it stays out of the way), or use the Android **Back** button / edge-swipe gesture.
 - **Share diagnostics safely**: If a game crashes or shows a black screen, open **Settings → About → Share diagnostic logs** to export a **redacted diagnostic summary** through Android's share sheet (it never includes raw full logs, credentials, or game data).
 - **Graphics backend**: Android uses Vulkan (`auto`) by default; inspect your GPU details under **Settings → System**. When testing in a desktop Android emulator, enable host GPU acceleration (`-gpu host`) instead of software SwiftShader, or the UI may freeze on the first frame.
-- **Current Android limitations**: Controller mapping (`gilrs` is desktop-only) and Bangumi progress sync (upstream TLS dependency constraint) are not yet available on Android.
+- Configure physical controllers in **Settings → Input & controllers**. In game, tap **Edit**, drag a virtual button and tap **Bind** to select a keyboard, mouse or controller output. Tap **Done** to finish. Controller output requires core support. Bangumi progress sync remains unavailable on Android due to an upstream TLS dependency.
 
 ---
 

@@ -1,12 +1,13 @@
-import { MaterialPalette, MaterialText, MaterialTypography, TextButton, HorizontalDivider } from "@material";
-import { GamepadBinding } from "../globals.slint";
+import { MaterialPalette, MaterialText, MaterialTypography, TextButton, HorizontalDivider, ScrollView, FilledButton } from "@material";
+import { GameSettings, Session, Settings, GamepadBinding } from "../globals.slint";
 
-export component BindingTable {
+component LegacyBindings {
     in property <[GamepadBinding]> bindings;
     in property <string> capture-button;
     in property <string> capture-hint;
     in property <[string]> pressed;
     in property <bool> enabled: true;
+    in property <string> game-id;
     callback begin-capture(button: string);
     callback cancel-capture();
 
@@ -74,6 +75,433 @@ export component BindingTable {
             }
 
             if index < root.bindings.length - 1 : HorizontalDivider { }
+        }
+    }
+}
+
+export global Rules {
+    in-out property <string> game;
+    in-out property <string> old;
+    in-out property <string> source;
+    in-out property <string> target;
+    in-out property <string> page;
+    in-out property <string> device;
+    in-out property <string> conflict;
+    in-out property <int> virtual-index: -1;
+    property <string> captured: Settings.detected-input;
+    changed captured => {
+        if Settings.listening && self.captured != "" {
+            self.source = self.captured;
+            self.back();
+        }
+    }
+    public function close() {
+        Settings.listening = false;
+        self.page = "";
+        self.virtual-index = -1;
+    }
+    public function back() {
+        Settings.listening = false;
+        if self.virtual-index >= 0 || self.page == "edit" || self.page == "delete" || self.page == "preset" {
+            self.close();
+        } else {
+            self.page = "edit";
+        }
+    }
+    public function start(game: string, id: string, output: string) {
+        self.game = game;
+        self.old = id;
+        self.source = id;
+        self.target = output;
+        self.virtual-index = -1;
+        self.page = "edit";
+    }
+    public function pick(input: bool) {
+        let id = input ? self.source : self.target;
+        self.device = id.starts-with("pointer.") ? "mouse" :
+            (input ? id == "" || id.starts-with("key.") : id != "" && !id.starts-with("pad.")) ? "keyboard" : "pad";
+        self.page = input ? "input" : "output";
+    }
+    public function virtual-key(index: int) {
+        self.virtual-index = index;
+        self.target = Session.virtual-keys[index].command;
+        self.pick(false);
+    }
+    public function choose(id: string) {
+        if self.virtual-index >= 0 {
+            Session.edit-key(self.virtual-index, "assign:" + id, 0, 0);
+            self.close();
+        } else {
+            if self.page == "input" { self.source = id; } else { self.target = id; }
+            self.back();
+        }
+    }
+    public function save() {
+        self.conflict = Settings.bound-target(self.game, self.source);
+        if self.source != self.old && self.conflict != "" && self.page != "overwrite" {
+            self.page = "overwrite";
+            return;
+        }
+        Settings.set-rule(self.game, self.old, self.source, self.target);
+        self.close();
+    }
+}
+
+export component BindingTable {
+    in property <[GamepadBinding]> bindings;
+    in property <string> game-id;
+    in property <string> capture-button;
+    in property <string> capture-hint;
+    in property <[string]> pressed;
+    in property <bool> enabled: true;
+    callback begin-capture(button: string);
+    callback cancel-capture();
+    VerticalLayout {
+        if !Settings.rule-picker : LegacyBindings {
+            bindings: root.bindings;
+            capture-button: root.capture-button;
+            capture-hint: root.capture-hint;
+            pressed: root.pressed;
+            enabled: root.enabled;
+            begin-capture(id) => { root.begin-capture(id); }
+            cancel-capture => { root.cancel-capture(); }
+        }
+        if Settings.rule-picker : VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                for preset in [{id:"vn", title:@tr("视觉小说")}, {id:"standard", title:@tr("标准手柄")}, {id:"custom", title:@tr("自定义")}] : TextButton {
+                    text: (preset.id == (root.game-id == "" ? Settings.mapping-preset : GameSettings.mapping-preset) ? "• " : "") + preset.title;
+                    clicked => {
+                        Rules.start(root.game-id, "", preset.id);
+                        Rules.conflict = preset.title;
+                        Rules.page = "preset";
+                    }
+                }
+            }
+            FilledButton {
+                text: @tr("添加映射");
+                clicked => { Rules.start(root.game-id, "", ""); }
+            }
+            for row in root.bindings : VerticalLayout {
+                for button in root.pressed : Rectangle {
+                    height: button == row.id && row.key != "" ? 3px : 0px;
+                    background: MaterialPalette.primary;
+                }
+                if row.key != "" : HorizontalLayout {
+                    spacing: 2px;
+                    min-height: 52px;
+                    Text {
+                        text: Settings.rule-label(row.id, true) + " → " + Settings.rule-label(row.key, false);
+                        color: MaterialPalette.on-surface;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    TextButton {
+                        text: @tr("编辑");
+                        clicked => { Rules.start(root.game-id, row.id, row.key); }
+                    }
+                    TextButton {
+                        text: @tr("删除");
+                        clicked => { Rules.start(root.game-id, row.id, row.key); Rules.page = "delete"; }
+                    }
+                }
+                if row.key != "" : HorizontalDivider {}
+            }
+        }
+    }
+}
+
+component KeyCap inherits Rectangle {
+    in property <string> label;
+    in property <string> id;
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: 12px;
+    background: area.pressed ? MaterialPalette.primary-container : MaterialPalette.surface-container-highest;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { Rules.choose(root.id); }
+    Text {
+        text: root.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 14px;
+        color: MaterialPalette.on-surface;
+    }
+    area := TouchArea { clicked => { Rules.choose(root.id); } }
+}
+
+component PadCluster inherits Rectangle {
+    in property <bool> arrows;
+    width: 136px;
+    height: 136px;
+    for key in [
+        {x:1, y:0, id: arrows ? "dpad_up" : "north", label: arrows ? "↑" : "X"},
+        {x:0, y:1, id: arrows ? "dpad_left" : "west", label: arrows ? "←" : "Y"},
+        {x:2, y:1, id: arrows ? "dpad_right" : "east", label: arrows ? "→" : "B"},
+        {x:1, y:2, id: arrows ? "dpad_down" : "south", label: arrows ? "↓" : "A"}
+    ] : KeyCap {
+        x: key.x * 46px; y: key.y * 46px;
+        width: 44px; height: 44px;
+        border-radius: 22px;
+        label: key.label;
+        id: (Rules.page == "input" ? "" : "pad.") + key.id;
+    }
+}
+
+component KeyPicker {
+    property <bool> input-side: Rules.page == "input";
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            for device in [{id:"keyboard", title:@tr("键盘")}, {id:"mouse", title:@tr("鼠标")}, {id:"pad", title:@tr("手柄")}] : TextButton {
+                text: (Rules.device == device.id ? "• " : "") + device.title;
+                clicked => { Rules.device = device.id; }
+            }
+            if Rules.virtual-index >= 0 : TextButton {
+                text: @tr("更多");
+                clicked => { Rules.device = "extra"; }
+            }
+        }
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: scroll.visible-width;
+                alignment: start;
+                spacing: 6px;
+                if Rules.device == "pad" : VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        PadCluster { arrows: true; }
+                        PadCluster { arrows: false; }
+                    }
+                    FlexboxLayout {
+                        flex-wrap: wrap;
+                        spacing: 4px;
+                        for key in [
+                            {id:"left_shoulder", title:"L1"}, {id:"left_trigger", title:"L2"}, {id:"left_thumb", title:"L3"},
+                            {id:"select", title:"Select"}, {id:"start", title:"Start"},
+                            {id:"right_thumb", title:"R3"}, {id:"right_trigger", title:"R2"}, {id:"right_shoulder", title:"R1"}
+                        ] : KeyCap {
+                            width: (key.id == "select" || key.id == "start") ? 62px : 44px;
+                            label: key.title;
+                            id: (root.input-side ? "" : "pad.") + key.id;
+                        }
+                    }
+                    if root.input-side : HorizontalLayout {
+                        spacing: 4px;
+                        for key in [{id:"up", title:"↑"}, {id:"down", title:"↓"}, {id:"left", title:"←"}, {id:"right", title:"→"}] : KeyCap {
+                            label: "RS " + key.title;
+                            id: "right_stick_" + key.id;
+                        }
+                    }
+                    if root.input-side : HorizontalLayout {
+                        spacing: 4px;
+                        for key in [{id:"up", title:"↑"}, {id:"down", title:"↓"}, {id:"left", title:"←"}, {id:"right", title:"→"}] : KeyCap {
+                            label: "LS " + key.title;
+                            id: "left_stick_" + key.id;
+                        }
+                    }
+                }
+                if Rules.device == "mouse" : VerticalLayout {
+                    spacing: 6px;
+                    for key in [{id:"primary", title:@tr("鼠标左键")}, {id:"middle", title:@tr("鼠标中键")}, {id:"secondary", title:@tr("鼠标右键")}] : KeyCap {
+                        label: key.title;
+                        id: "pointer." + key.id;
+                    }
+                }
+                if Rules.device == "extra" : VerticalLayout {
+                    spacing: 6px;
+                    for item in Session.virtual-targets : KeyCap {
+                        label: item == "stick.left" ? @tr("摇杆") : item == "gesture.menu" ? @tr("手势") : item;
+                        id: item;
+                    }
+                }
+                if Rules.device == "keyboard" : FlexboxLayout {
+                    flex-wrap: wrap;
+                    spacing: 4px;
+                    for key in [
+                        {id:"enter", title:"Enter"},
+                        {id:"escape", title:"Esc"},
+                        {id:"space", title:"Space"},
+                        {id:"tab", title:"Tab"},
+                        {id:"arrow_up", title:"↑"},
+                        {id:"arrow_down", title:"↓"},
+                        {id:"arrow_left", title:"←"},
+                        {id:"arrow_right", title:"→"},
+                        {id:"q", title:"Q"},
+                        {id:"w", title:"W"},
+                        {id:"e", title:"E"},
+                        {id:"r", title:"R"},
+                        {id:"t", title:"T"},
+                        {id:"y", title:"Y"},
+                        {id:"u", title:"U"},
+                        {id:"i", title:"I"},
+                        {id:"o", title:"O"},
+                        {id:"p", title:"P"},
+                        {id:"a", title:"A"},
+                        {id:"s", title:"S"},
+                        {id:"d", title:"D"},
+                        {id:"f", title:"F"},
+                        {id:"g", title:"G"},
+                        {id:"h", title:"H"},
+                        {id:"j", title:"J"},
+                        {id:"k", title:"K"},
+                        {id:"l", title:"L"},
+                        {id:"z", title:"Z"},
+                        {id:"x", title:"X"},
+                        {id:"c", title:"C"},
+                        {id:"v", title:"V"},
+                        {id:"b", title:"B"},
+                        {id:"n", title:"N"},
+                        {id:"m", title:"M"},
+                        {id:"backspace", title:"Backspace"},
+                        {id:"page_up", title:"Pg Up"},
+                        {id:"page_down", title:"Pg Down"},
+                        {id:"delete", title:"Delete"},
+                        {id:"home", title:"Home"},
+                        {id:"end", title:"End"},
+                        {id:"shift_left", title:"Shift L"},
+                        {id:"shift_right", title:"Shift R"},
+                        {id:"control_left", title:"Ctrl L"},
+                        {id:"control_right", title:"Ctrl R"},
+                        {id:"alt_left", title:"Alt L"},
+                        {id:"alt_right", title:"Alt R"},
+                        {id:"f1", title:"F1"},
+                        {id:"f2", title:"F2"},
+                        {id:"f3", title:"F3"},
+                        {id:"f4", title:"F4"},
+                        {id:"f5", title:"F5"},
+                        {id:"f6", title:"F6"},
+                        {id:"f7", title:"F7"},
+                        {id:"f8", title:"F8"},
+                        {id:"f9", title:"F9"},
+                        {id:"f10", title:"F10"},
+                        {id:"f11", title:"F11"},
+                        {id:"f12", title:"F12"}
+                    ] : KeyCap {
+                        width: (key.id == "enter" || key.id == "space" || key.id == "backspace" || key.id == "delete" || key.id == "home" || key.id.starts-with("page") || key.id.starts-with("shift") || key.id.starts-with("alt") || key.id.starts-with("control")) ? 84px : 44px;
+                        label: key.title;
+                        id: (root.input-side ? "key." : "") + key.id;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component RuleDialog inherits Rectangle {
+    background: #0008;
+    property <bool> picking: Rules.page == "input" || Rules.page == "output";
+    property <bool> editing: Rules.page == "edit";
+    TouchArea { clicked => { Rules.back(); } }
+    Rectangle {
+        width: min(parent.width - 16px, root.picking ? 580px : 460px);
+        height: min(parent.height - 12px, root.picking ? 510px : body.preferred-height);
+        border-radius: 18px;
+        background: MaterialPalette.surface;
+        TouchArea {}
+        body := VerticalLayout {
+            padding: 12px;
+            spacing: root.picking ? 2px : 8px;
+            HorizontalLayout {
+                if root.picking : TextButton {
+                    text: Rules.virtual-index < 0 ? @tr("返回") : @tr("取消");
+                    clicked => { Rules.back(); }
+                }
+                Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: root.picking ? (Rules.page == "input" ? @tr("选择输入") : @tr("选择输出")) :
+                    root.editing ? (Rules.old == "" ? @tr("添加映射") : @tr("编辑映射")) :
+                    Rules.page == "listen" ? @tr("捕获输入") :
+                    Rules.page == "delete" ? @tr("删除映射") :
+                    Rules.page == "preset" ? @tr("切换预设") : @tr("覆盖已有映射？");
+                font-size: 18px;
+                font-weight: 600;
+                color: MaterialPalette.on-surface;
+            }
+            }
+            if root.picking : KeyPicker { vertical-stretch: 1; }
+            if root.editing : VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    TextButton {
+                        horizontal-stretch: 1;
+                        text: Rules.source == "" ? @tr("选择输入") : Settings.rule-label(Rules.source, true);
+                        clicked => { Rules.pick(true); }
+                    }
+                    TextButton {
+                        text: @tr("实按捕获");
+                        clicked => {
+                            Rules.page = "listen";
+                            Settings.detected-input = "";
+                            Settings.listening = true;
+                        }
+                    }
+                }
+                HorizontalDivider {}
+                TextButton {
+                    text: Rules.target == "" ? @tr("选择输出") : Settings.rule-label(Rules.target, false);
+                    clicked => { Rules.pick(false); }
+                }
+            }
+            if Rules.page == "listen" : Rectangle {
+                height: 90px;
+                background: MaterialPalette.surface-container-high;
+                border-radius: 12px;
+                Text {
+                    text: @tr("按下键盘或手柄按键，或在此处点击鼠标。");
+                    color: MaterialPalette.on-surface;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                TouchArea {
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.up {
+                            Settings.detected-input = event.button == PointerEventButton.right ? "pointer.secondary"
+                                : event.button == PointerEventButton.middle ? "pointer.middle" : "pointer.primary";
+                        }
+                    }
+                }
+            }
+            if Rules.page == "overwrite" || Rules.page == "delete" || Rules.page == "preset" : Text {
+                text: Rules.page == "preset" ? Rules.conflict + " · " + @tr("切换后将使用此预设的规则。") :
+                    Settings.rule-label(Rules.source, true) + " → " +
+                    Settings.rule-label(Rules.page == "delete" ? Rules.target : Rules.conflict, false);
+                color: MaterialPalette.on-surface;
+                wrap: word-wrap;
+            }
+            if !root.picking : HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                TextButton {
+                    text: root.picking && Rules.virtual-index < 0 ? @tr("返回") : @tr("取消");
+                    clicked => { Rules.back(); }
+                }
+                if !root.picking && Rules.page != "listen" : FilledButton {
+                    enabled: !root.editing || (Rules.source != "" && Rules.target != "");
+                    text: Rules.page == "delete" ? @tr("删除") : Rules.page == "overwrite" ? @tr("覆盖") :
+                        Rules.page == "preset" ? @tr("确认") : @tr("保存");
+                    clicked => {
+                        if Rules.page == "delete" {
+                            Settings.set-rule(Rules.game, Rules.old, Rules.old, "");
+                            Rules.close();
+                        } else if Rules.page == "preset" {
+                            Settings.set-rule(Rules.game, "", "", Rules.target);
+                            Rules.close();
+                        } else { Rules.save(); }
+                    }
+                }
+            }
         }
     }
 }

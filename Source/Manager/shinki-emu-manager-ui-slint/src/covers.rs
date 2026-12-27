@@ -160,6 +160,7 @@ impl Demand {
 pub(crate) trait CoverRow: Clone + 'static {
     /// Covers decode only on these pages.
     const PAGES: &'static [&'static str];
+    const LAUNCH: bool = false;
     fn id(&self) -> &str;
     fn grayscale(&self) -> bool {
         false
@@ -175,6 +176,7 @@ pub(crate) trait CoverRow: Clone + 'static {
 }
 
 impl CoverRow for GameCard {
+    const LAUNCH: bool = true;
     const PAGES: &'static [&'static str] = &["library", "library-search"];
     fn id(&self) -> &str {
         self.id.as_str()
@@ -380,6 +382,12 @@ impl<T: CoverRow> CoverModel<T> {
 
     fn update_demand(&self, window: &ManagerWindow) {
         let mut desired = BTreeSet::new();
+        if T::LAUNCH {
+            let launch = window.global::<Session>().get_launch_id();
+            if !launch.is_empty() && let Some(row) = self.indices.borrow().get(launch.as_str()) {
+                desired.insert(*row);
+            }
+        }
         if Self::active(window) {
             let demand = self.demand.borrow();
             if let Some(visible) = demand.visible.get(T::view(window).as_str()) {
@@ -596,6 +604,10 @@ impl<T: CoverRow> CoverModel<T> {
             .cover_of(T::selected(window).as_str())
             .unwrap_or_default();
         T::show_selected(window, cover, tint);
+        if T::LAUNCH {
+            let session = window.global::<Session>();
+            session.set_launch_cover(self.cover_of(session.get_launch_id().as_str()).unwrap_or_default().0);
+        }
     }
 }
 

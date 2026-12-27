@@ -44,13 +44,14 @@ export component InputSection {
                 padding: Theme.space-lg;
                 padding-bottom: 0px;
                 SectionTitle {
-                    text: @tr("手柄按钮 → 键盘键");
-                    description: @tr("点击一行后按下想绑定的键盘按键，Esc 也可以绑定。点「取消」放弃修改。");
+                    text: @tr("按键映射");
+                    description: @tr("未映射的按键保留原功能。手柄输出需要核心支持。");
                 }
             }
             VerticalLayout {
                 padding-bottom: Theme.space-sm;
                 BindingTable {
+                    game-id: GameSettings.game-id;
                     bindings: GameSettings.bindings;
                     capture-button: GameSettings.capture-button;
                     capture-hint: GameSettings.capture-hint;

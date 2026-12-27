@@ -444,6 +444,7 @@ pub trait ManagerController: 'static {
     /// Bind a global gamepad input to a key name; an empty key removes the binding.
     fn set_gamepad_binding(&mut self, button: &str, key: &str) -> Result<ManagerViewModel, String>;
     /// Restore the recommended VN button bindings.
+    fn edit_input_rule(&mut self, game: &str, old: &str, source: &str, target: &str) -> Result<ManagerViewModel, String>;
     fn reset_gamepad_bindings(&mut self) -> Result<ManagerViewModel, String>;
     /// Enabling copies the global mapping to the game; disabling removes the override.
     fn set_game_input_override(
@@ -994,8 +995,14 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
                     {
                         adapter.set_pad_state(&pad_pressed.borrow());
                     }
+                    let settings = window.global::<Settings>();
+                    let capturing = settings.get_listening();
+                    if capturing && let Some(button) = events.iter().find_map(|e| e.pressed.then_some(e.button).flatten()) {
+                        settings.set_detected_input(button.as_str().into());
+                    }
                     let shell = !session.get_active();
                     if !events.is_empty()
+                        && !capturing
                         && (shell || session.get_menu_open())
                         && pad_navigation_enabled(&window)
                     {
@@ -1576,6 +1583,7 @@ fn session_input_open(window: &shinki_emu_manager_ui_slint::ManagerWindow) -> bo
     let dialogs = window.global::<Dialogs>();
     session.get_active()
         && window.get_android_resize_cover_width() == 0.0
+        && !session.get_editing_controls()
         && !session.get_menu_open()
         && !dialogs.get_fatal_active()
         && !dialogs.get_modal_active()
