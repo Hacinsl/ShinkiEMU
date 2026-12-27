@@ -619,7 +619,9 @@ impl Target {
                     if let Some(SceneCommand::UploadTexture { frame, .. }) =
                         self.resources.get_mut(id)
                     {
-                        let mut pixels = frame.rgba8.as_slice().to_vec();
+                        // Keep pending and displayed scenes immutable. Once detached,
+                        // subsequent patches reuse the recovery buffer.
+                        let pixels = frame.rgba8.make_mut_for_update();
                         let row = *width as usize * 4;
                         for (offset, source) in rgba8
                             .as_slice()
@@ -631,7 +633,6 @@ impl Target {
                                 ((*y as usize + offset) * frame.width as usize + *x as usize) * 4;
                             pixels[start..start + row].copy_from_slice(source);
                         }
-                        frame.rgba8 = pixels.into();
                     }
                 }
                 _ => {
@@ -917,6 +918,56 @@ unsafe extern "C" fn destroy(pointer: *mut c_void, id: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recovery_patches_detach_once_and_preserve_old_frames() {
+        use super::{SceneCommand, SceneFrame, Target};
+        use roukaku_media_core::TextureFrame;
+        let mut target = Target::new(1, 1);
+        let upload = TextureFrame::from_vec(3, 2, vec![0; 24]).unwrap();
+        let mut scene = SceneFrame {
+            sequence: 1,
+            width: 3,
+            height: 2,
+            clear_rgba: [0; 4],
+            semantics: None,
+            commands: vec![SceneCommand::UploadTexture {
+                resource_id: "ui".into(),
+                frame: upload.clone(),
+            }],
+        };
+        target.remember_resources(&scene);
+        fn pixels(target: &Target) -> &[u8] {
+            let SceneCommand::UploadTexture { frame, .. } = &target.resources["ui"] else {
+                panic!("missing recovery texture")
+            };
+            frame.rgba8.as_slice()
+        }
+        let mut expected = [0; 24];
+        let mut previous = None;
+        for (x, value) in [(1, 5u8), (2, 8), (1, 9)] {
+            scene.sequence += 1;
+            scene.commands[0] = SceneCommand::UpdateTextureRegion {
+                resource_id: "ui".into(),
+                x,
+                y: 0,
+                width: 1,
+                height: 2,
+                rgba8: vec![value; 8].into(),
+            };
+            target.remember_resources(&scene);
+            for row in expected.chunks_exact_mut(12) {
+                let start = x as usize * 4;
+                row[start..start + 4].fill(value);
+            }
+            assert_eq!(pixels(&target), expected);
+            assert_eq!(upload.rgba8.as_slice(), &[0; 24]);
+            let ptr = pixels(&target).as_ptr();
+            if let Some(old) = previous.replace(ptr) {
+                assert_eq!(old, ptr);
+            }
+        }
+    }
+
     use super::*;
     use crate::stage_renderer::{FrameMailbox, frame::StageFrame};
     use shinki_emu_manager_core::{FilterSettings, FilterStage};

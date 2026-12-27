@@ -33,7 +33,7 @@ cargo +stable run --locked -p shinki-emu-sdk --no-default-features --features ru
 ## 在新核心中接入
 
 1. 按[核心开发指南](core-development.md)选择生产者仓库和 ABI。按 [CoreKit v4 构建与迁移指南](corekit-v4.md)核对 ABI 布局。CoreKit 与生产者必须解析到同一套 Roukaku 类型。
-2. 打开 [CoreKit 共享运行时指南](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/d6606c3ba475ada1dc6947c883eb70a29b8c57e4/docs/shared-runtime.zh-CN.md)。那里维护 Cargo 配置、完整 API 示例、所有权与测试步骤。运行本页开头的示例，确认当前修订具备这些接口。
+2. 打开 [CoreKit 共享运行时指南](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/91fd68a72d7d2c2f30826a986572f6d21a23a401/docs/shared-runtime.zh-CN.md)。那里维护 Cargo 配置、完整 API 示例、所有权与测试步骤。运行本页开头的示例，确认当前修订具备这些接口。
 3. 按需开启 SDK 的 `resources`、`runtime`、`image`、`gpu-render`。宿主异步文本与原生命令循环只需 runtime。不要为了复用 CPU 缓存引入 GPU。
 4. 先实现游戏识别、资源表、脚本推进和输入语义。其余能力按下表复用。完成后用[无界面测试指南](headless.md)验证实际产物。
 
@@ -48,7 +48,7 @@ cargo +stable run --locked -p shinki-emu-sdk --no-default-features --features ru
 
 ## GPU 显示帧关联与逐条 Sprite 采样
 
-Manager 在支持 GPU Scene 时提供两项独立可选的 v1 服务。旧核心继续用原来的提交接口。Rust 生产者需统一 Roukaku 依赖修订，并在穷举匹配中处理新增的 `SceneCommand::SampledSprite`。详见 [SDK 示例](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/d6606c3ba475ada1dc6947c883eb70a29b8c57e4/docs/shared-runtime.zh-CN.md#按显示帧处理输入与图集采样)。
+Manager 在支持 GPU Scene 时提供两项独立可选的 v1 服务。旧核心继续用原来的提交接口。Rust 生产者需统一 Roukaku 依赖修订，并在穷举匹配中处理新增的 `SceneCommand::SampledSprite`。详见 [SDK 示例](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/91fd68a72d7d2c2f30826a986572f6d21a23a401/docs/shared-runtime.zh-CN.md#按显示帧处理输入与图集采样)。
 
 | 服务名 | 用法 |
 |---|---|
@@ -92,11 +92,11 @@ cargo +stable run --locked -p shinki-emu-abi --example cpu_snapshot
 - C++ 适配器可使用 CoreKit 的 Source/SDK/include/shinki_cpu_pool.hpp 管理不可变槽，或用 ABI include 目录中的 shinki_cpu_bytes.hpp 复制带行距的像素。原生层仍负责上锁、选择读回时机及处理错误。
 - 有界缓存、同目录存档替换、字体绑定和批次预读分别启用 resources、storage、text 和 video。构建时同时核对真实产物启用的功能。脚本时钟、资源映射、存档格式与游戏专属策略留在核心。
 
-本文示例使用 [CoreKit d6606c3b](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/commit/d6606c3ba475ada1dc6947c883eb70a29b8c57e4) 和 [RoukakuEngine ff990a94](https://github.com/Project-Shinkirou/RoukakuEngine/commit/ff990a944414a4a518163dea42ac31315f1ade55)。独立生产者可按需引入下列不暴露其他 Roukaku 类型的媒体工具包。
+本文示例使用 [CoreKit 91fd68a7](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/commit/91fd68a72d7d2c2f30826a986572f6d21a23a401) 和 [RoukakuEngine 0ab1e4b5](https://github.com/Project-Shinkirou/RoukakuEngine/commit/0ab1e4b5dbee880bc13bc37de6c20844b2688534)。独立生产者可按需引入下列不暴露其他 Roukaku 类型的媒体工具包。
 
 ```toml
 [dependencies]
-roukaku-legacy-media = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
+roukaku-legacy-media = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "0ab1e4b5dbee880bc13bc37de6c20844b2688534" }
 ```
 
 在干净的同级目录 CoreKit、RoukakuEngine 与生产者仓库中验证每个变更。记录源修订及本地补丁，避免引用未发布接口。跨目标编译、设备实测和发行验收分别记录。
