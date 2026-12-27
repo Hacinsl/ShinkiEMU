@@ -329,3 +329,29 @@ fn topcat_generation_requires_linked_startup() {
     check(&[exe, tsd, ("Other.TCD", &pack)], &["topcat-engine"]);
     check(&[exe, tsd, ("Story.TCD", b"TCD3")], &[]);
 }
+
+#[test]
+fn overflow_new_generations_require_matching_structure() {
+    let ini = ("OF_ADV21.INI", b"[OverflowADV2]".as_slice());
+    let mut dat = [0u8; 80];
+    put(&mut dat, 72, !12u32);
+    put(&mut dat, 76, !32u32);
+    let pack = ("pack/script.dat", dat.as_slice());
+    check(&[ini, pack], &["overflow-adv2"]);
+    check(&[ini, pack, ("of_adv3.ini", b"x")], &[]);
+    put(&mut dat, 76, !31u32);
+    check(&[ini, ("pack/script.dat", &dat)], &[]);
+    let cfg = ("property.cnf", b"PackFolder=PACK".as_slice());
+    let module = ("module/SCRIPT.mod", b"MZ".as_slice());
+    let mut cmp = [0u8; 96];
+    cmp[..2].copy_from_slice(b"MZ");
+    put(&mut cmp, 92, 64);
+    check(&[cfg, module, ("pack/script.cmp", &cmp)], &[]);
+    put(&mut cmp, 64, 72);
+    let script = ("pack/script.cmp", cmp.as_slice());
+    check(&[cfg, module, script], &["overflow-mainsystem"]);
+    check(
+        &[cfg, module, script, ("module/ScriptSystem.mod", b"MZ")],
+        &[],
+    );
+}

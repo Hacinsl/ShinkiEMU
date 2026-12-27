@@ -222,8 +222,13 @@ impl<T: DetectionTree> Project<'_, '_, T> {
     }
 
     fn overflow(&mut self) -> DetectionResult<()> {
+        let xml = self.has("module/script.mod", EntryKind::File)?;
         if self.has("property.cnf", EntryKind::File)?
-            && self.has("module/scrth.dll", EntryKind::File)?
+            && (if xml {
+                !self.has("module/scriptsystem.mod", EntryKind::File)?
+            } else {
+                self.has("module/scrth.dll", EntryKind::File)?
+            })
         {
             let cfg = self.read("property.cnf", 16384)?;
             let text = encoding_rs::SHIFT_JIS.decode(&cfg).0;
@@ -237,7 +242,12 @@ impl<T: DetectionTree> Project<'_, '_, T> {
             {
                 let end = s.length - 4;
                 let index = u32le(&self.scan.bytes(&mut s, end, 4)?, 0);
-                if (64..s.length - 12).contains(&index) {
+                // Bootstrap only. The core must parse an XML member before launch.
+                if (64..s.length - 12).contains(&index)
+                    && (!xml
+                        || (16..=64 * 1024 * 1024)
+                            .contains(&u32le(&self.scan.bytes(&mut s, index, 4)?, 0)))
+                {
                     self.scan
                         .matched("overflow-mainsystem", "overflow.module-cmp")?;
                 }
@@ -254,15 +264,32 @@ impl<T: DetectionTree> Project<'_, '_, T> {
         }
         // ADV2 and ADV3 share a container. Never infer the generation from DAT alone.
         let v2 = self.has("of_adv2.ini", EntryKind::File)?;
+        let build201 = self.has("of_adv21.ini", EntryKind::File)?;
         let v3 = self.has("of_adv3.ini", EntryKind::File)?;
         let lpp = self.has("mainsys.ini", EntryKind::File)?;
         if !v3 && self.has("of_adv3.exe", EntryKind::File)? {
             return Ok(());
         }
-        if u8::from(v2) + u8::from(v3) + u8::from(lpp) != 1 {
+        if u8::from(build201) + u8::from(v2) + u8::from(v3) + u8::from(lpp) != 1 {
             return Ok(());
         }
-        if lpp {
+        if build201 {
+            let end = s.length - 8;
+            let trailer = self.scan.bytes(&mut s, end, 8)?;
+            let packed = u64::from(u32::MAX) - u32le(&trailer, 0);
+            let unpacked = u64::from(u32::MAX) - u32le(&trailer, 4);
+            if (1..end).contains(&packed)
+                && (32..=64 * 1024 * 1024).contains(&unpacked)
+                && unpacked % 32 == 0
+                && self
+                    .read("of_adv21.ini", 32768)?
+                    .split(|&b| b == b'\n')
+                    .any(|line| line.trim_ascii().eq_ignore_ascii_case(b"[OverflowADV2]"))
+            {
+                self.scan
+                    .matched("overflow-adv2", "overflow.adv201-project")?;
+            }
+        } else if lpp {
             if s.length >= 2048 && s.length % 512 == 0 {
                 let h = self.scan.bytes(&mut s, 0, 8)?;
                 let first = u32le(&h, 0);
