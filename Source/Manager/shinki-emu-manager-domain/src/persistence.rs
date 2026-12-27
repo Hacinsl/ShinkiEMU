@@ -91,6 +91,27 @@ pub fn work_settings(game: &Value) -> Result<WorkSettings, String> {
     work.validate()?;
     Ok(work)
 }
+pub fn apply_touch_layout(
+    mapping: &mut InputMapping,
+    touch: &shinki_emu_metadata::TouchLayout,
+) -> Result<(), String> {
+    let bindings = |buttons: &[shinki_emu_metadata::TouchButton]| {
+        buttons
+            .iter()
+            .map(|button| shinki_emu_manager_core::OverlayBinding {
+                command: button.command.clone(),
+                x: button.x,
+                y: button.y,
+                size: button.size,
+                opacity: button.opacity,
+            })
+            .collect()
+    };
+    mapping.overlay = bindings(&touch.landscape);
+    mapping.portrait_overlay = touch.portrait.as_deref().map(bindings);
+    mapping.validate()
+}
+
 pub fn setting_change(
     game: &Value,
     change: &Value,

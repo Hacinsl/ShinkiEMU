@@ -149,7 +149,6 @@ pub trait ManagerController: 'static {
     ) -> Result<(), String>;
     fn is_game_active(&self) -> bool;
     fn take_caption(&self) -> Option<String> { None }
-    #[cfg(target_env = "ohos")]
     fn input_session_epoch(&self) -> Option<u64>;
     /// A launch waiting for the game viewport or its selected core.
     fn has_pending_game_launch(&self) -> bool {
@@ -707,6 +706,8 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
     let runtime_gamepad = gamepad.clone();
     let runtime_pad_session = std::rc::Rc::new(Cell::new(false));
     let service_pad_session = runtime_pad_session.clone();
+    let overlay_epoch = std::rc::Rc::new(Cell::new(None));
+    let service_overlay_epoch = overlay_epoch.clone();
     *runtime_schedule.borrow_mut() = Some(Box::new(move || {
         let timer = schedule_timer.clone();
         let slot = runtime_schedule_slot.clone();
@@ -717,6 +718,11 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
         let pointer = runtime_pointer.clone();
         let gamepad = runtime_gamepad.clone();
         let pad_session = runtime_pad_session.clone();
+        let overlay_epoch = overlay_epoch.clone();
+        let epoch = controller.borrow().input_session_epoch();
+        if overlay_epoch.replace(epoch) != epoch && let Some(window) = weak.upgrade() {
+            game_callbacks::bind_overlay(&window, &controller);
+        }
         if controller.borrow().is_game_active() {
             pad_session.set(true);
         }
@@ -732,6 +738,10 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
             if let Some(window) = weak.upgrade() {
                 let mut needs_redraw = false;
                 let result = controller.borrow_mut().advance_runtime();
+                let epoch = controller.borrow().input_session_epoch();
+                if overlay_epoch.replace(epoch) != epoch {
+                    game_callbacks::bind_overlay(&window, &controller);
+                }
                 match result {
                     Ok(model) => {
                         needs_redraw |= model.is_some();
@@ -933,6 +943,7 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
         let runtime_timer = runtime_timer.clone();
         let runtime_schedule = runtime_schedule.clone();
         let pad_session = service_pad_session;
+        let overlay_epoch = service_overlay_epoch;
         let pad_pressed = std::cell::RefCell::new(Vec::<String>::new());
         let pad_failed = Cell::new(false);
         let pad_controls = std::cell::RefCell::new(std::collections::BTreeSet::<String>::new());
@@ -977,6 +988,10 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
             let poll_result = controller.borrow_mut().poll_platform();
             match poll_result {
                 Ok(model) => {
+                    let epoch = controller.borrow().input_session_epoch();
+                    if overlay_epoch.replace(epoch) != epoch {
+                        game_callbacks::bind_overlay(&window, &controller);
+                    }
                     let visible = game_window_active(&*controller.borrow());
                     apply_session_progress(&window, &weak_adapter, model, visible);
                     if !visible {

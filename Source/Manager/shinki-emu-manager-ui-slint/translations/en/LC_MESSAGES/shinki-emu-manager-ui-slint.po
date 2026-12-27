@@ -3943,3 +3943,6 @@ msgstr "Download selected resources"
 
 msgid "资源已下载并校验"
 msgstr "Resources downloaded and verified"
+
+msgid "套用并覆盖"
+msgstr "Apply and overwrite"

@@ -136,7 +136,10 @@ pub use model::*;
 pub use nextmoe::{
     DEFAULT_NEXTMOE_BASE_URL, NextmoeProvider, NextmoeProviderConfig, NextmoeWorkMatch,
 };
-pub use presets::{PRESET_DATABASE_SCHEMA_VERSION, Preset, PresetDatabase, parse_preset_database};
+pub use presets::{
+    EXTENDED_PRESETS_FILE, PRESET_DATABASE_SCHEMA_VERSION, Preset, PresetDatabase, TouchButton, TouchLayout,
+    parse_preset_database,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sync::{
     CoreRepositorySnapshot, CoreRepositorySyncClient, CoreRepositorySyncOutcome,

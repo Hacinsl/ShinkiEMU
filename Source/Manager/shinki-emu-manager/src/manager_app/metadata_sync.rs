@@ -201,8 +201,7 @@ impl ShinkiEmuManagerController {
             .and_then(|catalog| catalog.presets.preset(vn_id, &release_id, emulator)))
     }
 
-    /// Write every preset entry as a game override. Any invalid entry restores
-    /// the overrides stored before the call.
+    /// Apply the listed overrides and touch layout together.
     pub(super) fn apply_recommended_config(
         &mut self,
         game_id: &str,
@@ -212,44 +211,32 @@ impl ShinkiEmuManagerController {
             .recommended_preset(game_id)?
             .cloned()
             .ok_or_else(|| "SHINKI_EMU_PRESET_UNAVAILABLE".to_owned())?;
-        let plugin = preset.emulator.clone();
-        let schema = self.registry.configuration(&plugin)?;
-        let original = self
-            .library
-            .family_overrides(&plugin, game_id)
+        let plugin = &preset.emulator;
+        let schema = self.registry.configuration(plugin)?;
+        let entries = family_config::parse_config_entries(
+            &schema,
+            preset
+                .configuration
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str())),
+        )?;
+        let settings = if let Some(touch) = &preset.touch {
+            let mut settings = self
+                .library
+                .game_settings(game_id)
+                .map_err(|error| error.to_string())?
+                .unwrap_or_default();
+            shinki_emu_manager_domain::persistence::apply_touch_layout(
+                settings.input_mapping.get_or_insert_with(|| self.input_mapping.clone()),
+                touch,
+            )?;
+            Some(settings)
+        } else {
+            None
+        };
+        self.library
+            .apply_game_preset(plugin, game_id, &schema, entries, settings.as_ref())
             .map_err(|error| error.to_string())?;
-        let applied = preset.configuration.iter().try_for_each(|(field, raw)| {
-            let entry =
-                family_config::parse_config_entries(&schema, [(field.as_str(), raw.as_str())])?
-                    .pop()
-                    .ok_or_else(|| "SHINKI_EMU_PRESET_INVALID".to_owned())?;
-            self.library
-                .set_family_override(&plugin, game_id, &schema, entry)
-                .map_err(|error| error.to_string())
-        });
-        if let Err(error) = applied {
-            tracing::warn!(
-                event = "shinki.emu.manager.preset_rejected",
-                plugin_id = %plugin,
-                diagnostic_code = %error
-            );
-            let restored = if original.is_empty() {
-                self.library
-                    .family_overrides(&plugin, game_id)
-                    .map_err(|error| error.to_string())?
-                    .into_iter()
-                    .try_for_each(|entry| {
-                        self.library
-                            .remove_family_override(&plugin, game_id, &entry.id)
-                            .map(drop)
-                    })
-            } else {
-                self.library
-                    .save_family_configuration(&plugin, game_id, &schema, &original)
-            };
-            restored.map_err(|error| error.to_string())?;
-            return Err("SHINKI_EMU_PRESET_INVALID".into());
-        }
         self.model()
     }
 

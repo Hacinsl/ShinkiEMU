@@ -11,6 +11,7 @@ import init, {
   identify_archive,
   game_edit,
   activate_input,
+  deactivate_input,
   launch_plan,
   message,
   check_ready,
@@ -264,6 +265,7 @@ async function applyPreset(id) {
         JSON.stringify(game),
         plugin,
         JSON.stringify(installed.get(key).spec),
+        localStorage.mapping ?? '',
       ),
     )
   })
@@ -616,6 +618,7 @@ async function launch(game) {
       }))
     })
   } finally {
+    deactivate_input()
     unlock?.()
     playing = false
     draw()
@@ -674,6 +677,12 @@ async function action(type, id) {
         entries.find(e=>e.id===key.split('/')[0]).configuration=JSON.parse(cfg)
       })
       return
+    }
+    case 'game-overlay': {
+      const [gameId, input_mapping] = JSON.parse(id)
+      return updateGame(gameId, (game) => ({
+        work: { ...game.work, input_mapping },
+      }))
     }
     case 'mapping':
       localStorage.mapping = id

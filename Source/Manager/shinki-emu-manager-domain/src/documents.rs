@@ -223,21 +223,21 @@ pub fn project(
         let ready = selected.is_some();
         engines.add(&record, &hits);
         let engine = library::engine_name(&record, &hits);
-        let emulator = installed
+        let emulator_package = installed
             .iter()
             .find(|r| {
                 r.runtime
                     .implementations
                     .iter()
                     .any(|i| Some(i.plugin_id.as_str()) == plugin)
-            })
-            .map(|r| {
-                format!(
-                    "{} · {}",
-                    core_title(&r.plugin_id, &r.runtime.display_name),
-                    core_card_version(&r.version, r.identity.as_ref())
-                )
             });
+        let emulator = emulator_package.map(|r| {
+            format!(
+                "{} · {}",
+                core_title(&r.plugin_id, &r.runtime.display_name),
+                core_card_version(&r.version, r.identity.as_ref())
+            )
+        });
         let history: persistence::History =
             serde_json::from_value(game.clone()).map_err(|e| e.to_string())?;
         let stats = history.stats();
@@ -286,11 +286,11 @@ pub fn project(
             )?;
             if let Some(preset) = preset {
                 model.game_settings.recommended_available = preset.patch.is_none()
-                    && preset.configuration.iter().all(|(key, value)| {
-                        model.game_settings.fields.iter().any(|f| {
-                            f.key == *key && f.kind == "bool" && value.parse::<bool>().is_ok()
-                        })
-                    });
+                    && configuration_patch(
+                        game,
+                        &v["specs"][emulator_package.map(|r| r.plugin_id.as_str()).unwrap_or_default()],
+                        &preset.configuration,
+                    ).is_ok();
                 model.game_settings.recommended_summary = preset.summary.clone();
             }
             let selected = &mut model.selection;
@@ -572,7 +572,13 @@ pub fn configure_launch(game: &Value, launch: &mut Value, default: &Value) -> Re
     Ok(())
 }
 impl Catalog {
-    pub fn recommend(&self, game: &Value, plugin: &str, spec: &Value) -> Result<Value, String> {
+    pub fn recommend(
+        &self,
+        game: &Value,
+        plugin: &str,
+        spec: &Value,
+        global: &shinki_emu_manager_core::InputMapping,
+    ) -> Result<Value, String> {
         let work = works::Work::read(game);
         let vn = work.vn.as_deref().ok_or("SHINKI_EMU_METADATA_NOT_LINKED")?;
         let release = work
@@ -586,7 +592,16 @@ impl Catalog {
         if preset.patch.is_some() {
             return Err("SHINKI_EMU_PATCH_REQUIRED".into());
         }
-        configuration_patch(game, spec, &preset.configuration)
+        let mut patch = configuration_patch(game, spec, &preset.configuration)?;
+        if let Some(touch) = &preset.touch {
+            let mut work = persistence::work_settings(game)?;
+            persistence::apply_touch_layout(
+                work.input_mapping.get_or_insert_with(|| global.clone()),
+                touch,
+            )?;
+            patch["work"] = serde_json::json!(work);
+        }
+        Ok(patch)
     }
 }
 
@@ -654,6 +669,24 @@ pub fn patch_state(state: &Value) -> PatchStateViewModel {
 mod configuration_tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn touch_recommendation_replaces_layout_and_preserves_other_input_settings() {
+        let mut mapping = shinki_emu_manager_core::InputMapping::default();
+        mapping.gamepad_enabled = false;
+        mapping.portrait_overlay = Some(Vec::new());
+        let gamepad = mapping.gamepad.clone();
+        let touch = serde_json::from_value(json!({
+            "landscape": [
+                {"command": "gesture.menu", "x": 0.1, "y": 0.9, "size": 48, "opacity": 0.8}
+            ]
+        })).unwrap();
+        persistence::apply_touch_layout(&mut mapping, &touch).unwrap();
+        assert_eq!(mapping.overlay[0].command, "gesture.menu");
+        assert!(mapping.portrait_overlay.is_none());
+        assert!(!mapping.gamepad_enabled);
+        assert_eq!(mapping.gamepad, gamepad);
+    }
+
     #[test]
     fn receipt_uses_package_declared_inputs_only() {
         let spec = json!({"settings":[{"id":"option","type":"bool"}],

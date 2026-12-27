@@ -156,7 +156,7 @@ impl Library {
     }
 
     pub fn set_game_settings(
-        &mut self,
+        &self,
         game_id: &str,
         settings: &GameSettings,
     ) -> Result<(), LibraryError> {

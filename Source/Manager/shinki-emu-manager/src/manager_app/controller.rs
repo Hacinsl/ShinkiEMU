@@ -178,11 +178,21 @@ impl ManagerController for ShinkiEmuManagerController {
     }
 
     fn save_overlay(&mut self, portrait:bool, keys:Vec<shinki_emu_manager_core::OverlayBinding>) -> Result<(),String> {
-        let mut mapping=self.input_mapping.clone();
-        if portrait {mapping.portrait_overlay=Some(keys)}else{mapping.overlay=keys;}
-        mapping.validate()?;
+        if let Some(active) = &self.active {
+            let game = &active.game_id;
+            if let Some(mut settings) = self.library.game_settings(game).map_err(|e| e.to_string())?
+                && let Some(mapping) = &mut settings.input_mapping
+            {
+                if portrait { mapping.portrait_overlay = Some(keys); } else { mapping.overlay = keys; }
+                self.library.set_game_settings(game, &settings).map_err(|e| e.to_string())?;
+                self.session_mapping = settings.input_mapping;
+                return Ok(());
+            }
+        }
+        let mut mapping = self.input_mapping.clone();
+        if portrait { mapping.portrait_overlay = Some(keys); } else { mapping.overlay = keys; }
         self.library.save_input_mapping(&mapping).map_err(|e|e.to_string())?;
-        self.input_mapping=mapping;
+        self.input_mapping = mapping;
         Ok(())
     }
 
@@ -313,7 +323,6 @@ impl ManagerController for ShinkiEmuManagerController {
         }
     }
 
-    #[cfg(target_env = "ohos")]
     fn input_session_epoch(&self) -> Option<u64> {
         self.active
             .as_ref()

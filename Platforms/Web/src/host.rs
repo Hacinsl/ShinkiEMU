@@ -66,6 +66,10 @@ pub fn settings(
     commands::bind_extension_setting(window, |name, raw, reset| {
         shinki("extension-setting",&json!([name.as_str(),raw.as_str(),reset]).to_string());
     });
+    bind_global_overlay(window);
+}
+
+fn bind_global_overlay(window: &ManagerWindow) {
     pad::bind_overlay(window,MAPPING.with_borrow(Clone::clone),|portrait,keys|{
         let mut next=MAPPING.with_borrow(Clone::clone);
         if portrait {next.portrait_overlay=Some(keys)}else{next.overlay=keys;}
@@ -234,11 +238,38 @@ pub fn activate_input(game: &str, extent: Option<String>) -> Result<(), JsValue>
         .unwrap_or(RenderPreference::Default);
     render::validate_for(Some(&CANVAS), &pref)?;
     RENDER.set(pref);
+    if let Some(mapping) = &work.input_mapping {
+        let game = parse(game)?;
+        let id = game["id"].as_str().ok_or("SHINKI_EMU_GAME_NOT_FOUND")?.to_owned();
+        WINDOW.with(|cell| {
+            if let Some(adapter) = cell.get() {
+                let current = RefCell::new(mapping.clone());
+                pad::bind_overlay(adapter.window(), mapping.clone(), move |portrait, keys| {
+                    let mut mapping = current.borrow_mut();
+                    if portrait { mapping.portrait_overlay = Some(keys); } else { mapping.overlay = keys; }
+                    if mapping.validate().is_ok() {
+                        shinki("game-overlay", &json!([id, *mapping]).to_string());
+                    }
+                });
+            }
+        });
+    }
     PAD.set(Some(pad::StandardPad::new(
-        work.input_mapping
-            .unwrap_or_else(|| MAPPING.with_borrow(Clone::clone)),
+        work.input_mapping.unwrap_or_else(|| MAPPING.with_borrow(Clone::clone)),
     )));
     Ok(())
+}
+
+#[wasm_bindgen]
+pub fn deactivate_input() {
+    PAD.set(None);
+    WINDOW.with(|cell| {
+        if let Some(adapter) = cell.get() {
+            let window = adapter.window();
+            window.global::<Session>().invoke_edit_key(-1, "save".into(), 0., 0.);
+            bind_global_overlay(window);
+        }
+    });
 }
 
 // Presentation surface only. The core owns its logical frame dimensions.

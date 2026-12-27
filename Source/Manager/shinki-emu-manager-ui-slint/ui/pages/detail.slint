@@ -3,13 +3,14 @@ import {
     FilledButton, TonalButton, OutlineButton, TextButton, IconButton, OutlinedCard, HorizontalDivider,
     Icon,
 } from "@material";
-import { App, Cores, Library, Selection, BangumiProgress, Settings } from "../globals.slint";
+import { App, Cores, GameSettings, Library, Selection, BangumiProgress, Settings } from "../globals.slint";
 import { Icons } from "../icons.slint";
 import { Theme, Accent } from "../theme.slint";
 import { ChoiceSelect } from "../components/select.slint";
 import { RangeSlider } from "../components/range-slider.slint";
 import { Segments } from "../components/segments.slint";
 import { GameMenu, GameNav, CompatPill, BrowserPoster } from "../components/cover-card.slint";
+import { RecommendedBanner } from "./game-settings/emulator-section.slint";
 import { SelectableTile } from "./game-settings/parts.slint";
 
 component InfoRow {
@@ -447,6 +448,13 @@ export component DetailPanel {
                                     color: MaterialPalette.on-surface-variant;
                                 }
                             }
+                        }
+
+                        if GameSettings.game-id == Selection.game.id
+                            && GameSettings.configuration-state == "ready"
+                            && GameSettings.recommended-available : RecommendedBanner {
+                            summary: GameSettings.recommended-summary;
+                            apply => { GameSettings.apply-recommended(); }
                         }
 
                         HorizontalLayout {

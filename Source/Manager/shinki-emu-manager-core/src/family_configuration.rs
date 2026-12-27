@@ -67,7 +67,7 @@ impl Library {
     }
 
     pub fn save_family_configuration(
-        &mut self,
+        &self,
         plugin_id: &str,
         game_id: &str,
         schema: &[ConfigField],
@@ -81,6 +81,29 @@ impl Library {
         let raw = serde_json::to_string(values).map_err(|_| LibraryError::Serialization)?;
         write_configuration(&self.connection, plugin_id, game_id, &raw)?;
         Ok(())
+    }
+
+    /// Store a community recommendation as one game update.
+    pub fn apply_game_preset(
+        &self,
+        plugin_id: &str,
+        game_id: &str,
+        schema: &[ConfigField],
+        entries: Vec<ConfigEntry>,
+        settings: Option<&crate::GameSettings>,
+    ) -> Result<(), LibraryError> {
+        crate::library::with_library_savepoint(&self.connection, |_| {
+            if !entries.is_empty() {
+                let mut values = self.family_overrides(plugin_id, game_id)?;
+                values.retain(|value| !entries.iter().any(|entry| entry.id == value.id));
+                values.extend(entries);
+                self.save_family_configuration(plugin_id, game_id, schema, &values)?;
+            }
+            if let Some(settings) = settings {
+                self.set_game_settings(game_id, settings)?;
+            }
+            Ok(())
+        })
     }
 
     /// Stored entries of one layer without defaults, marking what is set there.

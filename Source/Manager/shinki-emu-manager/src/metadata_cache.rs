@@ -9,7 +9,7 @@ use std::{
 
 use sha2::{Digest, Sha256};
 use shinki_emu_metadata::{
-    CORE_CATALOG_SCHEMA_VERSION, CORE_CATALOG_V2_SCHEMA_VERSION, CompatibilityDatabase,
+    CORE_CATALOG_SCHEMA_VERSION, CORE_CATALOG_V2_SCHEMA_VERSION, CompatibilityDatabase, EXTENDED_PRESETS_FILE,
     LEGACY_CORE_CATALOG_SCHEMA_VERSION, MAX_METADATA_FILE_BYTES, METADATA_INDEX_FILE,
     MetadataIndex, PresetDatabase, parse_compatibility_database, parse_core_catalog,
     parse_metadata_index, parse_preset_database,
@@ -66,6 +66,7 @@ impl MetadataCatalog {
                 COMPATIBILITY_FILE
                     | COMPATIBILITY_V5_FILE
                     | PRESETS_FILE
+                    | EXTENDED_PRESETS_FILE
                     | "core-titles.json"
                     | CORES_FILE
                     | CORES_V2_FILE
@@ -87,8 +88,13 @@ impl MetadataCatalog {
         };
         let compatibility = parse_compatibility_database(required(compatibility_file)?)
             .map_err(|error| error.to_string())?;
+        let preset_file = if contents.contains_key(EXTENDED_PRESETS_FILE) {
+            EXTENDED_PRESETS_FILE
+        } else {
+            PRESETS_FILE
+        };
         let presets =
-            parse_preset_database(required(PRESETS_FILE)?).map_err(|error| error.to_string())?;
+            parse_preset_database(required(preset_file)?).map_err(|error| error.to_string())?;
         let runtime_cores = if !contents.contains_key(CORES_V2_FILE)
             && !contents.contains_key(CORES_V3_FILE)
             && shinki_emu_metadata::parse_unique_json(required(CORES_FILE)?)

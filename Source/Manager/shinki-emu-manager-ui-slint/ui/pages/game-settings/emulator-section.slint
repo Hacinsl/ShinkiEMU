@@ -7,7 +7,7 @@ import { RenderPicker } from "../../components/render-picker.slint";
 import { ConfigFieldList } from "../../components/config-field.slint";
 import { SectionTitle, Panel } from "./parts.slint";
 
-component RecommendedBanner {
+export component RecommendedBanner {
     in property <string> summary;
     callback apply();
 
@@ -55,7 +55,7 @@ component RecommendedBanner {
             horizontal-stretch: 0;
             alignment: center;
             TonalButton {
-                text: @tr("套用");
+                text: @tr("套用并覆盖");
                 clicked => { root.apply(); }
             }
         }

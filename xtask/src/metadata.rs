@@ -394,6 +394,40 @@ fn collect_runtime(
     collect_snapshot(root, timestamp, schemas, &catalog, true)
 }
 
+fn report_recommendation(
+    path: &str,
+    mut report: Value,
+) -> Result<(CompatibilityEntry, Option<Preset>)> {
+    let recommendation = report
+        .as_object_mut()
+        .with_context(|| format!("expected compatibility object: {path}"))?
+        .remove("recommended");
+    let e: CompatibilityEntry = serde_json::from_value(report)
+        .with_context(|| format!("invalid compatibility report: {path}"))?;
+    if let Some(mut recommendation) = recommendation {
+        let fields = recommendation
+            .as_object_mut()
+            .with_context(|| format!("expected recommendation object: {path}"))?;
+        for (key, identity) in [
+            ("vn_id", &e.vn_id),
+            ("release_id", &e.release_id),
+            ("emulator", &e.emulator),
+        ] {
+            ensure!(
+                fields.insert(key.into(), json!(identity)).is_none(),
+                "recommendation inherits {key} from report: {path}"
+            );
+        }
+        let preset: Preset = serde_json::from_value(recommendation)
+            .with_context(|| format!("invalid recommendation: {path}"))?;
+        preset
+            .validate()
+            .with_context(|| format!("invalid recommendation: {path}"))?;
+        return Ok((e, Some(preset)));
+    }
+    Ok((e, None))
+}
+
 fn collect_snapshot(
     root: &Path,
     timestamp: i64,
@@ -426,8 +460,18 @@ fn collect_snapshot(
                         "metadata/compatibility-native-v5.schema.json"
                     ))?;
             native_reports_only |= historical;
+            let historical_presets = name == "presets.v1.schema.json" && {
+                let mut legacy = schema.clone();
+                let definitions = legacy["$defs"].as_object_mut().expect("preset definitions");
+                definitions.remove("TouchButton");
+                definitions.remove("TouchLayout");
+                if let Some(fields) = definitions.get_mut("Preset").expect("preset schema")["properties"].as_object_mut() {
+                    fields.remove("touch");
+                }
+                actual == legacy
+            };
             ensure!(
-                actual == schema || historical,
+                actual == schema || historical || historical_presets,
                 "stale schema; run cargo xtask metadata schema"
             );
         }
@@ -436,9 +480,14 @@ fn collect_snapshot(
     let current = current_releases(root)?;
     // The v3 publisher joins these reports to the native archive. Validate
     // them here without adding any of their bytes to historical snapshots.
-    if schemas {
-        for (path, entry) in entries::<CompatibilityEntry>(root, "compatibility/catalog-v3")? {
+    let mut report_presets = Vec::new();
+    if schemas || publish_runtime {
+        for (path, report) in entries::<Value>(root, "compatibility/catalog-v3")? {
+            let (entry, recommendation) = report_recommendation(&path, report)?;
             entry.validate()?;
+            if publish_runtime {
+                report_presets.extend(recommendation);
+            }
             let variant = if entry.platform == "android" {
                 "device"
             } else {
@@ -481,7 +530,8 @@ fn collect_snapshot(
         generated_at_unix_ms: timestamp,
         entries: Vec::new(),
     };
-    for (path, e) in entries::<CompatibilityEntry>(root, "compatibility/entries")? {
+    for (path, report) in entries::<Value>(root, "compatibility/entries")? {
+        let (e, recommendation) = report_recommendation(&path, report)?;
         e.validate()?;
         ensure!(
             !native_reports_only || e.platform != "web",
@@ -494,6 +544,7 @@ fn collect_snapshot(
             path == compat_path(&e),
             "compatibility path/content mismatch: {path}"
         );
+        report_presets.extend(recommendation);
         // The v3 snapshot owns Web reports. Historical clients reject new platforms.
         if e.platform != "web" {
             compatibility.entries.push(e);
@@ -518,7 +569,7 @@ fn collect_snapshot(
     legacy_compatibility.validate()?;
     let mut presets = PresetDatabase {
         schema: PRESET_DATABASE_SCHEMA_VERSION.into(),
-        entries: Vec::new(),
+        entries: report_presets,
     };
     for (path, p) in entries::<Preset>(root, "engines/presets")? {
         p.validate()?;
@@ -607,10 +658,17 @@ fn collect_snapshot(
             );
         }
     }
+    let mut legacy_presets = presets.clone();
+    legacy_presets.entries.retain(|preset| {
+        preset.touch.is_none() || !preset.configuration.is_empty() || preset.patch.is_some()
+    });
+    for preset in &mut legacy_presets.entries {
+        preset.touch = None;
+    }
     let mut files = BTreeMap::from([
         ("compatibility.json".into(), pretty(&legacy_compatibility)?),
         ("compatibility-v5.json".into(), pretty(&compatibility)?),
-        ("presets.json".into(), pretty(&presets)?),
+        ("presets.json".into(), pretty(&legacy_presets)?),
         ("cores.json".into(), pretty(&cores)?),
         ("cores-v2.json".into(), cores_v2),
         ("patches-v2.json".into(), pretty(&patches)?),
@@ -623,6 +681,9 @@ fn collect_snapshot(
             read(&root.join("legacy/patches/catalog.json"))?,
         ),
     ]);
+    if presets.entries.iter().any(|preset| preset.touch.is_some()) {
+        files.insert(EXTENDED_PRESETS_FILE.into(), pretty(&presets)?);
+    }
     if publish_runtime {
         files.remove("cores-v2.json");
         files.insert("cores.json".into(), pretty(runtime)?);
@@ -1214,6 +1275,18 @@ mod tests {
             .unwrap();
             let path = r.join(compat_path(&entry));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
+            if vn_id == "v3144" {
+                let mut report = serde_json::to_value(&entry).unwrap();
+                report["recommended"] = json!({
+                    "summary": "Report recommendation",
+                    "configuration": {"encoding": "gbk"},
+                    "touch": {"landscape": [
+                        {"command":"gesture.menu","x":0.0,"y":1.0,"size":48.0,"opacity":0.8}
+                    ]}
+                });
+                fs::write(path, pretty(&report).unwrap()).unwrap();
+                continue;
+            }
             fs::write(path, pretty(&entry).unwrap()).unwrap();
             let preset: Preset = serde_json::from_value(json!({
                 "vn_id": vn_id,
@@ -1256,7 +1329,11 @@ mod tests {
         );
         let presets = parse_preset_database(&files["presets.json"]).unwrap();
         assert_eq!(presets.entries.len(), 2);
-        assert!(presets.preset("v3144", "r133624", "ethornell-rs").is_some());
+        let legacy_preset = presets.preset("v3144", "r133624", "ethornell-rs").unwrap();
+        assert!(legacy_preset.touch.is_none());
+        assert_eq!(legacy_preset.configuration["encoding"], "gbk");
+        let full = parse_preset_database(&files[EXTENDED_PRESETS_FILE]).unwrap();
+        assert!(full.preset("v3144", "r133624", "ethornell-rs").unwrap().touch.is_some());
         assert!(
             presets
                 .preset("v28806", "r133624", "art3m1s-core")

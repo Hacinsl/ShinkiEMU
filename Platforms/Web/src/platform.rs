@@ -298,7 +298,8 @@ pub fn catalog(index: &[u8]) -> Result<String, JsValue> {
         index
             .file("compatibility-v5.json")
             .ok_or("missing compatibility")?,
-        index.file("presets.json").ok_or("missing presets")?,
+        index.file(shinki_emu_metadata::EXTENDED_PRESETS_FILE)
+            .or_else(|| index.file("presets.json")).ok_or("missing presets")?,
         index.file("patches-v2.json").ok_or("missing patches")?
     ])
     .to_string())
@@ -448,14 +449,15 @@ pub fn batch_event(event: &str, id: &str) -> Result<String, JsValue> {
     })
 }
 #[wasm_bindgen]
-pub fn recommended(game: &str, plugin: &str, spec: &str) -> Result<String, JsValue> {
+pub fn recommended(game: &str, plugin: &str, spec: &str, mapping: &str) -> Result<String, JsValue> {
+    let mapping = serde_json::from_str(mapping).unwrap_or_default();
     let game = serde_json::from_str(game).map_err(|e| e.to_string())?;
     let spec = serde_json::from_str(spec).map_err(|e| e.to_string())?;
     CATALOG.with_borrow(|db| {
         Ok(db
             .as_ref()
             .ok_or("SHINKI_EMU_METADATA_NOT_FOUND")?
-            .recommend(&game, plugin, &spec)?
+            .recommend(&game, plugin, &spec, &mapping)?
             .to_string())
     })
 }

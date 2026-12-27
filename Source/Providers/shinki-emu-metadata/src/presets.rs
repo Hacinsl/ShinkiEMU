@@ -8,12 +8,14 @@ use crate::fields::{
     MAX_ENTRIES, is_bounded_text, is_core_id, is_plugin_id, is_vndb_release_id, is_vndb_vn_id,
 };
 
+pub const EXTENDED_PRESETS_FILE: &str = "presets-with-touch.json";
+
 pub const PRESET_DATABASE_SCHEMA_VERSION: &str = "shinki.emu.presets.v1";
 const MAX_SUMMARY_CHARS: usize = 120;
 const MAX_CONFIGURATION_ITEMS: usize = 256;
 const MAX_CONFIGURATION_VALUE_CHARS: usize = 4096;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PresetDatabase {
     #[schemars(regex(pattern = r"^shinki\.emu\.presets\.v1$"))]
@@ -21,7 +23,7 @@ pub struct PresetDatabase {
     pub entries: Vec<Preset>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
     #[schemars(regex(pattern = r"^v[0-9]{1,63}$"))]
@@ -35,6 +37,26 @@ pub struct Preset {
     pub configuration: BTreeMap<String, String>,
     #[schemars(regex(pattern = r"^[A-Za-z0-9._-]{1,128}$"))]
     pub patch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<TouchLayout>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TouchLayout {
+    pub landscape: Vec<TouchButton>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<Vec<TouchButton>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TouchButton {
+    pub command: String,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub opacity: f32,
 }
 
 impl Preset {
@@ -50,6 +72,22 @@ impl Preset {
         }
         if !is_bounded_text(&self.summary, 1, MAX_SUMMARY_CHARS) {
             return Err(MetadataError::ResponseBounds("preset.summary"));
+        }
+        if let Some(touch) = &self.touch {
+            if std::iter::once(&touch.landscape)
+                .chain(touch.portrait.iter())
+                .any(|buttons| {
+                    buttons.len() > 32 || buttons.iter().any(|button| {
+                        !is_bounded_text(&button.command, 1, 128)
+                            || !(0.0..=1.0).contains(&button.x)
+                            || !(0.0..=1.0).contains(&button.y)
+                            || !(40.0..=128.0).contains(&button.size)
+                            || !(0.1..=1.0).contains(&button.opacity)
+                    })
+                })
+            {
+                return Err(MetadataError::SchemaMismatch("preset.touch"));
+            }
         }
         if self.configuration.len() > MAX_CONFIGURATION_ITEMS {
             return Err(MetadataError::ResponseBounds("preset.configuration"));
@@ -135,6 +173,7 @@ mod tests {
             summary: "简体中文补丁需要 GBK 脚本编码".into(),
             configuration: BTreeMap::from([("script_encoding".into(), "gbk".into())]),
             patch: Some("musica-eden-cn".into()),
+            touch: None,
         }
     }
 
