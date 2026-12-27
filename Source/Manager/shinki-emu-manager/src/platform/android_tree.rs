@@ -53,8 +53,8 @@ impl DocumentSource for SafSource {
         document(uri)
     }
 
-    fn child_directories(&self, uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError> {
-        child_directories(uri, limit)
+    fn children(&self, uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError> {
+        query(uri, Some((limit, false)))
     }
 
     fn local_path(&self, uri: &str) -> Result<Option<PathBuf>, String> {
@@ -69,11 +69,47 @@ impl DocumentSource for SafSource {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Query {
-    Rows { rows: Vec<Document> },
+    Rows { rows: Vec<Row> },
     Error { kind: String, error: String },
 }
 
+#[derive(Deserialize)]
+struct Row(String, String, bool, #[serde(default)] Option<u64>);
+
+impl shinki_emu_core_host::TreeProvider for SafSource {
+    fn children(&self, key: &str) -> io::Result<Vec<shinki_emu_core_host::TreeEntry>> {
+        let rows = query_rows(key, Some((4096, false))).map_err(io::Error::other)?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| !shinki_emu_probe::scan::private_path(Path::new(&row.1)))
+            .map(
+                |Row(key, name, directory, size)| shinki_emu_core_host::TreeEntry {
+                    key,
+                    name,
+                    directory,
+                    size,
+                },
+            )
+            .collect())
+    }
+
+    fn open(&self, key: &str) -> io::Result<File> {
+        open_file(key).map(|(file, _)| file)
+    }
+}
+
 fn query(uri: &str, children: Option<(usize, bool)>) -> Result<Vec<Document>, DetectionError> {
+    Ok(query_rows(uri, children)?
+        .into_iter()
+        .map(|Row(uri, name, directory, _)| Document {
+            uri,
+            name,
+            directory,
+        })
+        .collect())
+}
+
+fn query_rows(uri: &str, children: Option<(usize, bool)>) -> Result<Vec<Row>, DetectionError> {
     let name = if children.is_some() {
         "libraryTreeChildren"
     } else {
@@ -128,10 +164,6 @@ pub fn document(uri: &str) -> Result<Document, DetectionError> {
     })
 }
 
-pub fn child_directories(uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError> {
-    query(uri, Some((limit, true)))
-}
-
 pub fn local_path(uri: &str) -> Result<Option<PathBuf>, String> {
     let method: &JNIStr = jni_str!("localLibraryTreePath");
     call_activity("localLibraryTreePath", |env, activity| {
@@ -175,7 +207,7 @@ pub fn ensure_nomedia(uri: &str) {
     }
 }
 
-fn open_file(uri: &str) -> io::Result<(File, u64)> {
+pub fn open_file(uri: &str) -> io::Result<(File, u64)> {
     let fd = call_activity("openLibraryTreeFile", |env, activity| {
         let uri = env.new_string(uri)?;
         env.call_method(

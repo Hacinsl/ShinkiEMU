@@ -153,6 +153,7 @@ impl DetectionTree for Tree {
 struct BrowserSource {
     current: Tree,
     visited: usize,
+    images: BTreeMap<PathBuf, Result<Vec<EngineDetection>, DetectionError>>,
 }
 impl ScanSource for BrowserSource {
     async fn detect(
@@ -161,13 +162,19 @@ impl ScanSource for BrowserSource {
         _: bool,
     ) -> Result<(Vec<EngineDetection>, bool), DetectionError> {
         self.visited += 1;
+        if let Some(result) = self.images.remove(path) {
+            return result.map(|hits| (hits, false));
+        }
         shinkiResetFiles();
         self.current = Tree::default();
         self.current.load(path, Path::new("")).await?;
         loop {
             let result = detect_game_tree(&self.current, &NativeCancellation);
             let Some(missing) = self.current.missing.take() else {
-                return result.map(|hits| (hits, false));
+                return result.map(|mut hits| {
+                    retain_directory_hits(&mut hits);
+                    (hits, false)
+                });
             };
             self.current.load(path, &missing).await?;
         }
@@ -179,7 +186,15 @@ impl ScanSource for BrowserSource {
                 if *kind == EntryKind::Directory {
                     dir.children.push(path.join(name))
                 } else if *kind == EntryKind::File {
-                    dir.has_files = true
+                    dir.has_files = true;
+                    let leaf = Path::new(name);
+                    if media_path(leaf) {
+                        // Borrow this listing's worker File objects only until reset.
+                        let candidate = path.join(leaf);
+                        let result = detect_media(&self.current, leaf, leaf, &NativeCancellation);
+                        self.images.insert(candidate.clone(), result);
+                        dir.media.push(candidate);
+                    }
                 }
             }
         }
@@ -223,9 +238,18 @@ pub async fn scan_library(known: &str, depth: usize, excluded: &str) -> Result<S
 }
 #[wasm_bindgen]
 pub async fn detect() -> Result<String, JsValue> {
-    let (hits, _) = BrowserSource::default()
+    // Launch rechecks the already selected files, not a library container.
+    let mut source = BrowserSource::default();
+    let (mut hits, _) = source
         .detect(Path::new(""), false)
         .await
         .map_err(|e| e.to_string())?;
+    if hits.is_empty() && source.current.files.len() == 1 {
+        let name = source.current.files.keys().next().unwrap();
+        if name.parent() == Some(Path::new("")) && media_path(name) {
+            hits = detect_media(&source.current, name, name, &NativeCancellation)
+                .map_err(|e| e.to_string())?;
+        }
+    }
     serde_json::to_string(&hits).map_err(|e| e.to_string().into())
 }

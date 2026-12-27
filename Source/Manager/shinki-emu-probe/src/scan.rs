@@ -27,6 +27,7 @@ pub(crate) const SCAN_PROGRESS_INTERVAL: usize = 64;
 pub struct Directory {
     pub children: Vec<PathBuf>,
     pub has_files: bool,
+    pub media: Vec<PathBuf>,
     pub skipped_io: usize,
 }
 
@@ -34,6 +35,9 @@ pub struct Directory {
 /// duplicate suppression and when to stop descending into a detected title.
 #[allow(async_fn_in_trait)]
 pub trait ScanSource {
+    fn is_media_file(&self, _path: &Path) -> bool {
+        false
+    }
     async fn detect(
         &mut self,
         path: &Path,
@@ -70,6 +74,14 @@ pub fn canonical_directory(path: &Path) -> Result<Option<PathBuf>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("SHINKI_EMU_GAME_DIRECTORY_IO: {error}")),
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn canonical_game(path: &Path) -> Result<Option<PathBuf>, String> {
+    if crate::detection::media_path(path) && fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return fs::canonicalize(path).map(Some).map_err(|e| e.to_string());
+    }
+    canonical_directory(path)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -183,7 +195,7 @@ pub fn scan_local<P>(
             return Err(error.into());
         }
         let location = Path::new(&game.location);
-        match canonical_directory(location) {
+        match canonical_game(location) {
             Ok(Some(path)) if excluded.contains(&path) => continue,
             Ok(Some(path)) if !skip_path(&path) => {
                 known.entry(path).or_default().push(game.game_id.clone())
@@ -206,7 +218,7 @@ pub fn scan_local<P>(
         cache.retain_registered(request.games);
     }
     for root in request.paths {
-        let path = match canonical_directory(root) {
+        let path = match canonical_game(root) {
             Ok(Some(path)) if skip_path(&path) => {
                 if request.kind != ScanKind::Import {
                     continue;
@@ -235,7 +247,7 @@ pub fn scan_local<P>(
         bypass_cache: request.bypass_cache,
     };
     // The native provider completes each operation synchronously on the existing scan worker.
-    pollster::block_on(scan_directories(
+    let mut report = pollster::block_on(scan_directories(
         &mut source,
         Traversal {
             roots,
@@ -250,7 +262,42 @@ pub fn scan_local<P>(
         skip_path,
         patch_profile,
         progress,
-    ))
+    ))?;
+    // Hide superseded collection records without deleting history or settings.
+    // A directory with its own engine or a patch receipt remains independent.
+    let collections: BTreeSet<_> = report
+        .games
+        .iter()
+        .filter(|game| {
+            game.detections.iter().any(EngineDetection::is_media_image) && game.path.is_file()
+        })
+        .filter_map(|game| game.path.parent().map(Path::to_owned))
+        .collect();
+    report.games.retain(|game| {
+        if game.detections.is_empty()
+            && game.patch_profile.is_none()
+            && collections.contains(&game.path)
+            && game.game_ids.iter().all(|id| {
+                request
+                    .games
+                    .iter()
+                    .find(|record| &record.game_id == id)
+                    .is_some_and(|record| {
+                        matches!(
+                            record.family_id.as_deref(),
+                            None | Some("psp" | "pc98" | "switch")
+                        )
+                    })
+            })
+        {
+            report
+                .missing_local_games
+                .extend(game.game_ids.iter().cloned());
+            return false;
+        }
+        true
+    });
+    Ok(report)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -262,19 +309,28 @@ struct LocalSource<'a> {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl ScanSource for LocalSource<'_> {
+    fn is_media_file(&self, path: &Path) -> bool {
+        crate::detection::media_path(path) && path.is_file()
+    }
     async fn detect(
         &mut self,
         path: &Path,
         allow_hint: bool,
     ) -> Result<(Vec<EngineDetection>, bool), DetectionError> {
-        if self.bypass_cache {
+        if self.is_media_file(path) {
+            return crate::detection::detect_game_directory(path, self.cancel)
+                .map(|hits| (hits, false));
+        }
+        let (mut hits, cached) = if self.bypass_cache {
             self.cache
                 .rules()
                 .detect_game_directory(path, self.cancel)
                 .map(|hits| (hits, false))
         } else {
             self.cache.detect(path, allow_hint, self.cancel)
-        }
+        }?;
+        crate::detection::retain_directory_hits(&mut hits);
+        Ok((hits, cached))
     }
     async fn directory(&mut self, path: &Path) -> std::io::Result<Directory> {
         let mut out = Directory::default();
@@ -286,6 +342,9 @@ impl ScanSource for LocalSource<'_> {
                 continue;
             };
             out.has_files |= kind.is_file();
+            if kind.is_file() && crate::detection::media_path(&entry.path()) {
+                out.media.push(entry.path());
+            }
             if kind.is_dir() && !kind.is_symlink() {
                 out.children.push(entry.path());
             }
@@ -314,8 +373,9 @@ pub async fn scan_directories<P>(
     let mut recognized = std::collections::HashSet::<PathBuf>::new();
     let mut saw_file = false;
     for root in roots {
-        let mut queue = vec![(root, 0_usize)];
-        while let Some((path, depth)) = queue.pop() {
+        let media = source.is_media_file(&root);
+        let mut queue = vec![(root, 0_usize, media)];
+        while let Some((path, depth, media)) = queue.pop() {
             if let Some(error) = cancelled() {
                 return Err(error.into());
             }
@@ -355,6 +415,7 @@ pub async fn scan_directories<P>(
             // Refresh can find games whose import was interrupted after saving
             // the root. Validate the receipt before registering those games.
             let patch_profile = if examined
+                && !media
                 && (request.kind == ScanKind::Import || (matched && !known.contains_key(&path)))
             {
                 let Ok(profile) = patch_profile(&path) else {
@@ -377,13 +438,23 @@ pub async fn scan_directories<P>(
             if matched || has_receipt {
                 recognized.insert(path);
                 progress(visited.len(), recognized.len());
-            } else {
+            } else if !media {
                 let Ok(directory) = source.directory(&path).await else {
                     report.skipped_io += 1;
                     continue;
                 };
                 report.skipped_io += directory.skipped_io;
                 saw_file |= selected.is_some() && directory.has_files;
+                // Image files belong to this depth, even at the directory limit.
+                let mut images = directory.media;
+                images.sort();
+                queue.extend(
+                    images
+                        .into_iter()
+                        .rev()
+                        .filter(|p| !skip_path(p))
+                        .map(|p| (p, depth, true)),
+                );
                 let mut children = directory.children;
                 children.retain(|child| !skip_path(child));
                 if depth >= request.max_depth && !children.is_empty() {
@@ -391,12 +462,22 @@ pub async fn scan_directories<P>(
                     continue;
                 }
                 children.sort();
-                queue.extend(children.into_iter().rev().map(|path| (path, depth + 1)));
+                queue.extend(
+                    children
+                        .into_iter()
+                        .rev()
+                        .map(|path| (path, depth + 1, false)),
+                );
             }
         }
     }
     if saw_file {
-        report.unrecognized_root = selected.filter(|root| visited.contains(&root.path));
+        report.unrecognized_root = selected.filter(|root| {
+            visited.contains(&root.path)
+                && !recognized
+                    .iter()
+                    .any(|p| p.parent() == Some(root.path.as_path()) && source.is_media_file(p))
+        });
     }
     if let Some(error) = cancelled() {
         return Err(error.into());

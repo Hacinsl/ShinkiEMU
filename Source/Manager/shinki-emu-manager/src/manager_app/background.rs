@@ -5,6 +5,7 @@ use shinki_emu_manager_ui_slint::tr;
 
 fn scanned_game(
     path: &Path,
+    detections: &[shinki_emu_probe::detection::EngineDetection],
     #[cfg(target_os = "android")] saf: Option<&probe_worker::SafProbe>,
 ) -> Result<GameRecord, String> {
     let location = path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?;
@@ -18,6 +19,8 @@ fn scanned_game(
     };
     #[cfg(not(target_os = "android"))]
     let (game_id, title) = (path_id(path), title_for_path(path));
+    let (game_id, title) = shinki_emu_probe::detection::media_identity(&title, detections)
+        .unwrap_or((game_id, title));
     Ok(GameRecord::scanned(game_id,title,location.into(),unix_time_ms()?))
 }
 
@@ -376,6 +379,7 @@ impl ShinkiEmuManagerController {
         }
         let game = scanned_game(
             &root.path,
+            &[],
             #[cfg(target_os = "android")]
             root.saf.as_ref(),
         )?;
@@ -1085,6 +1089,7 @@ impl ShinkiEmuManagerController {
         if was_added {
             let game = scanned_game(
                 &result.path,
+                &result.detections,
                 #[cfg(target_os = "android")]
                 result.saf.as_ref(),
             )?;
@@ -1098,6 +1103,14 @@ impl ShinkiEmuManagerController {
             } else {
                 game
             };
+            // Multiple editions or copies may carry the same disc serial.
+            let mut game = game;
+            if game.game_id.starts_with("psp-")
+                && self.library.game(&game.game_id).map_err(|e| e.to_string())?
+                    .is_some_and(|other| other.location != game.location)
+            {
+                game.game_id = format!("{}-{}", game.game_id, path_id(&result.path));
+            }
             self.library
                 .add_game(&game)
                 .map_err(|error| error.to_string())?;
@@ -1236,6 +1249,7 @@ mod scan_import_tests {
             path,
             game_ids: Vec::new(),
             detections: vec![EngineDetection {
+                disc_id: None,
                 family_id: "siglus".into(),
                 format: "test".into(),
                 declared: None,
@@ -1264,6 +1278,7 @@ mod scan_import_tests {
         let mut failed = probe(root.path().join("failed"), None);
         let original = scanned_game(
             &failed.path,
+            &[],
             #[cfg(target_os = "android")]
             None,
         )

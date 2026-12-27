@@ -99,6 +99,7 @@ fn linked_tcd3_prefers_specific_without_overriding_saved_choice() {
     let generic = runtime("a", "topcat-engine");
     let specific = runtime("z", "topcat-tcd3");
     let hit = |family: &str, format: &str| EngineDetection {
+        disc_id: None,
         family_id: family.into(),
         format: format.into(),
         declared: None,

@@ -12,13 +12,24 @@ pub(super) fn recognize<T: DetectionTree>(
         has_state_directory |= name.eq_ignore_ascii_case(".shinki");
         advdata.observe(name);
     })?;
-    // Only examine the USRDIR child of an extracted PSP_GAME.
+    let mut psp_boot = None;
+    // Prefer the extracted title's actual engine over the console fallback.
     for parent in directory
         .children
         .iter()
         .filter(|p| p.as_os_str().eq_ignore_ascii_case("PSP_GAME"))
     {
         let psp = Directory::read(scan, root, parent, |_| {})?;
+        if let Some(sys) = psp.children.iter().find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("SYSDIR"))
+        }) {
+            let contents = Directory::read(scan, root, sys, |_| {})?;
+            psp_boot = contents.files.into_iter().find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("EBOOT.BIN"))
+            });
+        }
         for path in psp.children.iter().filter(|p| {
             p.file_name()
                 .is_some_and(|n| n.eq_ignore_ascii_case("USRDIR"))
@@ -29,6 +40,20 @@ pub(super) fn recognize<T: DetectionTree>(
     }
     let siglus = SelectedRoot::select(scan, root, &directory.files)?;
     directory.inspect_files(scan, root, &siglus)?;
+    // A collection is never a single launch target. An explicit PC-98
+    // boot list is the exception because it defines one ordered disk set.
+    if let Some(cmd) = directory
+        .files
+        .iter()
+        .find(|p| p.as_os_str().eq_ignore_ascii_case("np2kai.cmd"))
+        && disk_set(scan, root, &directory, cmd)?
+    {
+        scan.matches.retain(|hit| hit.format != "pc98-disk");
+        scan.matched("pc98", "pc98-set")?;
+    }
+    if scan.image_count > 1 {
+        retain_directory_hits(&mut scan.matches);
+    }
     scan.hunex_ps(root, &directory.files, &directory.children)?;
 
     if directory
@@ -59,6 +84,17 @@ pub(super) fn recognize<T: DetectionTree>(
         scan.mages_pc(root)?;
     }
     crysirror::recognize(scan, root, &directory.files, &directory.children)?;
+    if scan.matches.is_empty()
+        && let Some(boot) = psp_boot
+        && let Some(mut source) = scan.open(&root.join(boot), 0)?
+        && source.length >= 20
+    {
+        let mut head = [0; 20];
+        scan.read_at(&mut source, 0, &mut head)?;
+        if head.starts_with(b"~PSP") || (head.starts_with(b"\x7fELF") && head[18..20] == [8, 0]) {
+            scan.matched("psp", "psp-directory")?;
+        }
+    }
     // The loose-project provider is currently Web-only. Never supersede
     // another match or allow ambiguous case-insensitive entry points.
     #[cfg(target_arch = "wasm32")]
@@ -66,6 +102,97 @@ pub(super) fn recognize<T: DetectionTree>(
         recognize_loose_script(scan, root, &directory)?;
     }
     Ok(())
+}
+
+// Resolve each component against provider listings. A command cannot supply
+// a native path, a link or a location outside the scanned directory.
+fn disk_set<T: DetectionTree>(
+    scan: &mut Scan<'_, T>,
+    root: &Path,
+    dir: &Directory,
+    cmd: &Path,
+) -> DetectionResult<bool> {
+    let Some(mut source) = scan.open(&root.join(cmd), 0)? else {
+        return Ok(false);
+    };
+    if source.length == 0 || source.length > 16384 {
+        return Ok(false);
+    }
+    let len = source.length as usize;
+    let data = scan.bytes(&mut source, 0, len)?;
+    let Ok(text) = std::str::from_utf8(&data) else {
+        return Ok(false);
+    };
+    let Some(mut rest) = text.trim_start().strip_prefix("np2kai") else {
+        return Ok(false);
+    };
+    if !rest.starts_with(char::is_whitespace) {
+        return Ok(false);
+    }
+    let mut count = 0;
+    let mut cache = std::collections::BTreeMap::<PathBuf, Directory>::new();
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return Ok(count != 0);
+        }
+        count += 1;
+        if count > 50 {
+            return Ok(false);
+        }
+        let name;
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let Some((value, tail)) = quoted.split_once('"') else {
+                return Ok(false);
+            };
+            name = value;
+            rest = tail;
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            (name, rest) = rest.split_at(end);
+        }
+        if name.contains(['\\', ':', '\0', '"']) || name.len() > 4096 {
+            return Ok(false);
+        }
+        let mut path = PathBuf::new();
+        let mut parts = name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            if matches!(part, "" | "." | "..") {
+                return Ok(false);
+            }
+            let listing = if path.as_os_str().is_empty() {
+                dir
+            } else {
+                if !cache.contains_key(&path) {
+                    cache.insert(path.clone(), Directory::read(scan, root, &path, |_| {})?);
+                }
+                &cache[&path]
+            };
+            let entries = if parts.peek().is_some() {
+                &listing.children
+            } else {
+                &listing.files
+            };
+            let Some(found) = entries
+                .iter()
+                .find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(part)))
+            else {
+                return Ok(false);
+            };
+            path = found.clone();
+        }
+        let Some(mut file) = scan.open(&root.join(&path), 0)? else {
+            return Ok(false);
+        };
+        if file.length < 32 {
+            return Ok(false);
+        }
+        let mut head = [0; 32];
+        scan.read_at(&mut file, 0, &mut head)?;
+        if !formats::pc98_disk(&path, file.length, &head) {
+            return Ok(false);
+        }
+    }
 }
 
 fn lookahead_child(parent: &Path, name: &OsStr) -> bool {
@@ -157,7 +284,9 @@ fn inspect_directory<T: DetectionTree>(
     let directory = Directory::read(scan, root, path, |_| {})?;
     if path.as_os_str().eq_ignore_ascii_case("Data") {
         for game in directory.children.iter().filter(|child| {
-            child.file_name().is_some_and(|name| name.eq_ignore_ascii_case("Game"))
+            child
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("Game"))
         }) {
             scan.aquaplus(&root.join(game))?;
         }
@@ -166,7 +295,7 @@ fn inspect_directory<T: DetectionTree>(
     directory.inspect_children(scan, root, siglus)
 }
 
-fn inspect_file<T: DetectionTree>(
+pub(super) fn inspect_file<T: DetectionTree>(
     scan: &mut Scan<'_, T>,
     root: &Path,
     path: &Path,

@@ -33,7 +33,7 @@ pub trait DocumentSource {
     fn is_document_uri(&self, value: &str) -> bool;
     fn identity<'a>(&self, uri: &'a str) -> (&'a str, &'a str);
     fn document(&self, uri: &str) -> Result<Document, DetectionError>;
-    fn child_directories(&self, uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError>;
+    fn children(&self, uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError>;
     fn local_path(&self, uri: &str) -> Result<Option<PathBuf>, String>;
     fn tree<'a>(&'a self, document: &'a Document) -> impl DetectionTree + 'a;
 }
@@ -70,6 +70,7 @@ pub struct DocumentGame<P> {
 
 pub struct DocumentReport<P> {
     pub games: Vec<DocumentGame<P>>,
+    pub superseded: BTreeSet<String>,
     pub unrecognized_root: Option<DocumentRoot>,
     pub skipped_io: usize,
     pub skipped_candidates: usize,
@@ -81,6 +82,7 @@ impl<P> Default for DocumentReport<P> {
     fn default() -> Self {
         Self {
             games: Vec::new(),
+            superseded: BTreeSet::new(),
             unrecognized_root: None,
             skipped_io: 0,
             skipped_candidates: 0,
@@ -147,7 +149,7 @@ pub fn scan_documents<P>(
         .values()
         .map(|game| (game.location.as_str(), true))
         .filter(|_| request.kind == ScanKind::Full);
-    const MAX_SAF_CHILD_DIRECTORIES: usize = 4_096;
+    const MAX_SAF_CHILDREN: usize = 4_096;
     let mut visited = BTreeSet::new();
     let mut attempted = 0;
     for (uri, saved_only) in roots.map(|uri| (uri, false)).chain(saved) {
@@ -158,7 +160,9 @@ pub fn scan_documents<P>(
             continue;
         }
         let root = match source.document(uri) {
-            Ok(root) if root.directory => root,
+            Ok(root) if root.directory || crate::detection::media_path(Path::new(&root.name)) => {
+                root
+            }
             Ok(_) => {
                 report_failure(
                     &mut report,
@@ -177,9 +181,10 @@ pub fn scan_documents<P>(
             }
         };
         let mut selected = None;
+        let mut found_image = false;
         let mut saw_file = false;
-        let mut pending = vec![(root, 0)];
-        while let Some((dir, depth)) = pending.pop() {
+        let mut pending = vec![(root, 0, None::<&str>)];
+        while let Some((dir, depth, old_collection)) = pending.pop() {
             if let Some(error) = cancelled() {
                 return Err(error.into());
             }
@@ -194,13 +199,59 @@ pub fn scan_documents<P>(
             if attempted % SCAN_PROGRESS_INTERVAL == 0 {
                 progress(attempted, report.games.len());
             }
+            if !dir.directory {
+                let name = Path::new(&dir.name);
+                if !crate::detection::media_path(name) {
+                    continue;
+                }
+                let result = crate::detection::detect_media(
+                    &source.tree(&dir),
+                    Path::new(""),
+                    name,
+                    request.cancel,
+                );
+                let hits = match result {
+                    Ok(hits) => hits,
+                    Err(error) => {
+                        report_failure(&mut report, error, "saf_image")?;
+                        continue;
+                    }
+                };
+                let previous = known.get(&identity);
+                visited.insert(identity);
+                if hits.is_empty() && previous.is_none() {
+                    continue;
+                }
+                if !hits.is_empty() {
+                    found_image = true;
+                    if let Some(id) = old_collection {
+                        report.superseded.insert(id.to_owned());
+                    }
+                }
+                let local_path = source
+                    .local_path(&dir.uri)
+                    .ok()
+                    .flatten()
+                    .filter(|path| path.is_file());
+                report.games.push(DocumentGame {
+                    path: PathBuf::from(dir.uri),
+                    game_ids: previous.into_iter().map(|g| g.game_id.clone()).collect(),
+                    detections: hits,
+                    patch_profile: None,
+                    document: DocumentLocation {
+                        title: dir.name,
+                        local_path,
+                    },
+                });
+                continue;
+            }
             // The app must be able to open game resources, not just list a trusted volume.
             let local = source.local_path(&dir.uri).ok().flatten().and_then(|path| {
                 let (matches, has_files) =
                     rules.inspect_game_directory(&path, request.cancel).ok()?;
                 Some((matches, has_files, path))
             });
-            let (detected, has_files, local_path) = match local {
+            let (mut detected, has_files, local_path) = match local {
                 Some((matches, has_files, path)) if !matches.is_empty() => {
                     (Some(matches), has_files, Some(path))
                 }
@@ -223,6 +274,9 @@ pub fn scan_documents<P>(
             };
             if let Some(error) = cancelled() {
                 return Err(error.into());
+            }
+            if let Some(hits) = detected.as_mut() {
+                crate::detection::retain_directory_hits(hits);
             }
             let game_known = known.get(&identity).copied();
             let matched = detected
@@ -250,18 +304,31 @@ pub fn scan_documents<P>(
                 }
             }
             if !matched && !saved_only {
-                let limit = if depth >= request.max_depth {
-                    0
-                } else {
-                    MAX_SAF_CHILD_DIRECTORIES
-                };
-                match source.child_directories(&dir.uri, limit) {
+                match source.children(&dir.uri, MAX_SAF_CHILDREN) {
                     Ok(mut children) => {
                         children.sort_unstable_by(|left, right| left.name.cmp(&right.name));
-                        pending.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
-                    }
-                    Err(DetectionError::ReadLimit) if depth >= request.max_depth => {
-                        record_traversal_limit(&mut report.traversal_limited, "saf_depth")
+                        for child in children.into_iter().rev() {
+                            if child.directory {
+                                if depth >= request.max_depth {
+                                    record_traversal_limit(
+                                        &mut report.traversal_limited,
+                                        "saf_depth",
+                                    );
+                                } else {
+                                    pending.push((child, depth + 1, None));
+                                }
+                            } else if crate::detection::media_path(Path::new(&child.name)) {
+                                let old = game_known
+                                    .filter(|g| {
+                                        matches!(
+                                            g.family_id.as_deref(),
+                                            None | Some("psp" | "pc98" | "switch")
+                                        )
+                                    })
+                                    .map(|g| g.game_id.as_str());
+                                pending.push((child, depth, old));
+                            }
+                        }
                     }
                     Err(error) => report_failure(&mut report, error, "saf_children")?,
                 }
@@ -298,10 +365,16 @@ pub fn scan_documents<P>(
                 });
             }
         }
-        if saw_file && selected.is_some() {
+        if saw_file && !found_image && selected.is_some() {
             report.unrecognized_root = selected;
         }
     }
+    report.games.retain(|game| {
+        !game
+            .game_ids
+            .iter()
+            .any(|id| report.superseded.contains(id))
+    });
     Ok(report)
 }
 
@@ -326,11 +399,14 @@ mod tests {
             Ok(Document::from((uri.into(), uri.into(), true)))
         }
 
-        fn child_directories(
-            &self,
-            uri: &str,
-            limit: usize,
-        ) -> Result<Vec<Document>, DetectionError> {
+        fn children(&self, uri: &str, limit: usize) -> Result<Vec<Document>, DetectionError> {
+            if uri.ends_with("/media") {
+                return Ok(vec![Document::from((
+                    "content://test/document/42".into(),
+                    "game.ISO".into(),
+                    false,
+                ))]);
+            }
             if uri.ends_with("/child") {
                 return Ok(Vec::new());
             }
@@ -344,12 +420,12 @@ mod tests {
             Ok(None)
         }
 
-        fn tree<'a>(&'a self, _: &'a Document) -> impl DetectionTree + 'a {
-            EmptyTree
+        fn tree<'a>(&'a self, doc: &'a Document) -> impl DetectionTree + 'a {
+            EmptyTree(!doc.directory)
         }
     }
 
-    struct EmptyTree;
+    struct EmptyTree(bool);
 
     impl DetectionTree for EmptyTree {
         fn entries(
@@ -365,9 +441,48 @@ mod tests {
             Ok(EntryKind::Directory)
         }
 
-        fn open(&self, _: &Path) -> io::Result<Option<(File, u64)>> {
+        fn open(&self, key: &Path) -> io::Result<Option<(File, u64)>> {
+            if self.0 {
+                use std::io::{Seek, SeekFrom, Write};
+                assert_eq!(key, Path::new(""));
+                let mut file = tempfile::tempfile()?;
+                file.set_len(0x8800)?;
+                file.seek(SeekFrom::Start(0x8000))?;
+                file.write_all(b"\x01CD001\x01\0PSP GAME")?;
+                file.seek(SeekFrom::Start(0x8373))?;
+                file.write_all(b"ULJM-05437")?;
+                return Ok(Some((file, 0x8800)));
+            }
             Ok(None)
         }
+    }
+
+    #[test]
+    fn opaque_saf_file_uses_display_name_at_depth_limit() {
+        let report = scan_documents(
+            &Documents,
+            &DeclaredRules::default(),
+            DocumentRequest {
+                kind: ScanKind::Import,
+                max_depth: 0,
+                offer_unrecognized: true,
+                paths: &[PathBuf::from("content://test/media")],
+                games: &[],
+                excluded: &BTreeSet::new(),
+                cancel: &NativeCancellation::new(0),
+            },
+            || None,
+            |_| false,
+            |_| Ok(None::<()>),
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(report.games.len(), 1);
+        let game = &report.games[0];
+        assert_eq!(game.path, Path::new("content://test/document/42"));
+        assert_eq!(game.detections[0].disc_id.as_deref(), Some("ULJM-05437"));
+        assert!(report.unrecognized_root.is_none());
+        assert!(!report.traversal_limited);
     }
 
     #[test]

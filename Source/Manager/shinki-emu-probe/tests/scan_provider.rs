@@ -26,6 +26,7 @@ impl ScanSource for Provider {
             }
             _ => Ok((
                 vec![EngineDetection {
+                    disc_id: None,
                     family_id: "ethornell".into(),
                     format: "bgi-bp-arc".into(),
                     declared: None,

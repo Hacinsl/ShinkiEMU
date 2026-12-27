@@ -168,20 +168,26 @@ pub(super) fn run(
                         volume.validate()?;
                     }
                     activate(&mut registry, &installed, &request.candidate.plugin_id)?;
-                    let path = fs::canonicalize(&request.game.location).map_err(|error| {
-                        #[cfg(any(
-                            windows,
-                            target_os = "macos",
-                            all(target_os = "linux", not(target_env = "ohos"))
-                        ))]
-                        if let Some(volume) = &request.optical
-                            && let Err(error) = volume.validate()
-                        {
-                            return error;
-                        }
-                        error.to_string()
-                    })?;
-                    path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?;
+                    #[cfg(target_os = "android")]
+                    let document = shinki_emu_manager::platform::android_tree::is_library_uri(&request.game.location);
+                    #[cfg(not(target_os = "android"))]
+                    let document = false;
+                    if !document {
+                        let path = fs::canonicalize(&request.game.location).map_err(|error| {
+                            #[cfg(any(
+                                windows,
+                                target_os = "macos",
+                                all(target_os = "linux", not(target_env = "ohos"))
+                            ))]
+                            if let Some(volume) = &request.optical
+                                && let Err(error) = volume.validate()
+                            {
+                                return error;
+                            }
+                            error.to_string()
+                        })?;
+                        path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?;
+                    }
                     #[cfg(any(
                         windows,
                         target_os = "macos",

@@ -23,7 +23,7 @@ internal object ShinkiLibraryTree {
     private const val ID = DocumentsContract.Document.COLUMN_DOCUMENT_ID
     private const val NAME = DocumentsContract.Document.COLUMN_DISPLAY_NAME
     private const val MIME = DocumentsContract.Document.COLUMN_MIME_TYPE
-    private val PROJECTION = arrayOf(ID, NAME, MIME)
+    private val PROJECTION = arrayOf(ID, NAME, MIME, DocumentsContract.Document.COLUMN_SIZE)
     private const val GRANT_CACHE_MS = 2_000L
 
     @Volatile
@@ -154,8 +154,10 @@ internal object ShinkiLibraryTree {
             }?.directory?.canonicalFile ?: return null
             val candidate = components.fold(volume) { parent, part -> File(parent, part) }
             // Refuse links and check access as this app, not as the picker.
-            if (candidate != candidate.canonicalFile || !candidate.isDirectory ||
-                !Os.access(candidate.path, OsConstants.R_OK or OsConstants.X_OK)
+            val access = if (candidate.isDirectory) OsConstants.R_OK or OsConstants.X_OK
+                else if (candidate.isFile) OsConstants.R_OK else return null
+            if (candidate != candidate.canonicalFile ||
+                !Os.access(candidate.path, access)
             ) return null
             candidate.path
         } catch (_: Exception) {
@@ -213,7 +215,10 @@ internal object ShinkiLibraryTree {
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
         require(uri.length <= MAX_URI_LENGTH)
         val directory = cursor.getString(cursor.getColumnIndexOrThrow(MIME)) == DocumentsContract.Document.MIME_TYPE_DIR
-        return JSONArray().put(uri).put(name).put(directory)
+        val column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+        val size = if (directory || column < 0 || cursor.isNull(column)) null
+            else cursor.getLong(column).takeIf { it >= 0 }
+        return JSONArray().put(uri).put(name).put(directory).put(size ?: JSONObject.NULL)
     }
 
     private class TreeBounds : IllegalStateException("document directory exceeds the scan bound")

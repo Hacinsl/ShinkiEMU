@@ -47,7 +47,7 @@ import {
   hidePosters,
 } from './platform.js'
 import { runtime } from './startup.js'
-import { inspect, directoryHandle, knownLocations } from './directory.js'
+import { inspect, gameHandle, gameLink, knownLocations } from './directory.js'
 const $ = (id) => document.getElementById(id)
 const status = (text) => ($('status').textContent = text)
 const report = (e) => {
@@ -214,7 +214,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener(
 function draw() {
   render(
     JSON.stringify({
-      games,
+      games: games.filter((g) => !g.superseded),
       patch: patch.view(),
       options,
       pending,
@@ -392,13 +392,14 @@ async function add(handle, files) {
       file,
       path: file.webkitRelativePath.split('/').slice(1).join('/'),
     }))
+    const known = await knownLocations(
+      handle,
+      root,
+      games.filter((g) => !g.excluded),
+      signal,
+    )
     const result = await inspect({
-      known: await knownLocations(
-        handle,
-        root,
-        games.filter((g) => !g.excluded),
-        signal,
-      ),
+      known,
       excluded: (
         await knownLocations(
           handle,
@@ -417,6 +418,8 @@ async function add(handle, files) {
         draw()
       },
     })
+    const knownPaths = new Map(known.map(([path, id]) => [id, path]))
+    const collections = new Set()
     const next = new Map()
     const links = new Map()
     const records = []
@@ -426,10 +429,18 @@ async function add(handle, files) {
     )
     for (const { path, ...patch } of patches) {
       signal.throwIfAborted()
+      if (
+        patch.image &&
+        patch.id.startsWith('psp-') &&
+        (next.has(patch.id) ||
+          (knownPaths.get(patch.id) !== path && games.some((g) => g.id === patch.id)))
+      ) {
+        patch.id += '-' + crypto.randomUUID()
+      }
       const id = patch.id
       if (handle) {
         try {
-          patch.handle = await directoryHandle(handle, path)
+          patch.handle = await gameHandle(handle, path, patch.image)
         } catch {
           result.errors++
           continue
@@ -441,9 +452,9 @@ async function add(handle, files) {
           reconnect ??= confirm('Reconnect ' + root + '?')
           if (!reconnect) continue
         }
-        links.set(id, { entries, prefix: path ? path + '/' : '' })
+        links.set(id, gameLink(entries, path, patch.image))
       }
-      if (!games.find((g) => g.id === id)?.customCover) {
+      if (!patch.image && !games.find((g) => g.id === id)?.customCover) {
         const cover = await localCover(
           patch.handle,
           entries,
@@ -451,6 +462,7 @@ async function add(handle, files) {
         )
         if (cover) patch.cover = cover
       }
+      if (patch.image) collections.add(path.split('/').slice(0, -1).join('/'))
       next.set(id, patch)
     }
     signal.throwIfAborted()
@@ -464,7 +476,11 @@ async function add(handle, files) {
           if (existing?.handle && !patch.handle) continue
           if (patch.hits.length) records.push([patch.id, !existing])
           if (existing) {
+            const superseded = !patch.hits.length &&
+              collections.has(knownPaths.get(patch.id)) &&
+              (existing.superseded || existing.hits?.some(h => ['psp', 'pc98', 'switch'].includes(h.family_id)))
             Object.assign(existing, patch, {
+              superseded: Boolean(superseded),
               added: existing.added ?? patch.added,
             })
           } else rows.push(patch)
@@ -494,6 +510,8 @@ $('folder').onchange = (e) => {
   if (files.length) add(null, files).catch(report)
 }
 async function gameEntries(game) {
+  if (game.handle?.kind === 'file')
+    return [{ path: game.handle.name, file: await game.handle.getFile() }]
   const link = temp.get(game.id)
   const entries = game.handle
     ? await list(game.handle)
@@ -554,7 +572,7 @@ async function launch(game) {
   try {
     if (
       game.handle &&
-      (await game.handle.requestPermission({ mode: 'readwrite' })) !== 'granted'
+      (await game.handle.requestPermission({ mode: game.image ? 'read' : 'readwrite' })) !== 'granted'
     )
       throw Error('Directory permission required')
     if (navigator.locks) {

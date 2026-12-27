@@ -13,6 +13,24 @@ export async function directoryHandle(root, path) {
   return root
 }
 
+export async function gameHandle(root, path, image) {
+  if (!image) return directoryHandle(root, path)
+  const parts = path.split('/')
+  const leaf = parts.pop()
+  if (!leaf || leaf === '.' || leaf === '..' || leaf.includes('\\'))
+    throw Error('Invalid image path')
+  const parent = await directoryHandle(root, parts.join('/'))
+  return parent.getFileHandle(leaf)
+}
+
+export function gameLink(entries, path, image) {
+  if (!image) return { entries, prefix: path ? path + '/' : '' }
+  return {
+    entries: entries.filter((e) => e.path === path),
+    prefix: path.slice(0, path.lastIndexOf('/') + 1),
+  }
+}
+
 export async function fileIndex(entries, signal) {
   const index = new Map([['', new Map()]])
   for (let i = 0; i < entries.length; i++) {

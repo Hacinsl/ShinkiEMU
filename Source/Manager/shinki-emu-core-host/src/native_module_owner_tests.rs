@@ -83,6 +83,23 @@ fn pointer_cancel_negotiates_without_changing_real_clicks_or_legacy_release() {
 }
 
 #[test]
+fn file_tree_never_falls_back_to_a_path_only_provider() {
+    let fixture = Fixture::new("path-only", "fixture", "fixture");
+    let mut plugin = test_native::install(0, fixture);
+    let dir = tempfile::tempdir().unwrap();
+    let file = tempfile::tempfile().unwrap();
+    let tree = crate::NativeFileTree::single("test.iso".into(), file, dir.path()).unwrap();
+    assert_eq!(
+        plugin.probe_tree(&tree).unwrap_err().code(),
+        "SHINKI_EMU_FILE_TREE_UNSUPPORTED"
+    );
+    let Err(error) = plugin.open_source(request(), Some(tree)) else {
+        panic!("path fallback")
+    };
+    assert_eq!(error.code(), "SHINKI_EMU_FILE_TREE_UNSUPPORTED");
+}
+
+#[test]
 fn one_explicit_owner_spans_reopen_and_cpu_lease_outlives_its_destruction() {
     let mut fixture = Fixture::new("owner-lifetime", "fixture", "fixture");
     fixture.module_owner = true;

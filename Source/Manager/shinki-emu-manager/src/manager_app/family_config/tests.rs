@@ -229,6 +229,7 @@ fn global_path_picking_accepts_absolute_paths_and_requires_a_game_for_relative_f
     app.set_recognition(
         game_id,
         vec![shinki_emu_probe::detection::EngineDetection {
+            disc_id: None,
             family_id: "qlie".into(),
             format: "fixture".into(),
             declared: None,

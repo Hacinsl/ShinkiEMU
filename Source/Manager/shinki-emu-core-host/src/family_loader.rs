@@ -804,6 +804,48 @@ impl LoadedFamilyPlugin {
             .map_or(Ok(()), |mut resources| resources.close())
     }
     pub fn probe(&self, request: ProbeRequest) -> FamilyResult<Option<ProbeReport>> {
+        self.probe_source(request, None)
+    }
+
+    fn tree_probe_table(&self) -> FamilyResult<Option<crate::file_tree::ProbeTreeV1>> {
+        if self.inner.closed {
+            return Err(FamilyError::invalid(
+                "SHINKI_EMU_MODULE_CLOSED",
+                "module closed",
+            ));
+        }
+        use crate::file_tree::{PROBE_TREE, ProbeTreeV1};
+        query_optional_table::<ProbeTreeV1>(
+            &self.inner.api,
+            PROBE_TREE,
+            abi::Header {
+                version: 1,
+                ..abi::Header::of::<ProbeTreeV1>()
+            },
+        )
+        .map_err(|_| FamilyError::invalid("SHINKI_EMU_FILE_TREE_ABI", "invalid file probe table"))
+    }
+
+    pub fn supports_file_tree(&self) -> FamilyResult<bool> {
+        Ok(self
+            .tree_probe_table()?
+            .is_some_and(|table| table.probe.is_some()))
+    }
+
+    pub fn probe_tree(&self, tree: &crate::NativeFileTree) -> FamilyResult<Option<ProbeReport>> {
+        self.probe_source(
+            ProbeRequest {
+                game_path: tree.name().to_owned(),
+            },
+            Some(tree),
+        )
+    }
+
+    fn probe_source(
+        &self,
+        request: ProbeRequest,
+        tree: Option<&crate::NativeFileTree>,
+    ) -> FamilyResult<Option<ProbeReport>> {
         if self.inner.closed {
             return Err(FamilyError::invalid(
                 "SHINKI_EMU_MODULE_CLOSED",
@@ -811,17 +853,30 @@ impl LoadedFamilyPlugin {
             ));
         }
         request.validate()?;
-        let Some(probe) = self.inner.probe.and_then(|p| p.probe) else {
-            return Ok(None);
-        };
         let mut out = MaybeUninit::uninit();
         let mut error = abi::Error::default();
-        let status = unsafe {
-            probe(
-                abi::Bytes::new(request.game_path.as_bytes()),
-                out.as_mut_ptr(),
-                &mut error,
-            )
+        let status = if let Some(tree) = tree {
+            let probe = self
+                .tree_probe_table()?
+                .and_then(|t| t.probe)
+                .ok_or_else(|| {
+                    FamilyError::invalid(
+                        "SHINKI_EMU_FILE_TREE_UNSUPPORTED",
+                        "core requires a native path",
+                    )
+                })?;
+            unsafe { probe(&tree.table(), out.as_mut_ptr(), &mut error) }
+        } else {
+            let Some(probe) = self.inner.probe.and_then(|p| p.probe) else {
+                return Ok(None);
+            };
+            unsafe {
+                probe(
+                    abi::Bytes::new(request.game_path.as_bytes()),
+                    out.as_mut_ptr(),
+                    &mut error,
+                )
+            }
         };
         if status == abi::NO_MATCH {
             return Ok(None);
@@ -846,6 +901,23 @@ impl LoadedFamilyPlugin {
         Ok(Some(report))
     }
     pub fn open(&mut self, request: NativeOpenRequest) -> FamilyResult<NativeSession> {
+        self.open_source(request, None)
+    }
+
+    pub fn open_source(
+        &mut self,
+        mut request: NativeOpenRequest,
+        tree: Option<Box<crate::NativeFileTree>>,
+    ) -> FamilyResult<NativeSession> {
+        if let Some(grant) = &tree {
+            if self.probe_tree(grant)?.is_none() {
+                return Err(FamilyError::invalid(
+                    "SHINKI_EMU_FILE_TREE_NO_MATCH",
+                    "core rejected granted file",
+                ));
+            }
+            request.game_path = grant.name().to_owned();
+        }
         if self.inner.closed {
             return Err(FamilyError::invalid(
                 "SHINKI_EMU_MODULE_CLOSED",
@@ -931,13 +1003,23 @@ impl LoadedFamilyPlugin {
                 ));
             }
         }
-        let directories = self
-            .directories
-            .as_ref()
-            .map(|paths| abi::HostDirectoriesV1 {
-                cache_directory: abi::Bytes::new(paths.cache.as_bytes()),
-                data_directory: abi::Bytes::new(paths.data.as_bytes()),
-            });
+        let file_table = tree.as_ref().map(|grant| grant.table());
+        if let Some(table) = &file_table {
+            services.push(abi::ServiceEntry::new(abi::FILE_TREE_SERVICE, 1, table));
+        }
+        let directories = if let Some(grant) = &tree {
+            Some(abi::HostDirectoriesV1 {
+                cache_directory: abi::Bytes::EMPTY,
+                data_directory: abi::Bytes::new(grant.data.as_bytes()),
+            })
+        } else {
+            self.directories
+                .as_ref()
+                .map(|paths| abi::HostDirectoriesV1 {
+                    cache_directory: abi::Bytes::new(paths.cache.as_bytes()),
+                    data_directory: abi::Bytes::new(paths.data.as_bytes()),
+                })
+        };
         if let Some(dirs) = &directories {
             services.push(abi::ServiceEntry::new(abi::DIRECTORIES_SERVICE, 1, dirs));
         }
@@ -984,6 +1066,7 @@ impl LoadedFamilyPlugin {
             return checked("open", status, error).and_then(|_| unreachable!());
         }
         let session = NativeSession {
+            file_tree: tree,
             escape_consumed: false,
             back_fallback: false,
             callbacks,
@@ -1074,6 +1157,7 @@ fn native_button(button: PointerButton) -> u32 {
 }
 
 pub struct NativeSession {
+    file_tree: Option<Box<crate::NativeFileTree>>,
     escape_consumed: bool,
     back_fallback: bool,
     callbacks: Option<Box<crate::callbacks::Port>>,
@@ -1429,11 +1513,13 @@ impl NativeSession {
         let module = module.expect("live session retains module");
         unsafe { module.api.cancel.unwrap()(handle) };
         let mut error = abi::Error::default();
-        checked(
+        let result = checked(
             "close",
             unsafe { module.api.close.unwrap()(handle, &mut error) },
             error,
-        )
+        );
+        self.file_tree.take();
+        result
     }
 }
 impl Drop for NativeSession {
@@ -1560,6 +1646,7 @@ mod android_context_tests {
 
         let by_family = |family: &str| {
             let hits = [EngineDetection {
+                disc_id: None,
                 family_id: family.into(),
                 format: "fixture".into(),
                 declared: None,

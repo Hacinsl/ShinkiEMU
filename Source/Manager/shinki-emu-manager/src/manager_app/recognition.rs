@@ -157,11 +157,13 @@ mod tests {
         }
         let detections = [
             EngineDetection {
+                disc_id: None,
                 family_id: "ethornell".into(),
                 format: "bgi-bp-arc".into(),
                 declared: None,
             },
             EngineDetection {
+                disc_id: None,
                 family_id: "krkr".into(),
                 format: "xp3".into(),
                 declared: None,

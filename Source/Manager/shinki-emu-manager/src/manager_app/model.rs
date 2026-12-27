@@ -399,6 +399,9 @@ impl ShinkiEmuManagerController {
         let (detections, selected_plugin) = routing;
         let candidate = self.launch_candidate_for_game(game, selected_plugin);
         let native_eligible = self.mapped_game_directory(game).is_some();
+        #[cfg(target_os = "android")]
+        let native_eligible = native_eligible
+            || shinki_emu_manager::platform::android_tree::is_library_uri(&game.location);
         let choices = self
             .probe_selection_for_game(&game.game_id)
             .unwrap_or_default();
@@ -691,6 +694,10 @@ impl ShinkiEmuManagerController {
                 return (tr!("请重新打开原来的光盘。").into(), "");
             }
             #[cfg(target_os = "android")]
+            if shinki_emu_manager::platform::android_tree::is_library_uri(&game.location) {
+                return (self.core_problem(game, detections, emulator), "");
+            }
+            #[cfg(target_os = "android")]
             return (
                 super::library::saf_only_problem().into(),
                 super::library::provider_access(&game.location),
@@ -712,9 +719,21 @@ impl ShinkiEmuManagerController {
         detections: &[EngineDetection],
         emulator: Option<&str>,
     ) -> String {
-        if !optical && !path.is_dir() {
+        if !optical && !path.is_dir()
+            && !(detections.iter().any(EngineDetection::is_media_image)
+                && std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()))
+        {
             return tr!("游戏目录当前不可用").into();
         }
+        self.core_problem(game, detections, emulator)
+    }
+
+    fn core_problem(
+        &self,
+        game: &GameRecord,
+        detections: &[EngineDetection],
+        emulator: Option<&str>,
+    ) -> String {
         if let Some(plugin) = emulator {
             if !self.plugin_available(plugin) {
                 return tr!("缺少所选核心，请安装后重启应用").into();
@@ -831,6 +850,7 @@ mod tests {
             .set_app_state(
                 "recognition:game-clannad",
                 &vec![EngineDetection {
+                    disc_id: None,
                     family_id: "siglus".into(),
                     format: "siglus-pck".into(),
                     declared: None,

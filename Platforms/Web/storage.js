@@ -98,7 +98,8 @@ export async function mount(game, entries, userFiles = []) {
     log[path] = record
   }
   async function commit(path, record) {
-    if (!game.handle) return
+    // Image grants are read-only. Keep saves in the existing per-game journal.
+    if (!game.handle || game.handle.kind === 'file') return
     let dir = game.handle
     const parts = path.split('/'),
       name = parts.pop()

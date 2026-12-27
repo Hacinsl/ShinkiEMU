@@ -60,16 +60,57 @@ impl ActiveFamilySession {
             host.window = window.sink();
         }
         let opened = (|| {
-            // Probes use canonical directories; preserve stored aliases without
-            // changing the native identity between probing and opening.
-            let path = fs::canonicalize(&game.location)
-                .map_err(|_| "SHINKI_EMU_GAME_DIRECTORY_INVALID".to_owned())?;
-            let game_path = path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?.to_owned();
+            #[cfg(target_os = "android")]
+            let (tree, local) = {
+                use shinki_emu_manager::platform::android_tree::{
+                    SafSource, document, is_library_uri, local_path, open_file,
+                };
+                if !is_library_uri(&game.location) {
+                    (None, PathBuf::from(&game.location))
+                } else if registry
+                    .supports_file_tree(&candidate.plugin_id)
+                    .map_err(|e| e.to_string())?
+                {
+                    let doc = document(&game.location)
+                        .map_err(|e| format!("SHINKI_EMU_SAF_DOCUMENT: {e}"))?;
+                    let data = platform_data_dir()?
+                        .join("media-saves")
+                        .join(sha256_id(&candidate.plugin_id))
+                        .join(sha256_id(&game.game_id));
+                    let grant = if doc.directory {
+                        shinki_emu_core_host::NativeFileTree::directory(doc.uri, SafSource, &data)
+                    } else {
+                        let (file, _) =
+                            open_file(&doc.uri).map_err(|e| format!("SHINKI_EMU_SAF_READ: {e}"))?;
+                        shinki_emu_core_host::NativeFileTree::single(doc.name, file, &data)
+                    }
+                    .map_err(|e| format!("SHINKI_EMU_SAF_SEEK: {e}"))?;
+                    (Some(grant), PathBuf::new())
+                } else {
+                    // Legacy path-only providers may use a real, currently accessible path.
+                    let path =
+                        local_path(&game.location)?.ok_or("SHINKI_EMU_FILE_TREE_UNSUPPORTED")?;
+                    (None, path)
+                }
+            };
+            #[cfg(not(target_os = "android"))]
+            let (tree, local) = (
+                None::<Box<shinki_emu_core_host::NativeFileTree>>,
+                PathBuf::from(&game.location),
+            );
+            let game_path = match &tree {
+                Some(grant) => grant.name().to_owned(),
+                None => fs::canonicalize(local)
+                    .map_err(|_| "SHINKI_EMU_GAME_DIRECTORY_INVALID")?
+                    .to_str()
+                    .ok_or("SHINKI_EMU_GAME_PATH_UTF8")?
+                    .to_owned(),
+            };
             registry
-                .open_selected(
+                .open_selected_source(
                     candidate,
                     NativeOpenRequest {
-                        null_audio:false,
+                        null_audio: false,
                         game_path,
                         configuration,
                         session_epoch: epoch,
@@ -85,6 +126,7 @@ impl ActiveFamilySession {
                         cancellation: services.cancellation,
                         render_extent,
                     },
+                    tree,
                 )
                 .map_err(|error| error.to_string())
         })();

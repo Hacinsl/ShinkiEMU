@@ -5,6 +5,8 @@ mod audio;
 pub mod callbacks;
 mod family_diagnostics;
 mod family_loader;
+mod file_tree;
+pub use file_tree::{NativeFileTree, TreeEntry, TreeProvider};
 mod family_registry;
 mod native_config;
 mod native_frame;

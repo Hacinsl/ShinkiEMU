@@ -142,6 +142,7 @@ pub(super) fn scan(
             path: root.path,
             saf: Some(root.document),
         });
+        report.missing_local_games.extend(documents.superseded);
         report.skipped_io = documents.skipped_io;
         report.skipped_candidates = documents.skipped_candidates;
         report.traversal_limited = documents.traversal_limited;
@@ -197,7 +198,7 @@ pub(super) fn scan(
             saf: None,
         });
     }
-    report.missing_local_games = local.missing_local_games;
+    report.missing_local_games.extend(local.missing_local_games);
     report.skipped_io += local.skipped_io;
     report.cache_hits += local.cache_hits;
     report.skipped_candidates += local.skipped_candidates;

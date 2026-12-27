@@ -416,12 +416,53 @@ impl FamilyProviderRegistry {
         )
     }
 
+    pub fn supports_file_tree(&self, plugin_id: &str) -> Result<bool, FamilyLoadError> {
+        self.providers
+            .get(plugin_id)
+            .ok_or(FamilyLoadError::Provider)?
+            .supports_file_tree()
+            .map_err(FamilyLoadError::ProbeError)
+    }
+
+    /// Probe only the explicitly selected provider. Never pass an opaque URI
+    /// to a path-based probe or grant access to other installed providers.
+    pub fn probe_selected_tree(
+        &self,
+        tree: &crate::NativeFileTree,
+        plugin_id: &str,
+    ) -> Result<FamilyProbeSelection, FamilyLoadError> {
+        let provider = self
+            .providers
+            .get(plugin_id)
+            .ok_or(FamilyLoadError::Provider)?;
+        self.descriptors.probe_providers(
+            [plugin_id],
+            Some(plugin_id),
+            None,
+            |_| {
+                provider
+                    .probe_tree(tree)
+                    .map_err(FamilyLoadError::ProbeError)
+            },
+            |error| FamilyLoadError::PolicyError(error.to_string()),
+        )
+    }
+
     /// Open the selected implementation once. Native probing is an optional
     /// diagnostic, never a precondition for an already resolved binding.
     pub fn open_selected(
         &mut self,
         descriptor: &FamilyPluginDescriptor,
         request: NativeOpenRequest,
+    ) -> Result<NativeSession, FamilyLoadError> {
+        self.open_selected_source(descriptor, request, None)
+    }
+
+    pub fn open_selected_source(
+        &mut self,
+        descriptor: &FamilyPluginDescriptor,
+        request: NativeOpenRequest,
+        tree: Option<Box<crate::NativeFileTree>>,
     ) -> Result<NativeSession, FamilyLoadError> {
         if self.descriptor(&descriptor.plugin_id) != Some(descriptor) {
             return Err(FamilyLoadError::PolicyError(
@@ -431,7 +472,7 @@ impl FamilyProviderRegistry {
         self.providers
             .get_mut(&descriptor.plugin_id)
             .ok_or(FamilyLoadError::Provider)?
-            .open(request)
+            .open_source(request, tree)
             .map_err(FamilyLoadError::ProviderError)
     }
 }

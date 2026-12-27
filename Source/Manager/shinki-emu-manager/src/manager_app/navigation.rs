@@ -62,14 +62,14 @@ impl ShinkiEmuManagerController {
     fn try_launch(&mut self, case_id: &str) -> Result<ManagerViewModel, String> {
         self.ensure_game_launch_ready()?;
         let game = self.game(case_id)?;
+        let detections = self.game_detections(case_id)?;
+        let image = detections
+            .iter()
+            .any(shinki_emu_probe::detection::EngineDetection::is_media_image);
         #[cfg(target_os = "android")]
-        let game = if shinki_emu_manager::platform::android_tree::is_library_uri(&game.location) {
-            let path = self.native_game_directory(&game)?;
-            let location = path.to_str().ok_or("SHINKI_EMU_GAME_PATH_UTF8")?.to_owned();
-            GameRecord { location, ..game }
-        } else {
-            game
-        };
+        let provider = shinki_emu_manager::platform::android_tree::is_library_uri(&game.location);
+        #[cfg(not(target_os = "android"))]
+        let provider = false;
         #[cfg(any(
             windows,
             target_os = "macos",
@@ -96,7 +96,6 @@ impl ShinkiEmuManagerController {
                 "SHINKI_EMU_PATCH_INVALID_REQUEST: private staging is not a published game".into(),
             );
         }
-        let detections = self.game_detections(case_id)?;
         if detections.is_empty() {
             return Err("SHINKI_EMU_FAMILY_PROBE_REQUIRED".into());
         }
@@ -129,11 +128,15 @@ impl ShinkiEmuManagerController {
             return Err("SHINKI_EMU_FAMILY_BINDING_MISMATCH".into());
         }
         self.apply_pending_profile(case_id, &candidate.plugin_id)?;
-        let patch_profile = shinki_emu_patch::read_output_profile(
-            Path::new(&game.location),
-            &std::sync::atomic::AtomicBool::new(false),
-        )
-        .map_err(|error| error.to_string())?;
+        let patch_profile = if image || provider {
+            None
+        } else {
+            shinki_emu_patch::read_output_profile(
+                Path::new(&game.location),
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .map_err(|error| error.to_string())?
+        };
         if let Some(profile) = &patch_profile {
             file_patch::require_profile_capabilities(
                 self.registry.installed(),

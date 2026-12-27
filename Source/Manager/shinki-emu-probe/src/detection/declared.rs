@@ -207,6 +207,7 @@ impl DeclaredRules {
                     .push(rule.plugin_id.clone());
             } else {
                 scan.matches.push(EngineDetection {
+                    disc_id: None,
                     family_id: rule.family_id.clone(),
                     format: String::new(),
                     declared: Some(DeclaredMatch {

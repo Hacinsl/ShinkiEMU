@@ -206,6 +206,20 @@ pub fn prepare_launch(
 mod tests {
     use super::*;
     #[test]
+    fn browser_image_import_preserves_disc_id_and_reconnects() {
+        let make = |ids: Vec<&str>| serde_json::from_value(json!([{
+            "path": "PSP/Example.cso", "ids": ids,
+            "hits": [{"family_id":"psp","format":"psp-cso","disc_id":"ULJM-05437"}]
+        }])).unwrap();
+        let rows = import_rows("Library", 1, make(vec![]), || panic!("unexpected random id"));
+        assert_eq!(rows[0]["id"], "psp-ULJM-05437");
+        assert_eq!(rows[0]["name"], "Example [ULJM-05437]");
+        assert_eq!(rows[0]["image"], true);
+        let known = import_rows("Library", 2, make(vec!["old"]), || panic!());
+        assert_eq!(known[0]["id"], "old");
+    }
+
+    #[test]
     fn old_stats_survive_recovery_and_repeat_close() {
         let mut h: History =
             serde_json::from_value(json!({"sessions":4,"time":7,"duration":12})).unwrap();
@@ -241,22 +255,25 @@ pub fn import_rows(
         mut ids,
     } in items
     {
-        if needs_record(&ids, &hits) {
-            ids.push(new_id())
-        }
         let title = if path.is_empty() {
             root
         } else {
             path.rsplit('/').next().unwrap_or(root)
         };
+        let identity = shinki_emu_probe::detection::media_identity(title, &hits);
+        let image = hits.iter().any(EngineDetection::is_media_image);
+        if needs_record(&ids, &hits) {
+            ids.push(identity.as_ref().map(|(id,_)|id.clone()).unwrap_or_else(&mut new_id))
+        }
+        let title = identity.map(|(_,title)|title).unwrap_or_else(||title.to_owned());
         let location = if path.is_empty() {
             root.into()
         } else {
             format!("{root}/{path}")
         };
         for id in ids {
-            let record = GameRecord::scanned(id, title.into(), location.clone(), now);
-            rows.push(json!({"path":path,"id":record.game_id,"name":record.title,"relative":record.location,"added":record.added_at_unix_ms,"hits":hits}));
+            let record = GameRecord::scanned(id, title.clone(), location.clone(), now);
+            rows.push(json!({"image":image,"path":path,"id":record.game_id,"name":record.title,"relative":record.location,"added":record.added_at_unix_ms,"hits":hits}));
         }
     }
     rows

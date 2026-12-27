@@ -25,6 +25,9 @@ mod declared;
 mod flyingshine;
 pub use declared::{DeclaredMatch, DeclaredRules};
 mod formats;
+mod media;
+
+pub use media::{detect_media, media_identity, media_path, retain_directory_hits};
 pub use formats::is_psp_umd;
 mod hunex_ps;
 mod ig;
@@ -42,7 +45,7 @@ mod siglus;
 mod softpal;
 // Change when the recognition/traversal rules change, independently of core pins.
 // Future cache consumers must also invalidate on directory-content changes.
-pub const CACHE_VERSION: u32 = 22;
+pub const CACHE_VERSION: u32 = 24;
 const MAX_ENTRIES: u32 = 4096;
 const MAX_FILES: u32 = 1024;
 const MAX_READ_BYTES: u64 = 32 * 1024 * 1024;
@@ -50,6 +53,8 @@ const MAX_FILE_READ_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineDetection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc_id: Option<String>,
     pub family_id: String,
     /// Built-in format identity or layout evidence; empty for a declaration-only match.
     pub format: String,
@@ -58,6 +63,10 @@ pub struct EngineDetection {
 }
 
 impl EngineDetection {
+    pub fn is_media_image(&self) -> bool {
+        media::is_media(self)
+    }
+
     pub fn is_builtin_family(&self) -> bool {
         self.declared.is_none() && crate::engine_families::label(&self.family_id).is_some()
     }
@@ -238,12 +247,25 @@ fn detect_tree_at<T: DetectionTree>(
         tree,
         cancellation,
         matches: Vec::new(),
+        image_count: 0,
         entries: 0,
         files: 0,
         read_bytes: 0,
     };
     scan.checkpoint()?;
-    if tree.kind(root)? != EntryKind::Directory {
+    let kind = tree.kind(root)?;
+    if kind == EntryKind::File && media_path(root) {
+        let name = Path::new(root.file_name().unwrap());
+        builtin::inspect_file(
+            &mut scan,
+            root.parent().unwrap(),
+            name,
+            &siglus::SelectedRoot::Default,
+        )?;
+        scan.matches.retain(media::is_media);
+        return Ok((scan.matches, true));
+    }
+    if kind != EntryKind::Directory {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "game root must be a directory, not a link",
@@ -264,6 +286,7 @@ struct Scan<'a, T> {
     tree: &'a T,
     cancellation: &'a NativeCancellation,
     matches: Vec<EngineDetection>,
+    image_count: usize,
     entries: u32,
     files: u32,
     read_bytes: u64,
@@ -324,10 +347,14 @@ impl<T: DetectionTree> Scan<'_, T> {
     fn matched(&mut self, family: &str, format: &str) -> DetectionResult<()> {
         self.checkpoint()?;
         let detection = EngineDetection {
+            disc_id: None,
             family_id: family.into(),
             format: format.into(),
             declared: None,
         };
+        if detection.is_media_image() {
+            self.image_count += 1;
+        }
         if let Some(existing) = self.matches.iter_mut().find(|m| m.family_id == family) {
             if existing.is_candidate() && !detection.is_candidate() {
                 *existing = detection;

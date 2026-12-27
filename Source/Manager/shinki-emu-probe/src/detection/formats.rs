@@ -69,6 +69,22 @@ fn lucifen_script_index(head: &[u8], file_length: u64) -> bool {
     })
 }
 
+pub(super) fn pc98_disk(path: &Path, length: u64, head: &[u8]) -> bool {
+    if length < 688 || head.len() < 32 {
+        return false;
+    }
+    (extension(path, "d88")
+        && length >= 688
+        && u32le(head, 28) == length
+        && matches!(head[27], 0 | 0x10 | 0x20))
+        || (extension(path, "nhd") && head.starts_with(b"T98HDDIMAGE.R0"))
+        || (["hdi", "fdi"].iter().any(|ext| extension(path, ext))
+            && u32le(head, 8) >= 32
+            && u32le(head, 8) + u32le(head, 12) == length
+            && matches!(u32le(head, 16), 256 | 512 | 1024))
+        || (extension(path, "hdm") && length == 1261568 && matches!(head[0], 0xeb | 0xe9))
+}
+
 impl<T: DetectionTree> Scan<'_, T> {
     pub(super) fn formats(
         &mut self,
@@ -79,8 +95,15 @@ impl<T: DetectionTree> Scan<'_, T> {
     ) -> ScanResult<()> {
         self.checkpoint()?;
         if path.parent() == Some(Path::new("")) && head.len() >= 32 {
+            if self.psp_container(path, source, head)? {
+                return Ok(());
+            }
+            if self.switch_image(path, source, head)? {
+                self.matched("switch", "switch-image")?;
+                return Ok(());
+            }
             // PSP PRX uses a processor-specific ELF type. Reject generic ELF files.
-            if (extension(path, "prx") || extension(path, "elf"))
+            if extension(path, "prx")
                 && head.starts_with(b"\x7fELF\x01\x01\x01")
                 && head[16..20] == [0xa0, 0xff, 8, 0]
                 && source.length >= 52
@@ -96,34 +119,13 @@ impl<T: DetectionTree> Scan<'_, T> {
                     && offsets[7] <= source.length
                     && offsets[6] < offsets[7]
                 {
-                    self.matched("psp", "psp-umd")?;
+                    let id = self.pbp_id(source, &offsets)?;
+                    self.psp_match("psp-pbp", id)?;
                     return Ok(());
                 }
             }
-            let disk = (extension(path, "d88")
-                && source.length >= 688
-                && u32le(head, 28) == source.length
-                && matches!(head[27], 0 | 0x10 | 0x20))
-                || (extension(path, "nhd") && head.starts_with(b"T98HDDIMAGE.R0"))
-                || (["hdi", "fdi"].iter().any(|ext| extension(path, ext))
-                    && u32le(head, 8) >= 32
-                    && u32le(head, 8) + u32le(head, 12) == source.length
-                    && matches!(u32le(head, 16), 256 | 512 | 1024))
-                || (extension(path, "hdm")
-                    && source.length == 1261568
-                    && matches!(head[0], 0xeb | 0xe9));
-            if disk {
+            if pc98_disk(path, source.length, head) {
                 self.matched("pc98", "pc98-disk")?;
-                return Ok(());
-            }
-        }
-        if path.parent() == Some(Path::new("")) && source.length >= 0x8800 && extension(path, "iso")
-        {
-            // UMD volume descriptor, sector 16. Ordinary ISO 9660 discs must not match.
-            let mut volume = [0; 40];
-            self.read_at(source, 0x8000, &mut volume)?;
-            if is_psp_umd(&volume) {
-                self.matched("psp", "psp-umd")?;
                 return Ok(());
             }
         }
