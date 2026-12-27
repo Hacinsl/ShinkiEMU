@@ -44,6 +44,7 @@ pub(crate) struct MetadataCatalog {
     pub(crate) index: MetadataIndex,
     pub(crate) compatibility: CompatibilityDatabase,
     pub(crate) presets: PresetDatabase,
+    pub(crate) core_titles: BTreeMap<String, String>,
     pub(crate) runtime_cores: Option<CoreRepository>,
     pub(crate) patches: shinki_emu_metadata::PatchCatalog,
 }
@@ -65,6 +66,7 @@ impl MetadataCatalog {
                 COMPATIBILITY_FILE
                     | COMPATIBILITY_V5_FILE
                     | PRESETS_FILE
+                    | "core-titles.json"
                     | CORES_FILE
                     | CORES_V2_FILE
                     | CORES_V3_FILE
@@ -130,7 +132,11 @@ impl MetadataCatalog {
                 return Err("SHINKI_EMU_METADATA_CACHE_RECIPE_MISSING".into());
             }
         }
+        let core_titles = contents.get("core-titles.json")
+            .map(|bytes| shinki_emu_metadata::parse_core_titles(bytes))
+            .transpose().map_err(|e| e.to_string())?.unwrap_or_default();
         Ok(Self {
+            core_titles,
             root: root.to_owned(),
             source,
             index,

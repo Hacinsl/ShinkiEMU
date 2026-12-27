@@ -65,6 +65,7 @@ After an independent release, review the producer and runtime records in `shinki
 ### Snapshot Schemas & Backwards Compatibility
 
 - The official [core catalog](https://project-shinkirou.github.io/data/shinkiemu/v3/cores.json) uses v3. Native ZIPs still use the `shinki.emu.core_package.v2` manifest. Loading requires a matching target and CoreKit ABI v4.
+- The official v3 index also lists `core-titles.json`. To rename a package or candidate, edit `engines/core-titles.json` in shinki-metadata using the package ID. Manager and the portal use the title for display only. Older snapshots can omit the file. The package runtime name remains part of installation verification.
 - **Compatibility index**: `compatibility-v5.json` permits core versions up to 88 bytes while keeping Manager versions at 64 bytes. Legacy `compatibility.json` (v4) includes only records whose core version fits within 64 bytes; source entries stay unchanged.
 - **Patch catalog**: `patches-v2.json` (`shinki.emu.patches.v2`) compiles `patches/entries/<id>.json` and reviewed `.luau` scripts; older Managers continue reading v1 `patches.json` and `patches/catalog.json` generated from `legacy/`.
 - **Deterministic snapshot & bounds**: `index.json` records SHA-256, byte size, and the `shinki-metadata` source commit hash for every index file (≤ 8 MiB per file, ≤ 64 MiB total, ≤ 4096 files).

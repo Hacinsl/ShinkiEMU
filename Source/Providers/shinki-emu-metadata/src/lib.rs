@@ -35,6 +35,28 @@ pub use core_runtime::{
     RuntimeDescriptor, is_engine_family_id, target_platform,
 };
 pub use json::parse_unique_json;
+
+/// Optional presentation metadata. Never merge these names into package descriptors.
+pub fn parse_core_titles(bytes: &[u8]) -> Result<std::collections::BTreeMap<String, String>, MetadataError> {
+    let invalid = || MetadataError::SchemaMismatch("core-titles.json");
+    let value = parse_unique_json(bytes).map_err(|_| invalid())?;
+    let titles = value.as_object().ok_or_else(invalid)?;
+    titles.iter().map(|(id, name)| {
+        let name = name.as_str().ok_or_else(invalid)?;
+        if !is_core_id(id) || !fields::is_bounded_text(name, 1, 64) || name.trim() != name {
+            return Err(invalid());
+        }
+        Ok((id.clone(), name.to_owned()))
+    }).collect()
+}
+
+#[test]
+fn core_titles_are_unique_and_bounded() {
+    assert_eq!(parse_core_titles(br#"{"demo":"Demo"}"#).unwrap()["demo"], "Demo");
+    for bad in [r#"{"demo":"A","demo":"B"}"#, r#"{"demo":" "}"#, r#"{"..":"Demo"}"#, "[]"] {
+        assert!(parse_core_titles(bad.as_bytes()).is_err());
+    }
+}
 pub use patches::*;
 
 /// The only schema export used by the build tool and checked-in schema files.

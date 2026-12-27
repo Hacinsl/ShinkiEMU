@@ -65,6 +65,7 @@ Manager の作品詳細画面にある **互換性** タブから **互換性を
 ### スナップショット形式とバージョン互換
 
 - 公式[コアカタログ](https://project-shinkirou.github.io/data/shinkiemu/v3/cores.json)は v3 です。ネイティブ ZIP のマニフェストは引き続き `shinki.emu.core_package.v2` です。読み込みには対象プラットフォームと CoreKit ABI v4 の一致も必要です。
+- 公式 v3 インデックスには `core-titles.json` も含まれます。公開済みコアや候補の表示名を変更するには、shinki-metadata の `engines/core-titles.json` をパッケージ ID で編集します。Manager とポータルは表示にのみ使用します。旧スナップショットでは省略でき、インストール時は引き続きパッケージ内のランタイム名を検証します。
 - **互換性インデックス**：`compatibility-v5.json` のコアバージョン欄は最大 88 バイト、Manager バージョン欄は 64 バイトです。旧 `compatibility.json`（v4）にはコアバージョンが 64 バイト以内のレコードのみ収録され、ソースエントリ自体は変更されません。
 - **パッチカタログ**：`patches-v2.json`（`shinki.emu.patches.v2`）が `patches/entries/<id>.json` と審査済み `.luau` スクリプトを集約します。旧 Manager は引き続き `legacy/` から生成される v1 の `patches.json` と `patches/catalog.json` を読み込みます。
 - **決定論的スナップショットと上限**：`index.json` に全インデックスファイルの SHA-256、サイズ、および `shinki-metadata` のソースコミットハッシュを記録します（1 ファイル 8 MiB 以下、合計 64 MiB 以下、最大 4096 ファイル）。

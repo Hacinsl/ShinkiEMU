@@ -65,6 +65,7 @@ description: 如何提交游戏兼容性报告与 Luau 补丁配方，以及维�
 ### 快照格式与版本兼容
 
 - 官方[核心目录](https://project-shinkirou.github.io/data/shinkiemu/v3/cores.json)采用 v3。原生 ZIP 的清单仍为 `shinki.emu.core_package.v2`，加载时还要匹配目标平台和 CoreKit ABI v4。
+- 官方 v3 索引还列出 `core-titles.json`。修改已发布核心或候选核心的展示名时，按包 ID 编辑 shinki-metadata 中的 `engines/core-titles.json`。Manager 和官网仅用它显示名称。旧快照可缺少此文件，安装时仍完整校验包内运行时名称。
 - **兼容性索引**：`compatibility-v5.json` 的核心版本字段最长 88 字节，Manager 版本仍为 64 字节。旧 `compatibility.json`（v4）仅包含核心版本不超过 64 字节的记录，源条目保持不变。
 - **补丁目录**：`patches-v2.json`（`shinki.emu.patches.v2`）汇总 `patches/entries/<id>.json` 与已审查 `.luau` 脚本；旧 Manager 继续读取从 `legacy/` 生成的 v1 `patches.json` 与 `patches/catalog.json`。
 - **确定性快照与限额**：`index.json` 记录全部索引文件的 SHA-256、大小与 `shinki-metadata` 源提交哈希（单文件 ≤ 8 MiB、总计 ≤ 64 MiB、≤ 4096 个文件）。

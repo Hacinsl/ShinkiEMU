@@ -703,6 +703,15 @@ impl ShinkiEmuManagerController {
                     .unwrap_or_default();
             }
         }
+        if let Some(catalog) = &self.metadata_catalog {
+            for card in &mut items {
+                if matches!(card.origin_kind.as_str(), "official" | "bundled")
+                    && let Some(title) = catalog.core_titles.get(&card.id)
+                {
+                    card.name.clone_from(title);
+                }
+            }
+        }
         shinki_emu_manager_domain::cores::sort_cards(&mut items);
         Ok(CoresViewModel {
             items,
@@ -723,7 +732,16 @@ impl ShinkiEmuManagerController {
             pending_replacement: self
                 .core_replacement
                 .as_ref()
-                .map(|pending| pending.view.clone())
+                .map(|pending| {
+                    let mut view = pending.view.clone();
+                    if matches!(&pending.input, ReplacementInput::Online { source: InstallSource::Official, .. })
+                        && let Some(title) = self.metadata_catalog.as_ref()
+                            .and_then(|catalog| catalog.core_titles.get(&view.package_id))
+                    {
+                        view.display_name.clone_from(title);
+                    }
+                    view
+                })
                 .unwrap_or_default(),
             batch: self.batch_view(),
             ..CoresViewModel::default()

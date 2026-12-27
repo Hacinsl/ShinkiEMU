@@ -86,6 +86,12 @@ pub fn project(
         row.validate().ok()?;
         matches_target(&row, target).then_some(row)
     };
+    let core_title = |id: &str, fallback: &str| {
+        v["sources"].as_array().into_iter().flatten()
+            .find(|s| s["id"] == v["origins"][id])
+            .and_then(|s| s["titles"][id].as_str())
+            .unwrap_or(fallback).to_owned()
+    };
     let mut posters = BTreeMap::new();
     let locale = i18n::current().id();
     let opts = &v["options"];
@@ -228,7 +234,7 @@ pub fn project(
             .map(|r| {
                 format!(
                     "{} · {}",
-                    r.runtime.display_name,
+                    core_title(&r.plugin_id, &r.runtime.display_name),
                     core_card_version(&r.version, r.identity.as_ref())
                 )
             });
@@ -439,7 +445,7 @@ pub fn project(
         let new = source(&incoming["origin"]);
         cores.pending_replacement = CoreReplacementViewModel {
             package_id: plugin.into(),
-            display_name: current.runtime.display_name.clone(),
+            display_name: core_title(plugin, &current.runtime.display_name),
             current_origin: string(old, "name"),
             current_origin_url: string(old, "url"),
             current_version: current.version.clone(),
@@ -502,6 +508,9 @@ pub fn project(
                 active.is_none() && current.is_some(),
                 download,
             );
+            if let Some(name) = s["titles"][plugin].as_str() {
+                name.clone_into(&mut card.name);
+            }
             card.stem = row.plugin_id.clone();
             card.message = string(&v["diagnostics"], plugin);
             card.origin_id = id.clone();

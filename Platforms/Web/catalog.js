@@ -3,6 +3,7 @@ import {
   Package,
   repository_profiles,
   repository_index,
+  repository_titles,
 } from './pkg/shinki_emu_manager_web.js'
 export const official = 'https://project-shinkirou.github.io/data/shinkiemu/v3/'
 export const local = new URL(
@@ -47,16 +48,19 @@ export async function fetchBytes(url, expected, signal) {
 }
 
 export async function latest(source) {
-  const meta = JSON.parse(
-    repository_index(
-      new Uint8Array(await fetchBytes(source.url + 'index.json')),
-    ),
-  )
+  const index = new Uint8Array(await fetchBytes(source.url + 'index.json'))
+  const meta = JSON.parse(repository_index(index))
+  let titles = {}
   const data = new Uint8Array(await fetchBytes(source.url + 'cores.json', meta))
   if (source.url === official || (source.url === local && local.endsWith('/v3/'))) {
+    const names = JSON.parse(new TextDecoder().decode(index)).files.find(f => f.path === 'core-titles.json')
+    if (names) {
+      const bytes = await fetchBytes(source.url + names.path, names)
+      titles = JSON.parse(repository_titles(new Uint8Array(bytes)))
+    }
     check(JSON.parse(new TextDecoder().decode(data)).schema === 'shinki.emu.core_repository.v3', 'v3 repository')
   }
-  return JSON.parse(repository_profiles(data))
+  return [...JSON.parse(repository_profiles(data)), titles]
 }
 export async function install(source, entry, signal) {
   const url = new URL(entry.url)

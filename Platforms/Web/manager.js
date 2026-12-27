@@ -242,7 +242,8 @@ async function refresh() {
       .filter((s) => s.enabled)
       .map(async (s) => {
         try {
-          const [entries, digests] = await latest(s)
+          const [entries, digests, titles] = await latest(s)
+          s.titles = titles
           profiles.set(s.id, digests)
           s.entries = entries
           s.status = 'ready'

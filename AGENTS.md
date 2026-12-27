@@ -2,6 +2,18 @@
 
 Manager and the engine cores ship independently. For a standalone v2 core implementing known engine families, use the producer repository and the reviewed `shinki-metadata/engines/producers` and `engines/runtime-cores` records. Do not add per-core Manager registrations, pins or tests for runtime discovery. Existing `build/core-producers.toml` pins apply to the corresponding build recipes. Check a core in its own repository and verify the artifact through Manager's consumer path for any ABI or packaging change.
 
+## Core display names
+
+Use `Shinki <engine name>` for first-party cores. Preserve spelling, spaces and acronym case, as in `Shinki AQUAPLUS SDAT` and `Shinki LUCA System`. For upstream adaptations use the reviewed project title, including suffixes such as `SGRE-rs`. Keep the engine family (Kaleido ADV Workshop), repository slug and plugin ID separate from the core title.
+
+Maintain all official package and candidate titles in `shinki-metadata/engines/core-titles.json`, keyed by package plugin ID. Publish the file through the indexed v3 snapshot. Manager and the portal consume it for presentation only. Never add title overrides to Manager, portal inventory, Web pins or build recipes. Keep upstream attribution, family labels and logical implementation IDs distinct.
+
+Use a readable runtime display name as the fallback for packages without a title record. Keep catalog runtime descriptors identical to the archived manifests and preserve full installation checks. A title change alone requires only metadata publication. Verify native and Web Manager cards, portal cards, downloads and fallback with an older snapshot.
+
+## Portal core catalog
+
+Do not add extra explanations to the portal Cores page, core cards or their search index in any locale. Keep the catalog limited to structured fields, status labels and controls. Put game-specific test results, setup instructions, caveats and troubleshooting in compatibility reports or documentation. Preserve candidate status, Web scope, release blockers and upstream attribution as structured data.
+
 ## Manager capabilities
 
 When building or adapting a core, use as many applicable Manager services as the engine and target can support through CoreKit. Check rendering, audio, input, timing, storage, captions and text replacement against the actual host interfaces before adding private equivalents.

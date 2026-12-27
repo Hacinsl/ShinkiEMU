@@ -55,6 +55,11 @@ pub fn repository_index(bytes: &[u8]) -> Result<String, JsValue> {
         .map_err(|e| e.to_string().into())
 }
 #[wasm_bindgen]
+pub fn repository_titles(bytes: &[u8]) -> Result<String, JsValue> {
+    let titles = shinki_emu_metadata::parse_core_titles(bytes).map_err(|e| e.to_string())?;
+    serde_json::to_string(&titles).map_err(|e| e.to_string().into())
+}
+#[wasm_bindgen]
 pub fn repository_profiles(bytes: &[u8]) -> Result<String, JsValue> {
     let (catalog, portable) =
         shinki_emu_metadata::parse_portable_catalog(bytes, TARGET).map_err(|e| e.to_string())?;

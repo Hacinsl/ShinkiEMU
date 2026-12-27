@@ -12,6 +12,10 @@ impl ShinkiEmuManagerController {
             .map_or(package.runtime.display_name.as_str(), |core| {
                 core.display_name.as_str()
             });
+        let name = self.metadata_catalog.as_ref()
+            .filter(|_| matches!(package.source(), None | Some(shinki_emu_core_distribution::core_package::InstallSource::Official)))
+            .and_then(|catalog| catalog.core_titles.get(&package.package_id))
+            .map_or(name, String::as_str);
         let version = package.identity.as_ref().map_or_else(
             || package.version.clone(),
             shinki_emu_metadata::CoreIdentity::display_version,

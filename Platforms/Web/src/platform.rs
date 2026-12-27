@@ -525,7 +525,7 @@ pub fn apply_receipt(
     let game: Value = serde_json::from_str(data).map_err(|e| e.to_string())?;
     let profile: patches::OutputProfile =
         serde_json::from_str(receipt).map_err(|_| "Invalid output profile")?;
-    if !profile.supported_by(&profile.plugin_id, 0) {
+    if !profile.supported_by(0) {
         return Err("SHINKI_EMU_PATCH_CAPABILITIES_REQUIRED".into());
     }
     let selection = host::game_edit(
