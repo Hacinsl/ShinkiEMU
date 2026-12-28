@@ -2,6 +2,10 @@
 
 Manager and the engine cores ship independently. For a standalone v2 core implementing known engine families, use the producer repository and the reviewed `shinki-metadata/engines/producers` and `engines/runtime-cores` records. Do not add per-core Manager registrations, pins or tests for runtime discovery. Existing `build/core-producers.toml` pins apply to the corresponding build recipes. Check a core in its own repository and verify the artifact through Manager's consumer path for any ABI or packaging change.
 
+## Rust toolchain
+
+Use the latest stable Rust toolchain, including its bundled Cargo, for development, builds, tests and CI. Keep `rust-toolchain.toml` on `stable`. Run `rustup update stable` when the installed toolchain is out of date and verify the active versions with `rustc -V` and `cargo -V`. Treat `rust-version` in Cargo manifests as the minimum supported Rust version (MSRV). Use that version only for explicit MSRV checks.
+
 ## Core display names
 
 Use `Shinki <engine name>` for first-party cores. Preserve spelling, spaces and acronym case, as in `Shinki AQUAPLUS SDAT` and `Shinki LUCA System`. For upstream adaptations use the reviewed project title, including suffixes such as `SGRE-rs`. Keep the engine family (Kaleido ADV Workshop), repository slug and plugin ID separate from the core title.
