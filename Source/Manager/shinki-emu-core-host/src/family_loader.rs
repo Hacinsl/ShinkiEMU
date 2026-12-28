@@ -349,6 +349,10 @@ fn query_input(api: &abi::CoreApi) -> Result<Option<abi::InputV1>, FamilyLoadErr
         .ok_or(FamilyLoadError::AbiLayout)
 }
 
+#[path = "native_browser.rs"]
+mod browser;
+pub use browser::{BrowserSession, Entry, Format};
+
 struct NativeModule {
     input: Option<abi::InputV1>,
     probe: Option<abi::ProbeV1>,

@@ -32,6 +32,7 @@ use shinki_emu_render::{self as stage_renderer, FrameMailbox, HostWake, ManagerS
 use shinki_emu_translation::{SecretResolver, TranslationProfile, TranslationProvider};
 
 mod background;
+mod browser;
 mod connection_test;
 mod controller;
 mod core_sources;

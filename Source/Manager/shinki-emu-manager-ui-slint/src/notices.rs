@@ -275,7 +275,7 @@ fn exact_text(code: &str) -> Option<(&'static str, &'static str)> {
         ),
         "SHINKI_EMU_TRANSLATION_PROFILE_REQUIRED" => (
             tr!("尚未配置翻译服务"),
-            tr!("请在 设置→实时翻译 中填写并保存。"),
+            tr!("请在 工具→实时翻译 中填写并保存。"),
         ),
         "SHINKI_EMU_NETWORK_PERMISSION_REQUIRED" => (
             tr!("尚未允许联网"),

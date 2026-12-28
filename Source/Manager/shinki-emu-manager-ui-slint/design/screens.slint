@@ -6,7 +6,7 @@
 // compile in preview mode, so `Platform.uses-mock-data` would stay false here.
 
 import {
-    ManagerWindow, App, Network, Library, Selection, GameSettings, Patch, Settings, Cores, Notices,
+    ManagerWindow, App, Browser, Assembly, Network, Library, Selection, GameSettings, Patch, Settings, Cores, Notices,
     Dialogs, Filters, Session, Onboarding, GameCard, CoreInfo, ConfigField, EngineAction, PatchGame,
     Store, StoreGame, StoreDepot,
 } from "../ui/main.slint";
@@ -103,8 +103,8 @@ global Mock {
     ];
 
     out property <[CoreInfo]> cores: [
-        { id: "shinki.emu.musica", name: "Shinki Musica", engine: "Musica", version: "0.2.0", state: "loaded", source: "bundled", capabilities: ["CPU 画面", "可调渲染分辨率", "文本钩子"], removable: false, update-version: "0.2.1" },
-        { id: "rfvp", name: "RFVP", engine: "FVP", version: "0.2.0", state: "loaded", source: "user", capabilities: ["CPU 画面"], removable: true },
+        { id: "shinki.emu.musica", name: "Shinki Musica", engine: "Musica", version: "0.2.0", state: "loaded", source: "bundled", removable: false, update-version: "0.2.1" },
+        { id: "rfvp", name: "RFVP", engine: "FVP", version: "0.2.0", state: "loaded", source: "user", removable: true },
         { id: "kirikiroid2-web", name: "KiriKiri2", engine: "KiriKiri", version: "0.1.9", state: "failed", source: "bundled", message: "无法加载核心文件：缺少 avcodec-57.dll", removable: false },
         { id: "sena-rs", name: "Sena", engine: "SoftPAL", version: "0.2.0", state: "pending-update", source: "user", message: "重启后更新到 0.2.1" },
         { id: "ethornell-rs", name: "ethornell-rs", engine: "Ethornell / BGI", version: "0.2.0", state: "available", source: "online" },
@@ -128,6 +128,7 @@ global Mock {
     ];
 
     public function base(dark: bool) {
+        App.appearance.reduce-motion = true;
         App.appearance.theme-mode = dark ? "dark" : "light";
         App.version = "0.2.0";
         App.build = "a8de46595";
@@ -208,8 +209,8 @@ global Mock {
 
     public function settings(dark: bool, category: string) {
         self.base(dark);
-        App.page = "settings";
-        App.settings-category = category;
+        App.page = category == "translation" ? "translation" : "settings";
+        if App.page == "settings" { App.settings-category = category; }
         Settings.compat-summary = "共 128 条兼容性记录，涉及 96 个发行版本";
         Settings.bangumi-token-saved = true;
         Settings.excluded = [{ id: "g9", title: "サクラノ詩 -櫻の森の上を舞う-", location: "D:\\Games\\VN\\SakuraNoUta" }];
@@ -491,7 +492,58 @@ export component SettingsAboutPhone inherits ManagerWindow {
     init => { Mock.settings(true, "about"); }
 }
 
-// ---- Cores and filters (top-level pages) ----
+export component ToolsWide inherits ManagerWindow {
+    init => {
+        Mock.base(false);
+        Assembly.available = true;
+        Browser.available = true;
+        App.page = "tools";
+    }
+}
+
+export component ToolsPhone inherits ManagerWindow {
+    init => {
+        Mock.base(true);
+        Browser.available = true;
+        App.page = "tools";
+    }
+}
+
+export component ToolsWeb inherits ManagerWindow {
+    init => {
+        Mock.base(false);
+        App.web = true;
+        App.page = "tools";
+    }
+}
+
+export component BrowserWide inherits ManagerWindow {
+    init => {
+        Mock.base(false);
+        Browser.available = true;
+        Browser.title = "The Paper Observatory";
+        Browser.tree = [
+            { name: "场景", path: "scene", folder: true },
+            { name: "音乐", path: "music", folder: true },
+            { name: "脚本", path: "script", folder: true },
+        ];
+        Browser.path = "script";
+        Browser.crumbs = [{ name: "脚本", path: "script" }];
+        Browser.rows = [
+            { name: "opening.txt", kind: "TXT", size: "1.2 KiB", selected: true },
+            { name: "observatory.txt", kind: "TXT", size: "8.4 KiB" },
+            { name: "credits.txt", kind: "TXT", size: "2.6 KiB" },
+        ];
+        Browser.filename = "opening.txt";
+        Browser.current = 0;
+        Browser.selected = 1;
+        Browser.content = "望远镜对准了北方的天空。";
+        Browser.metadata = "TXT · 1.2 KiB";
+        App.page = "browser";
+    }
+}
+
+// ---- Cores and filters ----
 
 export component CoresWide inherits ManagerWindow {
     init => { Mock.cores-page(false); }

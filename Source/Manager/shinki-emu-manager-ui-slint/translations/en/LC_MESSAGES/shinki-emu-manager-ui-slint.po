@@ -1588,8 +1588,8 @@ msgstr "The same release and emulator appear in several records, so this update 
 msgid "尚未配置翻译服务"
 msgstr "No translation service configured"
 
-msgid "请在 设置→实时翻译 中填写并保存。"
-msgstr "Fill it in and save it in Settings → Live translation."
+msgid "请在 工具→实时翻译 中填写并保存。"
+msgstr "Fill it in and save it in Tools → Live translation."
 
 msgid "尚未允许联网"
 msgstr "Network access not allowed"
@@ -3997,3 +3997,153 @@ msgstr "Base package"
 
 msgid "导出后需外部签名"
 msgstr "Sign externally after export."
+
+msgid "工具"
+msgstr "Tools"
+
+msgid "文件浏览"
+msgstr "File browser"
+
+msgid "返回工具"
+msgstr "Back to tools"
+
+msgid "查看游戏封包，预览和导出资源"
+msgstr "Browse game archives, preview assets and export files"
+
+msgid "选择游戏并应用文件补丁"
+msgstr "Choose a game and apply a file patch"
+
+msgid "管理翻译服务和语言设置"
+msgstr "Manage translation providers and languages"
+
+msgid "调整画面效果和滤镜顺序"
+msgstr "Adjust visual effects and filter order"
+
+msgid "为 iOS 和 OpenHarmony 装配安装包"
+msgstr "Build packages for iOS and OpenHarmony"
+
+msgid "预览"
+msgstr "Preview"
+
+msgid "播放"
+msgstr "Play"
+
+msgid "暂停"
+msgstr "Pause"
+
+msgid "音量"
+msgstr "Volume"
+
+msgid "查找文本"
+msgstr "Find text"
+
+msgid "上一页"
+msgstr "Previous page"
+
+msgid "下一页"
+msgstr "Next page"
+
+msgid "选择文件以预览"
+msgstr "Select a file to preview"
+
+msgid "取消选择"
+msgstr "Deselect"
+
+msgid "隐藏缩略图"
+msgstr "Hide thumbnails"
+
+msgid "显示缩略图"
+msgstr "Show thumbnails"
+
+msgid "搜索范围：含子目录"
+msgstr "Search subfolders"
+
+msgid "搜索范围：当前目录"
+msgstr "Search this folder"
+
+msgid "重名时自动重命名"
+msgstr "Rename duplicates"
+
+msgid "重名时跳过"
+msgstr "Skip duplicates"
+
+msgid "重名时覆盖"
+msgstr "Overwrite duplicates"
+
+msgid "导出原文件"
+msgstr "Export original"
+
+msgid "转换导出"
+msgstr "Convert and export"
+
+msgid "后退"
+msgstr "Back"
+
+msgid "前进"
+msgstr "Forward"
+
+msgid "上一级"
+msgstr "Up one level"
+
+msgid "路径"
+msgstr "Path"
+
+msgid "编辑路径"
+msgstr "Edit path"
+
+msgid "搜索文件"
+msgstr "Search files"
+
+msgid "类型"
+msgstr "Type"
+
+msgid "大小"
+msgstr "Size"
+
+msgid "{0} 项，已选 {1} 项"
+msgstr "{0} items, {1} selected"
+
+msgid "逻辑文件系统"
+msgstr "Logical files"
+
+msgid "原始封包"
+msgstr "Archives"
+
+msgid "根目录"
+msgstr "Root"
+
+msgid "正在读取资源目录…"
+msgstr "Indexing files…"
+
+msgid "目录不存在"
+msgstr "Folder not found"
+
+msgid "无法打开资源"
+msgstr "Could not open resources"
+
+msgid "导出完成"
+msgstr "Export complete"
+
+msgid "失败"
+msgstr "Failed"
+
+msgid "原格式"
+msgstr "Original format"
+
+msgid "预览超出大小限制"
+msgstr "Preview exceeds the size limit"
+
+msgid "未找到文本"
+msgstr "Text not found"
+
+msgid "正在导出…"
+msgstr "Exporting…"
+
+msgid "正在读取…"
+msgstr "Reading…"
+
+msgid "网页版暂不支持文件浏览"
+msgstr "File browsing is not available on the web yet."
+
+msgid "选择导出目录"
+msgstr "Select export folder"

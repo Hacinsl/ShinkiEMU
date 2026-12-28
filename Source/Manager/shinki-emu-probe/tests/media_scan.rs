@@ -287,3 +287,24 @@ fn extracted_psp_fallback_requires_boot_signature() {
     fs::write(path, bytes).unwrap();
     assert_eq!(scan(root, 0).games[0].detections[0].format, "psp-directory");
 }
+
+#[test]
+fn musica_dat_requires_matching_archive_headers_and_executable() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let detected = || {
+        scan(root, 0).games.iter().any(|game| {
+            game.detections
+                .iter()
+                .any(|d| d.family_id == "musica" && d.format == "musica.dat")
+        })
+    };
+    for name in ["SCR.dat", "sys.dat", "bg.dat"] {
+        fs::write(root.join(name), b"sample\0abcdefghijklmnopqrstuvwxy").unwrap();
+    }
+    assert!(!detected());
+    fs::write(root.join("Sample.EXE"), b"MZ").unwrap();
+    assert!(detected());
+    fs::write(root.join("sys.dat"), b"others\0abcdefghijklmnopqrstuvwxy").unwrap();
+    assert!(!detected());
+}

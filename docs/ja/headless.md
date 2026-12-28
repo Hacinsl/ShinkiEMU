@@ -172,7 +172,7 @@ shinki-emu-headless ui --page patches --language ja --theme dark --output artifa
 shinki-emu-headless ui --page settings --settings-category library-roots --language ja --output artifacts/ui/dark
 ```
 
-ページは `library`、`cores`、`patches`、`settings`、言語は `zh-CN`（`zh-cn` も可）、`en`、`ja`、テーマは `dark` または `light` です。幅・高さは `360..=8192`、DPR は 1 固定です。Manager の対応コマンドは `headless-ui` です。
+ページは `library`、`cores`、`tools`、`browser`、`patches`、`translation`、`filters`、`assembly`、`settings`、言語は `zh-CN`（`zh-cn` も可）、`en`、`ja`、テーマは `dark` または `light` です。幅・高さは `360..=8192`、DPR は 1 固定です。Manager の対応コマンドは `headless-ui` です。
 
 実際の `ManagerWindow` と `SlintManagerAdapter` を `MinimalSoftwareWindow` ソフトウェアレンダラーでオフスクリーン描画するため、OS ウィンドウや実データベース・ライブラリスキャン・アカウント・ストア・ネットワークは起動しません。既定データは商用カバーを含まない自作テキストです。`--demo-data` で次のような表示専用 JSON を渡せます。
 
@@ -182,4 +182,4 @@ shinki-emu-headless ui --page settings --settings-category library-roots --langu
 
 指定された文字列は表示専用で、ディレクトリ走査や外部画像読み込みは行いません。出力は `<page>-<language>.png`、ハッシュ sidecar、レンダラーとデータ出典を記録した `.source.json` で、ライト／ダークごとに別出力先を使用します。
 
-`--settings-category` は全 8 カテゴリに対応します：`appearance`、`system`、`library-roots`、`network`、`translation`、`input`、`updates`、`about`。
+`--settings-category` は次の値に対応します（旧指定 `translation` はツールに移動します）：`appearance`、`system`、`library-roots`、`network`、`translation`、`input`、`updates`、`about`。

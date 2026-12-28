@@ -177,7 +177,7 @@ shinki-emu-headless ui --page patches --language ja --theme dark --output artifa
 shinki-emu-headless ui --page settings --settings-category library-roots --language en --output artifacts/ui/dark
 ```
 
-Supported pages are `library`, `cores`, `patches`, and `settings`; languages are `zh-CN` (also accepts `zh-cn`), `en`, and `ja`; themes are `dark` and `light`. Width and height accept `360..=8192` at fixed DPR 1. Manager's equivalent subcommand is `headless-ui`.
+Supported pages are `library`, `cores`, `tools`, `browser`, `patches`, `translation`, `filters`, `assembly`, and `settings`; languages are `zh-CN` (also accepts `zh-cn`), `en`, and `ja`; themes are `dark` and `light`. Width and height accept `360..=8192` at fixed DPR 1. Manager's equivalent subcommand is `headless-ui`.
 
 This mode renders the real `ManagerWindow` and `SlintManagerAdapter` offscreen through `MinimalSoftwareWindow` without creating an OS window or starting the library scanner, database, account, store, or network services. Default content uses self-authored synthetic strings with no commercial covers or screenshots. Pass display-only JSON via `--demo-data`, for example:
 
@@ -187,4 +187,4 @@ This mode renders the real `ManagerWindow` and `SlintManagerAdapter` offscreen t
 
 These strings are display-only; no directories are scanned and no external images are loaded. Outputs are `<page>-<language>.png`, matching hash sidecars, and a `.source.json` recording the renderer and data source. Use separate output directories for light and dark themes.
 
-`--settings-category` supports all eight settings categories: `appearance`, `system`, `library-roots`, `network`, `translation`, `input`, `updates`, and `about`.
+`--settings-category` supports the following values (`translation` redirects to Tools): `appearance`, `system`, `library-roots`, `network`, `translation`, `input`, `updates`, and `about`.

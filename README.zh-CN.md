@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.png">
-  <img src="docs/assets/readme-banner-light.png" alt="ShinkiEMU —— 跨平台视觉小说游戏库管理器与原生引擎核心">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/Project-Shinkirou/ShinkiEMU@41cbe4433f06900eb733bd38f4ee715c44c34f21/docs/assets/readme-banner-dark.png">
+  <img src="https://cdn.jsdelivr.net/gh/Project-Shinkirou/ShinkiEMU@41cbe4433f06900eb733bd38f4ee715c44c34f21/docs/assets/readme-banner-light.png" alt="ShinkiEMU —— 跨平台视觉小说游戏库管理器与原生引擎核心">
 </picture>
 
 # ShinkiEMU

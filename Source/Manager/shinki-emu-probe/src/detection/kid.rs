@@ -1,8 +1,27 @@
 use super::*;
 
 // AFS is shared by many engines. Require an archive manifest and the paired
-// script and texture directories, without reading or executing any member.
+// resource directories, without reading or executing any member.
 pub(super) fn recognize<T: DetectionTree>(
+    scan: &mut Scan<'_, T>,
+    root: &Path,
+    files: &[PathBuf],
+) -> DetectionResult<()> {
+    if let Some(script) = files.iter().find(|p| {
+        p.file_name()
+            .is_some_and(|s| s.eq_ignore_ascii_case("script.dat"))
+    }) {
+        scan.count_file()?;
+        if let Some(mut source) = scan.open(&root.join(script), 0)?
+            && sc3_matches(scan, &mut source)?
+        {
+            scan.matched("kid-sc3", "kid-sc3.lnk")?;
+        }
+    }
+    recognize_bip(scan, root, files)
+}
+
+pub(super) fn recognize_bip<T: DetectionTree>(
     scan: &mut Scan<'_, T>,
     root: &Path,
     files: &[PathBuf],
@@ -12,29 +31,10 @@ pub(super) fn recognize<T: DetectionTree>(
             .iter()
             .find(|p| p.file_name().is_some_and(|s| s.eq_ignore_ascii_case(name)))
     };
-    if let Some(script) = find("script.dat") {
-        scan.count_file()?;
-        if let Some(mut source) = scan.open(&root.join(script), 0)? {
-            if sc3_matches(scan, &mut source)? {
-                scan.matched("kid-sc3", "kid-sc3.lnk")?;
-            }
-        }
-    }
-    let Some(list) = find("file.dir") else {
+    let (Some(list), Some(script), Some(ui)) = (find("file.dir"), find("mac.afs"), find("etc.afs"))
+    else {
         return Ok(());
     };
-    let required = [
-        "mac.afs",
-        "etc.afs",
-        "bg.afs",
-        "chr.afs",
-        "ev.afs",
-        "se.afs",
-        "voice.afs",
-    ];
-    if !required.iter().all(|n| find(n).is_some()) || find("init.bin").is_none() {
-        return Ok(());
-    }
     scan.count_file()?;
     let Some(mut source) = scan.open(&root.join(list), 0)? else {
         return Ok(());
@@ -47,18 +47,54 @@ pub(super) fn recognize<T: DetectionTree>(
     let Ok(text) = std::str::from_utf8(&bytes) else {
         return Ok(());
     };
-    if !required
-        .iter()
-        .all(|n| text.lines().any(|row| row.eq_ignore_ascii_case(n)))
+    let text = text.trim_start_matches('\u{feff}');
+    let declares = |name: &str| {
+        text.lines()
+            .any(|row| row.trim().eq_ignore_ascii_case(name))
+    };
+    // Editions differ in which banks they ship. Never open arbitrary manifest paths.
+    let graphics = ["bg.afs", "chr.afs", "ev.afs"];
+    if !declares("mac.afs")
+        || !declares("etc.afs")
+        || graphics.iter().filter(|name| declares(name)).count() < 2
+        || graphics
+            .into_iter()
+            .chain(["se.afs", "voice.afs"])
+            .any(|n| declares(n) && find(n).is_none())
     {
         return Ok(());
     }
-    for (name, suffix) in [("mac.afs", b".bip"), ("etc.afs", b".t2p")] {
-        scan.count_file()?;
-        let Some(mut archive) = scan.open(&root.join(find(name).unwrap()), 0)? else {
+    scan.count_file()?;
+    let Some(mut etc) = scan.open(&root.join(ui), 0)? else {
+        return Ok(());
+    };
+    if !archive_matches(scan, &mut etc, &[b".t2p", b".bip"])? {
+        return Ok(());
+    }
+    scan.count_file()?;
+    let Some(mut mac) = scan.open(&root.join(script), 0)? else {
+        return Ok(());
+    };
+    if mac.length != 0 {
+        if !archive_matches(scan, &mut mac, &[b".bip"])? {
             return Ok(());
-        };
-        if !archive_matches(scan, &mut archive, suffix)? {
+        }
+    } else {
+        // Empty script placeholders require two independent graphics banks.
+        let mut matched = 0;
+        for name in graphics.into_iter().filter(|name| declares(name)) {
+            scan.count_file()?;
+            if let Some(path) = find(name)
+                && let Some(mut bank) = scan.open(&root.join(path), 0)?
+                && archive_matches(scan, &mut bank, &[b".bip"])?
+            {
+                matched += 1;
+                if matched == 2 {
+                    break;
+                }
+            }
+        }
+        if matched < 2 {
             return Ok(());
         }
     }
@@ -110,7 +146,7 @@ fn sc3_matches<T: DetectionTree>(
 fn archive_matches<T: DetectionTree>(
     scan: &mut Scan<'_, T>,
     source: &mut Source,
-    suffix: &[u8],
+    suffixes: &[&[u8]],
 ) -> DetectionResult<bool> {
     if source.length < 24 {
         return Ok(false);
@@ -156,9 +192,19 @@ fn archive_matches<T: DetectionTree>(
         }
         previous = start + length;
     }
-    let first = scan.bytes(source, names, 32)?;
-    let stem = first.split(|b| *b == 0).next().unwrap();
-    Ok(stem.len() > suffix.len() && stem.to_ascii_lowercase().ends_with(suffix))
+    // UI archives may start with fonts. Ignore names on reserved empty slots.
+    let prefix = scan.bytes(source, names, (48 * count.min(16)) as usize)?;
+    Ok(prefix
+        .chunks_exact(48)
+        .zip(index.chunks_exact(8))
+        .any(|(entry, row)| {
+            let name = entry[..32].split(|b| *b == 0).next().unwrap();
+            word(&row[4..]) != 0
+                && suffixes.iter().any(|suffix| {
+                    name.len() > suffix.len()
+                        && name[name.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+                })
+        }))
 }
 
 #[cfg(test)]
@@ -201,6 +247,50 @@ mod tests {
         assert!(detected(&data));
         data[65] = b'X';
         assert!(!detected(&data));
+    }
+
+    #[test]
+    fn kid_banks_share_rules_across_layouts() {
+        for layout in ["", "File", "file", "USRDIR", "PSP_GAME/USRDIR"] {
+            let root = tempfile::tempdir().unwrap();
+            let dir = root.path().join(layout);
+            fs::create_dir_all(&dir).unwrap();
+            let detected = || {
+                detect_game_directory(root.path(), &NativeCancellation::new(1))
+                    .unwrap()
+                    .iter()
+                    .any(|hit| hit.family_id == "kid-bip")
+            };
+            fs::write(
+                dir.join("file.dir"),
+                "\u{feff} MAC.AFS \nEtc.afs\nbg.afs\nev.afs\n",
+            )
+            .unwrap();
+            fs::write(dir.join("mac.afs"), []).unwrap();
+            fs::write(dir.join("bg.afs"), fixture(b"scene.BIP")).unwrap();
+            fs::write(dir.join("ev.afs"), fixture(b"event.bip")).unwrap();
+            let mut ui = vec![0; 144];
+            ui[..4].copy_from_slice(b"AFS\0");
+            for (i, v) in [2u32, 32, 8, 40, 8, 48, 96].into_iter().enumerate() {
+                ui[4 + i * 4..8 + i * 4].copy_from_slice(&v.to_le_bytes());
+            }
+            ui[48..56].copy_from_slice(b"font.fop");
+            ui[96..104].copy_from_slice(b"menu.BIP");
+            fs::write(dir.join("etc.afs"), &ui).unwrap();
+            assert!(detected(), "{layout}");
+            fs::write(dir.join("init.bin"), b"nonempty").unwrap();
+            assert!(detected());
+            fs::write(dir.join("mac.afs"), b"broken").unwrap();
+            assert!(!detected());
+            fs::write(dir.join("mac.afs"), []).unwrap();
+            fs::write(dir.join("ev.afs"), fixture(b"wrong.adx")).unwrap();
+            assert!(!detected());
+            fs::write(dir.join("mac.afs"), fixture(b"start.bip")).unwrap();
+            assert!(detected());
+            ui[101..104].copy_from_slice(b"adx");
+            fs::write(dir.join("etc.afs"), ui).unwrap();
+            assert!(!detected());
+        }
     }
 
     #[test]

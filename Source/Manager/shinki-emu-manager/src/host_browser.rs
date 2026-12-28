@@ -1,0 +1,921 @@
+//! Standalone resource explorer. All filesystem access runs on a per-game worker.
+use super::{ManagerController, Wiring};
+use crate::{
+    browser::{Entry, Format},
+    browser_export::{AudioPreview, Conflict, pick_output},
+};
+use shinki_emu_manager_ui_slint::{Browser, BrowserRow, tr};
+use slint::{
+    ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, Rgba8Pixel,
+    SharedPixelBuffer,
+};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashMap},
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+};
+
+#[path = "host_browser_worker.rs"]
+mod worker;
+use worker::{Content, Event, Job, best};
+
+#[derive(Default)]
+struct Index {
+    files: Vec<Entry>,
+    folders: BTreeSet<String>,
+}
+impl Index {
+    fn new(files: Vec<Entry>) -> Self {
+        let mut folders = BTreeSet::new();
+        for f in &files {
+            let mut path = f.path.as_str();
+            while let Some((dir, _)) = path.rsplit_once('/') {
+                if !folders.insert(dir.to_owned()) {
+                    break;
+                }
+                path = dir;
+            }
+        }
+        Self { files, folders }
+    }
+}
+
+fn display(path: &str) -> &str {
+    match path {
+        "" => tr!("根目录"),
+        "logical" => tr!("逻辑文件系统"),
+        "archive" => tr!("原始封包"),
+        _ => path.rsplit('/').next().unwrap_or(path),
+    }
+}
+
+fn size(n: u64) -> String {
+    match n {
+        0..1024 => format!("{n} B"),
+        1024..1048576 => format!("{:.1} KiB", n as f64 / 1024.0),
+        _ => format!("{:.1} MiB", n as f64 / 1048576.0),
+    }
+}
+
+fn open_failure(message: &str) -> String {
+    if matches!(message, "SHINKI_EMU_VFS_UNSUPPORTED" | "SHINKI_EMU_VFS_ABI") {
+        return format!("{} · VFS v1 {}", tr!("文件浏览"), tr!("不可用"));
+    }
+    let detail = shinki_emu_manager_ui_slint::describe_error(message);
+    format!("{} · {}", tr!("无法打开资源"), detail.title)
+}
+
+fn folder(path: &str) -> BrowserRow {
+    BrowserRow {
+        name: display(path).into(),
+        path: path.into(),
+        folder: true,
+        ..Default::default()
+    }
+}
+
+fn kind(entry: &Entry) -> &str {
+    match best(entry) {
+        Format::Png => "PNG",
+        Format::Wav => "WAV",
+        Format::Utf8 => "UTF-8",
+        Format::Raw => display(&entry.path)
+            .rsplit_once('.')
+            .map_or("", |(_, ext)| ext),
+    }
+}
+
+type Paths = Vec<(String, Option<usize>)>;
+
+#[derive(Default)]
+struct Listing {
+    directory: String,
+    search: String,
+    recursive: bool,
+    sort: String,
+    reverse: bool,
+}
+
+#[derive(Default)]
+struct Rows {
+    index: Arc<Index>,
+    paths: Paths,
+    selection: RefCell<BTreeSet<usize>>,
+    notify: ModelNotify,
+    thumbnails: RefCell<HashMap<u64, Image>>,
+    recursive: bool,
+}
+impl Rows {
+    fn file(&self, i: usize) -> Option<&Entry> {
+        self.index.files.get(self.paths.get(i)?.1?)
+    }
+}
+
+impl Listing {
+    fn paths(&self, index: &Index) -> Paths {
+        let prefix = prefix(&self.directory);
+        let query = self.search.to_lowercase();
+        let recursive = self.recursive && !query.is_empty();
+        let matches = |path: &str| {
+            path.strip_prefix(&prefix).is_some_and(|p| {
+                (recursive || !p.contains('/'))
+                    && (query.is_empty() || display(p).to_lowercase().contains(&query))
+            })
+        };
+        let mut paths: Vec<_> = index
+            .folders
+            .iter()
+            .filter(|path| matches(path))
+            .map(|path| (path.clone(), None))
+            .collect();
+        paths.extend(
+            index
+                .files
+                .iter()
+                .enumerate()
+                .filter(|(_, file)| matches(&file.path))
+                .map(|(i, file)| (file.path.clone(), Some(i))),
+        );
+        paths.sort_unstable_by(|(a, x), (b, y)| {
+            x.is_some().cmp(&y.is_some()).then_with(|| {
+                let order = match (*x, *y, self.sort.as_str()) {
+                    (Some(i), Some(j), "size") => index.files[i].size.cmp(&index.files[j].size),
+                    (Some(i), Some(j), "kind") => kind(&index.files[i]).cmp(kind(&index.files[j])),
+                    _ => std::cmp::Ordering::Equal,
+                }
+                .then_with(|| a.cmp(b));
+                if self.reverse { order.reverse() } else { order }
+            })
+        });
+        paths
+    }
+}
+impl Model for Rows {
+    type Data = BrowserRow;
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
+    }
+    fn row_count(&self) -> usize {
+        self.paths.len()
+    }
+    fn row_data(&self, i: usize) -> Option<BrowserRow> {
+        let (path, _) = self.paths.get(i)?;
+        let mut row = if let Some(entry) = self.file(i) {
+            BrowserRow {
+                path: path.as_str().into(),
+                name: display(path).into(),
+                size: size(entry.size).into(),
+                kind: kind(entry).into(),
+                thumb: self
+                    .thumbnails
+                    .borrow()
+                    .get(&entry.id)
+                    .cloned()
+                    .unwrap_or_default(),
+                ..Default::default()
+            }
+        } else {
+            folder(path)
+        };
+        if self.recursive {
+            row.name = path.as_str().into();
+        }
+        row.selected = self.selection.borrow().contains(&i);
+        Some(row)
+    }
+}
+
+fn prefix(path: &str) -> String {
+    if path.is_empty() {
+        String::new()
+    } else {
+        format!("{path}/")
+    }
+}
+
+struct Worker {
+    jobs: mpsc::Sender<Job>,
+    events: mpsc::Receiver<Event>,
+    stop: Arc<AtomicBool>,
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+struct Explorer {
+    worker: Option<Worker>,
+    preview: Arc<AtomicBool>,
+    export: Arc<AtomicBool>,
+    thumbnails: Arc<AtomicBool>,
+    pending: HashMap<u64, usize>,
+    rows: Rc<Rows>,
+    back: Vec<String>,
+    forward: Vec<String>,
+    anchor: usize,
+    reverse: bool,
+    sort: String,
+    audio: Option<AudioPreview>,
+    wav: Option<Vec<u8>>,
+    playing: Option<mpsc::Receiver<Result<AudioPreview, String>>>,
+    text: String,
+}
+
+impl Drop for Explorer {
+    fn drop(&mut self) {
+        for flag in [&self.preview, &self.export, &self.thumbnails] {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn image(pixels: image::RgbaImage) -> Image {
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        pixels.as_raw(),
+        pixels.width(),
+        pixels.height(),
+    ))
+}
+
+impl Explorer {
+    fn reset(&mut self, b: &Browser) {
+        *self = Self::default();
+        b.set_rows(ModelRc::default());
+        b.set_tree(ModelRc::default());
+        b.set_crumbs(ModelRc::default());
+        b.set_previous(false);
+        b.set_next(false);
+        b.set_multi(false);
+        b.set_conflict(0);
+        b.set_path("".into());
+        b.set_query("".into());
+        b.set_pane("".into());
+        b.set_status("".into());
+        b.set_exporting(false);
+        b.set_busy(false);
+        b.set_title("".into());
+        self.clear(b);
+    }
+    fn open<C: ManagerController>(&mut self, b: &Browser, w: &Wiring<C>) {
+        self.reset(b);
+        let id = b.get_game_id();
+        if id.is_empty() {
+            b.set_pane("games".into());
+            return;
+        }
+        let Some(game) = b.get_games().iter().find(|game| game.path == id) else {
+            b.set_game_id("".into());
+            b.set_pane("games".into());
+            return;
+        };
+        b.set_title(game.name);
+        let source = match w.controller.borrow().browser_source(&id) {
+            Ok(source) => source,
+            Err(e) => {
+                b.set_status(open_failure(&e).into());
+                return;
+            }
+        };
+        let (tx, jobs) = mpsc::channel();
+        let (out, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        match std::thread::Builder::new()
+            .name("resource-browser".into())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || worker::run(source, jobs, out, stopped))
+        {
+            Ok(_) => {
+                self.worker = Some(Worker {
+                    jobs: tx,
+                    events: rx,
+                    stop,
+                });
+                b.set_busy(true);
+                b.set_status(tr!("正在读取资源目录…").into());
+            }
+            Err(e) => b.set_status(e.to_string().into()),
+        }
+    }
+    fn clear(&mut self, b: &Browser) {
+        self.rows.selection.borrow_mut().clear();
+        self.rows.notify.reset();
+        b.set_selected(0);
+        b.set_current(-1);
+        b.set_filename("".into());
+        b.set_metadata("".into());
+        self.clear_preview(b);
+    }
+    fn clear_preview(&mut self, b: &Browser) {
+        self.preview.store(true, Ordering::Relaxed);
+        self.audio = None;
+        self.playing = None;
+        self.wav = None;
+        self.text.clear();
+        b.set_content("".into());
+        b.set_picture(Image::default());
+        b.set_audio(false);
+        b.set_page(0);
+        b.set_more(false);
+        b.set_find("".into());
+        if !b.get_exporting() && !b.get_busy() {
+            b.set_status("".into());
+        }
+    }
+    fn refresh(&mut self, b: &Browser) {
+        self.clear(b);
+        self.anchor = 0;
+        b.set_multi(false);
+        self.thumbnails.store(true, Ordering::Relaxed);
+        self.thumbnails = Arc::default();
+        self.pending.clear();
+        let path = b.get_path();
+        let index = self.rows.index.clone();
+        self.rows = Rc::new(Rows {
+            index,
+            ..Default::default()
+        });
+        b.set_rows(ModelRc::from(self.rows.clone()));
+        if let Some(worker) = &self.worker {
+            let listing = Listing {
+                directory: path.to_string(),
+                search: b.get_query().to_string(),
+                recursive: b.get_recursive(),
+                sort: self.sort.clone(),
+                reverse: self.reverse,
+            };
+            let _ = worker
+                .jobs
+                .send(Job::List(listing, self.thumbnails.clone()));
+            if !b.get_exporting() {
+                b.set_status(tr!("正在读取…").into());
+            }
+        }
+        let mut crumbs = vec![folder("")];
+        if !path.is_empty() {
+            crumbs.extend(path.match_indices('/').map(|(i, _)| folder(&path[..i])));
+            crumbs.push(folder(&path));
+        }
+        b.set_crumbs(ModelRc::from(crumbs.as_slice()));
+        b.set_previous(!self.back.is_empty());
+        b.set_next(!self.forward.is_empty());
+    }
+    fn go(&mut self, b: &Browser, path: &str, record: bool) {
+        let path = path.trim_matches('/');
+        if !path.is_empty() && !self.rows.index.folders.contains(path) {
+            b.set_status(tr!("目录不存在").into());
+            return;
+        }
+        if record && path != b.get_path().as_str() {
+            self.back.push(b.get_path().to_string());
+            self.forward.clear();
+        }
+        b.set_query("".into());
+        b.set_path(path.into());
+        self.refresh(b);
+    }
+    fn choose(&mut self, b: &Browser, i: usize, ctrl: bool, shift: bool) {
+        self.clear_preview(b);
+        let Some((path, _)) = self.rows.paths.get(i) else {
+            return;
+        };
+        let mut selected = self.rows.selection.borrow_mut();
+        let previous = selected.first().copied();
+        let redraw = shift || (!ctrl && selected.len() > 1);
+        if !ctrl {
+            selected.clear();
+        }
+        if shift {
+            selected.extend(self.anchor.min(i)..=self.anchor.max(i).min(self.rows.row_count() - 1));
+        } else {
+            self.anchor = i;
+            if !selected.insert(i) {
+                selected.remove(&i);
+            }
+        }
+        b.set_selected(selected.len() as i32);
+        let active = selected.contains(&i);
+        drop(selected);
+        if redraw {
+            self.rows.notify.reset();
+        } else {
+            if !ctrl
+                && let Some(old) = previous
+                && old != i
+            {
+                self.rows.notify.row_changed(old);
+            }
+            self.rows.notify.row_changed(i);
+        }
+        b.set_current(if active { i as i32 } else { -1 });
+        b.set_filename(if active {
+            display(path).into()
+        } else {
+            "".into()
+        });
+        b.set_metadata(if active {
+            path.as_str().into()
+        } else {
+            "".into()
+        });
+        if active && let Some(entry) = self.rows.file(i) {
+            b.set_metadata(format!("{} · {}\n{}", kind(entry), size(entry.size), path).into());
+            self.preview(b, 0);
+        }
+    }
+    fn preview(&mut self, b: &Browser, page: usize) {
+        if let Some(entry) = self.rows.file(b.get_current() as usize)
+            && let Some(worker) = &self.worker
+        {
+            self.preview.store(true, Ordering::Relaxed);
+            self.preview = Arc::default();
+            b.set_page(page as i32);
+            if !b.get_exporting() {
+                b.set_status(tr!("正在读取…").into());
+            }
+            let _ = worker
+                .jobs
+                .send(Job::Preview(entry.clone(), page, self.preview.clone()));
+        }
+    }
+    fn visible(&mut self, first: usize, len: usize) {
+        let Some(worker) = &self.worker else {
+            return;
+        };
+        for i in first..(first + len).min(self.rows.row_count()) {
+            let Some(file) = self.rows.file(i) else {
+                continue;
+            };
+            if best(file) != Format::Png
+                && !matches!(
+                    kind(file).to_ascii_lowercase().as_str(),
+                    "jpg" | "jpeg" | "png" | "bmp" | "webp"
+                )
+            {
+                continue;
+            }
+            if self.pending.len() >= 4 {
+                break;
+            }
+            if !self.rows.thumbnails.borrow().contains_key(&file.id)
+                && !self.pending.contains_key(&file.id)
+            {
+                self.pending.insert(file.id, i);
+                let _ = worker
+                    .jobs
+                    .send(Job::Thumbnail(file.clone(), self.thumbnails.clone()));
+            }
+        }
+    }
+    fn sound(&mut self, b: &Browser, action: &str, value: f32) {
+        if action == "volume" {
+            b.set_gain(value);
+        }
+        if let Some(player) = &self.audio {
+            match action {
+                "seek" => player.seek(value),
+                "volume" => player.volume(value),
+                _ => {
+                    if player.position() >= player.duration() {
+                        player.seek(0.0);
+                    }
+                    b.set_paused(!b.get_paused());
+                    player.pause(b.get_paused());
+                }
+            }
+        } else if action == "toggle"
+            && let Some(wav) = self.wav.take()
+        {
+            let (sender, receiver) = mpsc::channel();
+            self.playing = Some(receiver);
+            std::thread::spawn(move || {
+                let _ = sender.send(AudioPreview::play(wav));
+            });
+        }
+    }
+    fn poll(&mut self, b: &Browser) {
+        if let Some(rx) = &self.playing
+            && let Ok(result) = rx.try_recv()
+        {
+            self.playing = None;
+            match result {
+                Ok(player) => {
+                    player.volume(b.get_gain());
+                    b.set_paused(false);
+                    b.set_duration(player.duration());
+                    self.audio = Some(player);
+                }
+                Err(e) => b.set_status(e.into()),
+            }
+        }
+        if let Some(player) = &self.audio {
+            b.set_position(player.position());
+            if player.position() >= player.duration() {
+                b.set_paused(true);
+            }
+        }
+        while let Some(worker) = &self.worker {
+            let event = match worker.events.try_recv() {
+                Ok(e) => e,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(_) => {
+                    self.worker = None;
+                    b.set_busy(false);
+                    b.set_exporting(false);
+                    if b.get_status().is_empty() {
+                        b.set_status(tr!("无法打开资源").into());
+                    }
+                    break;
+                }
+            };
+            match event {
+                Event::Rows(cancel, paths, recursive) => {
+                    if cancel.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    self.rows = Rc::new(Rows {
+                        index: self.rows.index.clone(),
+                        paths,
+                        recursive,
+                        ..Default::default()
+                    });
+                    b.set_rows(ModelRc::from(self.rows.clone()));
+                    if !b.get_exporting() {
+                        b.set_status("".into());
+                    }
+                }
+                Event::Index(index) => {
+                    let mut tree = vec![folder("")];
+                    tree.extend(index.folders.iter().map(|dir| {
+                        let mut row = folder(dir);
+                        row.depth = dir.matches('/').count() as i32 + 1;
+                        row
+                    }));
+                    b.set_tree(ModelRc::from(tree.as_slice()));
+                    self.rows = Rc::new(Rows {
+                        index,
+                        ..Default::default()
+                    });
+                    b.set_busy(false);
+                    self.refresh(b);
+                }
+                Event::Error(e) => {
+                    b.set_busy(false);
+                    b.set_status(open_failure(&e).into());
+                }
+                Event::Progress(s) => b.set_status(s.into()),
+                Event::Done(s) => {
+                    b.set_exporting(false);
+                    b.set_status(s.into());
+                }
+                Event::Thumbnail(id, pixels) => {
+                    let Some(row) = self.pending.remove(&id) else {
+                        continue;
+                    };
+                    let mut cache = self.rows.thumbnails.borrow_mut();
+                    if cache.len() >= 128 {
+                        cache.clear();
+                    }
+                    cache.insert(id, pixels.map(image).unwrap_or_default());
+                    drop(cache);
+                    self.rows.notify.row_changed(row);
+                }
+                Event::Preview(cancel, result) => {
+                    if cancel.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    if !b.get_exporting() {
+                        b.set_status("".into());
+                    }
+                    match result {
+                        Ok(Content::Bitmap(pixels)) => {
+                            b.set_metadata(
+                                format!(
+                                    "{} × {} · {}",
+                                    pixels.width(),
+                                    pixels.height(),
+                                    b.get_metadata()
+                                )
+                                .into(),
+                            );
+                            b.set_picture(image(pixels));
+                        }
+                        Ok(Content::Audio(wav)) => {
+                            self.wav = Some(wav);
+                            b.set_audio(true);
+                            b.set_paused(true);
+                            b.set_position(0.);
+                            b.set_duration(0.);
+                        }
+                        Ok(Content::Text(text, more)) => {
+                            self.text = text;
+                            b.set_content(self.text.as_str().into());
+                            b.set_more(more);
+                        }
+                        Err(e) => b.set_status(e.into()),
+                    }
+                }
+            }
+        }
+    }
+    fn action(&mut self, b: &Browser, action: &str) {
+        match action {
+            "forward" => {
+                if let Some(path) = self.forward.pop() {
+                    self.back.push(b.get_path().to_string());
+                    self.go(b, &path, false);
+                }
+            }
+            "back" => {
+                if let Some(path) = self.back.pop() {
+                    self.forward.push(b.get_path().to_string());
+                    self.go(b, &path, false);
+                }
+            }
+            "up" => self.go(
+                b,
+                b.get_path().rsplit_once('/').map_or("", |pair| pair.0),
+                true,
+            ),
+            "search" => self.refresh(b),
+            "clear" => {
+                self.clear(b);
+                b.set_multi(false);
+            }
+            "all" => {
+                if self.rows.selection.borrow().len() == self.rows.row_count() {
+                    self.clear(b);
+                    b.set_multi(false);
+                } else {
+                    self.rows
+                        .selection
+                        .borrow_mut()
+                        .extend(0..self.rows.row_count());
+                    self.rows.notify.reset();
+                    b.set_selected(self.rows.row_count() as i32);
+                    b.set_multi(true);
+                }
+            }
+            "enter" => {
+                if let Some((path, file)) = self.rows.paths.get(b.get_current() as usize) {
+                    if file.is_none() {
+                        self.go(b, &path.clone(), true);
+                    } else {
+                        b.set_pane("preview".into());
+                    }
+                }
+            }
+            "prev-page" => self.preview(b, b.get_page().saturating_sub(1).max(0) as usize),
+            "next-page" => self.preview(b, b.get_page() as usize + 1),
+            "name" | "size" | "kind" => {
+                self.reverse = self.sort == action && !self.reverse;
+                self.sort = action.to_owned();
+                self.refresh(b);
+            }
+            "cancel" => {
+                if b.get_busy() {
+                    self.reset(b);
+                    b.set_pane("games".into());
+                } else {
+                    self.export.store(true, Ordering::Relaxed);
+                }
+            }
+            "find" => {
+                let query = b.get_find();
+                if query.is_empty() {
+                    b.set_content(self.text.as_str().into());
+                } else {
+                    let lines = self
+                        .text
+                        .lines()
+                        .filter(|line| line.contains(query.as_str()))
+                        .collect::<Vec<_>>();
+                    b.set_content(if lines.is_empty() {
+                        tr!("未找到文本").into()
+                    } else {
+                        lines.join("\n").into()
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    fn export(&mut self, b: &Browser, output: PathBuf, convert: bool) {
+        if b.get_exporting() || b.get_selected() == 0 {
+            return;
+        }
+        let Some(worker) = &self.worker else {
+            return;
+        };
+        let conflict = match b.get_conflict() {
+            1 => Conflict::Skip,
+            2 => Conflict::Overwrite,
+            _ => Conflict::Rename,
+        };
+        self.export = Arc::default();
+        let selection = self
+            .rows
+            .selection
+            .borrow()
+            .iter()
+            .map(|&i| self.rows.paths[i].0.clone())
+            .collect();
+        if worker
+            .jobs
+            .send(Job::Export {
+                output,
+                prefix: prefix(&b.get_path()),
+                selection,
+                convert,
+                conflict,
+                cancel: self.export.clone(),
+            })
+            .is_ok()
+        {
+            b.set_exporting(true);
+            b.set_status(tr!("正在导出…").into());
+        }
+    }
+}
+
+pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>) {
+    let Some(window) = wiring.window.upgrade() else {
+        return;
+    };
+    let browser = window.global::<Browser>();
+    browser.set_available(true);
+    let state = Rc::new(RefCell::new(Explorer::default()));
+    macro_rules! bind{
+        ($callback:ident, |$view:ident,$explorer:ident,$w:ident $(,$arg:ident)*|$body:expr)=>{
+            {
+                let state=state.clone();
+                let $w=wiring.clone();
+                browser.$callback(move|$($arg),*|{
+                    let Some(window)=$w.window.upgrade() else{return;};
+                    let $view=&window.global::<Browser>();
+                    let $explorer=&mut *state.borrow_mut();
+                    $body
+                });
+            }
+        };
+    }
+    bind!(on_start, |b, s, w| {
+        let games = w
+            .controller
+            .borrow()
+            .browser_games()
+            .into_iter()
+            .map(|(id, title)| BrowserRow {
+                name: title.into(),
+                path: id.into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        b.set_games(ModelRc::from(games.as_slice()));
+        s.open(b, &w);
+    });
+    bind!(on_close, |b, s, w| s.reset(b));
+    bind!(on_poll, |b, s, w| s.poll(b));
+    bind!(on_go, |b, s, w, path| s.go(b, &path, true));
+    bind!(on_choose, |b, s, w, i, ctrl, shift| s
+        .choose(b, i as usize, ctrl, shift));
+    bind!(on_visible_rows, |_b, s, w, i, count| s
+        .visible(i as usize, count as usize));
+    bind!(on_sound, |b, s, w, action, value| s
+        .sound(b, &action, value));
+    bind!(on_action, |b, s, w, action| {
+        if action == "open" || action == "refresh" {
+            s.open(b, &w);
+        } else {
+            s.action(b, &action);
+        }
+    });
+    let weak = wiring.window.clone();
+    browser.on_export_files(move |convert| {
+        let weak = weak.clone();
+        let state = state.clone();
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let id = window.global::<Browser>().get_game_id();
+        pick_output(Box::new(move |result| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let b = window.global::<Browser>();
+            if b.get_game_id() != id {
+                return;
+            }
+            match result {
+                Ok(output) => state.borrow_mut().export(&b, output, convert),
+                Err(e) => b.set_status(e.into()),
+            }
+        }));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_browser_cancels_jobs_and_disconnects_the_worker() {
+        let (jobs, rx) = mpsc::channel();
+        let (tx, events) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut explorer = Explorer::default();
+        explorer.worker = Some(Worker {
+            jobs,
+            events,
+            stop: stop.clone(),
+        });
+        let flags = [
+            stop,
+            explorer.preview.clone(),
+            explorer.export.clone(),
+            explorer.thumbnails.clone(),
+        ];
+        drop(explorer);
+        assert!(flags.iter().all(|flag| flag.load(Ordering::Relaxed)));
+        assert!(matches!(
+            rx.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert!(tx.send(Event::Done(String::new())).is_err());
+    }
+    fn listing(
+        index: Arc<Index>,
+        directory: &str,
+        search: &str,
+        recursive: bool,
+        sort: &str,
+        reverse: bool,
+    ) -> Rows {
+        let request = Listing {
+            directory: directory.to_owned(),
+            search: search.to_owned(),
+            recursive,
+            sort: sort.to_owned(),
+            reverse,
+        };
+        Rows {
+            paths: request.paths(&index),
+            index,
+            recursive,
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn direct_and_recursive_views_share_the_same_entries() {
+        let index = Arc::new(Index::new(vec![
+            Entry {
+                id: 2,
+                path: "logical/bg/a.png".into(),
+                size: 11,
+                formats: vec![Format::Png],
+            },
+            Entry {
+                id: 1,
+                path: "archive/bg/a.png".into(),
+                size: 11,
+                formats: vec![],
+            },
+        ]));
+        let root = listing(index.clone(), "", "", true, "name", false);
+        assert_eq!(root.row_count(), 2);
+        assert!(root.row_data(0).unwrap().folder);
+        let recursive = listing(index.clone(), "logical", "PNG", true, "name", false);
+        assert_eq!(recursive.row_count(), 1);
+        assert_eq!(recursive.file(0).unwrap().id, 2);
+        assert_eq!(
+            listing(index, "logical", "PNG", false, "size", false).row_count(),
+            0
+        );
+    }
+    #[test]
+    fn large_directory_sorts_without_materializing_ui_objects() {
+        let index = Arc::new(Index::new(
+            (0..100_000)
+                .map(|i| Entry {
+                    id: i,
+                    path: format!("logical/voice/{i:05}.pcm"),
+                    size: i,
+                    formats: vec![],
+                })
+                .collect(),
+        ));
+        let rows = listing(index, "logical/voice", "", false, "size", true);
+        assert_eq!(rows.row_count(), 100_000);
+        assert_eq!(rows.file(0).unwrap().id, 99_999);
+        assert_eq!(rows.file(99_999).unwrap().id, 0);
+        assert!(rows.thumbnails.borrow().is_empty());
+    }
+}

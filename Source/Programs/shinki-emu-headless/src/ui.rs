@@ -22,7 +22,12 @@ use std::{
 pub enum Page {
     Library,
     Cores,
+    Tools,
     Patches,
+    Translation,
+    Assembly,
+    Filters,
+    Browser,
     Settings,
 }
 impl Page {
@@ -30,7 +35,12 @@ impl Page {
         match self {
             Self::Library => "library",
             Self::Cores => "cores",
+            Self::Tools => "tools",
             Self::Patches => "patches",
+            Self::Translation => "translation",
+            Self::Assembly => "assembly",
+            Self::Filters => "filters",
+            Self::Browser => "browser",
             Self::Settings => "settings",
         }
     }
@@ -444,10 +454,18 @@ pub fn run(args: Arguments) -> Result<crate::capture::Capture> {
     model.cores.update_all_count = data.update_all_count;
     // Online core catalog preview; independent of Manager build features.
     model.cores.online_downloads = true;
+    // Preview the desktop tools without opening a native core or any files.
     adapter
         .window()
-        .global::<ui::App>()
-        .set_page(args.page.ui_page().into());
+        .global::<ui::Assembly>()
+        .set_available(true);
+    adapter.window().global::<ui::Browser>().set_available(true);
+    let route = if matches!(args.page, Page::Settings) && args.settings_category == "translation" {
+        "translation" // Preserve the legacy screenshot command and output filename.
+    } else {
+        args.page.ui_page()
+    };
+    adapter.window().global::<ui::App>().set_page(route.into());
     adapter
         .window()
         .global::<ui::App>()

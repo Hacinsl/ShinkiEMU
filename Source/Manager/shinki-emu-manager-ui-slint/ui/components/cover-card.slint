@@ -1,3 +1,4 @@
+import { Browser } from "../pages/browser.slint";
 import { MaterialPalette, MaterialText, MaterialTypography, Icon, IconButton, FilledIconButton, PopupMenu } from "@material";
 import { App, GameCard, Library, GameSettings, Patch, Session } from "../globals.slint";
 import { Icons } from "../icons.slint";
@@ -38,7 +39,7 @@ export component GameMenu {
         root.game-id = id;
         root.ready = can-launch;
         root.menu-x = max(8px, min(px, root.bound-width - 208px));
-        root.menu-y = max(8px, min(py, root.bound-height - 304px));
+        root.menu-y = max(8px, min(py, root.bound-height - 360px));
         if App.web { Library.hide-posters(); }
         menu.show();
     }
@@ -50,6 +51,7 @@ export component GameMenu {
             { icon: Icons.play-arrow, text: @tr("开始游戏"), enabled: root.ready },
             { icon: Icons.tune, text: @tr("游戏设置"), enabled: true },
             { icon: Icons.build, text: @tr("补丁"), enabled: true },
+            { icon: Icons.search, text: @tr("文件浏览"), enabled: Browser.available },
             { icon: Icons.folder-open, text: @tr("打开所在目录"), enabled: !App.android-about },
             { icon: Icons.delete, text: @tr("从资料库移除"), enabled: true },
         ];
@@ -62,8 +64,10 @@ export component GameMenu {
             } else if index == 2 {
                 GameNav.open-patch(root.game-id);
             } else if index == 3 {
-                Library.open-folder(root.game-id);
+                Browser.open(root.game-id);
             } else if index == 4 {
+                Library.open-folder(root.game-id);
+            } else if index == 5 {
                 if Library.selected-id == root.game-id {
                     Library.detail-open = false;
                 }

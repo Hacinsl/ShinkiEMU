@@ -30,6 +30,7 @@ impl<T: DetectionTree> Scan<'_, T> {
         files: &[PathBuf],
         has_state_directory: bool,
     ) -> DetectionResult<()> {
+        self.musica_dat(root, files)?;
         let layout = self
             .musica_receipt(root, files, has_state_directory)?
             .unwrap_or_default();
@@ -63,6 +64,51 @@ impl<T: DetectionTree> Scan<'_, T> {
             self.matched("musica", LAYOUT_EVIDENCE)?;
         }
         Ok(())
+    }
+
+    // ClearRave DAT archives share a NUL-terminated executable stem.
+    fn musica_dat(&mut self, root: &Path, files: &[PathBuf]) -> DetectionResult<()> {
+        let (Some(scr), Some(sys), Some(bg)) = (
+            root_file(files, "scr.dat"),
+            root_file(files, "sys.dat"),
+            root_file(files, "bg.dat"),
+        ) else {
+            return Ok(());
+        };
+        let mut id = None;
+        for path in [scr, sys, bg] {
+            let Some(mut file) = self.open(&root.join(path), 0)? else {
+                return Ok(());
+            };
+            let mut header = [0; 32];
+            if file.length < header.len() as u64 {
+                return Ok(());
+            }
+            self.read_at(&mut file, 0, &mut header)?;
+            let Some(end) = header.iter().position(|&b| b == 0) else {
+                return Ok(());
+            };
+            let name = &header[..end];
+            if name.is_empty()
+                || !name
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            {
+                return Ok(());
+            }
+            if let Some(expected) = &id {
+                if name != expected {
+                    return Ok(());
+                }
+            } else {
+                let exe = format!("{}.exe", String::from_utf8_lossy(name));
+                if root_file(files, &exe).is_none() {
+                    return Ok(());
+                }
+                id = Some(name.to_vec());
+            }
+        }
+        self.matched("musica", "musica.dat")
     }
 
     fn musica_path<'a>(

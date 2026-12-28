@@ -120,8 +120,8 @@ After subtracting system `safe-area-insets`, the main window switches between th
 | **Medium** | `usable-width < 840px \|\| usable-height < 480px` | Left `CompactRail` (80px wide) | Phone landscape, small tablet |
 | **Expanded** | `usable-width >= 840px && usable-height >= 480px` | Left expanded `NavigationRail` | Desktop, large tablet |
 
-- **5 top-level navigation pages** (`nav-pages`): `library` (Library), `patch` (Patches), `cores` (Cores), `filters` (Filters), and `settings` (Settings). Child pages (such as title details, game settings, `library-search`, and `store`) keep **Library** highlighted in the navigation chrome.
-- **8 settings categories** (`ui/pages/settings.slint`): `appearance` (Appearance), `system` (System), `library-roots` (Library folders), `network` (Network), `translation` (Live translation), `input` (Input), `updates` (Updates), and `about` (About, with subpages such as `about-credits`).
+- **4 top-level pages** (`nav-pages`) are `library`, `cores`, `tools` and `settings`. The `browser`, `patch`, `translation`, `filters` and `assembly` pages keep **Tools** selected.
+- **7 settings categories** (`ui/pages/settings.slint`): `appearance` (Appearance), `system` (System), `library-roots` (Library folders), `network` (Network), `input` (Input), `updates` (Updates), and `about` (About, with subpages such as `about-credits`).
 
 #### Simplified Chinese Source Language & Compile-Time `.po` Validation
 
@@ -138,7 +138,7 @@ After changing layouts, themes, or translations, render the real `ManagerWindow`
 
 ```sh
 cargo run --locked -p shinki-emu-manager -- headless-ui \
-  --page settings --settings-category translation --language zh-CN --theme dark --output .work/ui-shot
+  --page translation --language zh-CN --theme dark --output .work/ui-shot
 ```
 
 ---

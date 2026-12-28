@@ -63,14 +63,14 @@ shinki-emu-manager headless-ui --page <PAGE> --output <DIR> [オプション]
 
 | オプション | 選択値 / 範囲 | 既定値 | 説明 |
 |---|---|---|---|
-| `--page` | `library` \| `cores` \| `patches` \| `settings` | 必須 | 撮影対象ページ。 |
+| `--page` | `library` \| `cores` \| `tools` \| `browser` \| `patches` \| `translation` \| `filters` \| `assembly` \| `settings` | 必須 | 撮影対象ページ。 |
 | `--language` | `zh-CN` \| `zh-cn` \| `en` \| `ja` | `zh-CN` | UI 表示言語。 |
 | `--theme` | `dark` \| `light` | `dark` | ダークまたはライトテーマ。 |
 | `--width` | `360..=8192` | `1600` | 出力幅（ピクセル、DPR 1 固定）。 |
 | `--height` | `360..=8192` | `1000` | 出力高さ（ピクセル、DPR 1 固定）。 |
 | `--output <DIR>` | ディレクトリ | 必須 | `<page>-<language>.png`、`.json`、`.source.json` を出力。 |
 | `--demo-data <FILE>` | JSON ファイル | なし | 表示専用の自作デモデータ JSON。 |
-| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | `--page settings` 時に開く全 8 カテゴリのいずれか。 |
+| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | 設定カテゴリ。従来の `translation` はツールのリアルタイム翻訳を開きます。 |
 
 ### `patch`
 

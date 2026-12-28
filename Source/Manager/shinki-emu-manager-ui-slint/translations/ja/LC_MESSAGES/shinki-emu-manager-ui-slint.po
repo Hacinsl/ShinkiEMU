@@ -1584,8 +1584,8 @@ msgstr "同じリリースとエミュレーターの記録が複数あったた
 msgid "尚未配置翻译服务"
 msgstr "翻訳サービスが設定されていません"
 
-msgid "请在 设置→实时翻译 中填写并保存。"
-msgstr "「設定 → リアルタイム翻訳」で入力して保存してください。"
+msgid "请在 工具→实时翻译 中填写并保存。"
+msgstr "「ツール → リアルタイム翻訳」で入力して保存してください。"
 
 msgid "尚未允许联网"
 msgstr "ネットワーク接続が許可されていません"
@@ -3993,3 +3993,153 @@ msgstr "ベース"
 
 msgid "导出后需外部签名"
 msgstr "書き出し後に外部ツールで署名"
+
+msgid "工具"
+msgstr "ツール"
+
+msgid "文件浏览"
+msgstr "ファイルブラウザー"
+
+msgid "返回工具"
+msgstr "ツールに戻る"
+
+msgid "查看游戏封包，预览和导出资源"
+msgstr "ゲームのアーカイブを開き、素材をプレビュー・書き出し"
+
+msgid "选择游戏并应用文件补丁"
+msgstr "ゲームを選んでファイルパッチを適用"
+
+msgid "管理翻译服务和语言设置"
+msgstr "翻訳サービスと言語を設定"
+
+msgid "调整画面效果和滤镜顺序"
+msgstr "画面効果とフィルターの順序を調整"
+
+msgid "为 iOS 和 OpenHarmony 装配安装包"
+msgstr "iOS と OpenHarmony のパッケージを作成"
+
+msgid "预览"
+msgstr "プレビュー"
+
+msgid "播放"
+msgstr "再生"
+
+msgid "暂停"
+msgstr "一時停止"
+
+msgid "音量"
+msgstr "音量"
+
+msgid "查找文本"
+msgstr "テキストを検索"
+
+msgid "上一页"
+msgstr "前のページ"
+
+msgid "下一页"
+msgstr "次のページ"
+
+msgid "选择文件以预览"
+msgstr "プレビューするファイルを選択"
+
+msgid "取消选择"
+msgstr "選択解除"
+
+msgid "隐藏缩略图"
+msgstr "サムネイルを隠す"
+
+msgid "显示缩略图"
+msgstr "サムネイルを表示"
+
+msgid "搜索范围：含子目录"
+msgstr "サブフォルダーも検索"
+
+msgid "搜索范围：当前目录"
+msgstr "現在のフォルダーのみ検索"
+
+msgid "重名时自动重命名"
+msgstr "重複時に名前を変更"
+
+msgid "重名时跳过"
+msgstr "重複時にスキップ"
+
+msgid "重名时覆盖"
+msgstr "重複時に上書き"
+
+msgid "导出原文件"
+msgstr "元のファイルを出力"
+
+msgid "转换导出"
+msgstr "変換して出力"
+
+msgid "后退"
+msgstr "戻る"
+
+msgid "前进"
+msgstr "進む"
+
+msgid "上一级"
+msgstr "上の階層へ"
+
+msgid "路径"
+msgstr "パス"
+
+msgid "编辑路径"
+msgstr "パスを編集"
+
+msgid "搜索文件"
+msgstr "ファイルを検索"
+
+msgid "类型"
+msgstr "種類"
+
+msgid "大小"
+msgstr "サイズ"
+
+msgid "{0} 项，已选 {1} 项"
+msgstr "{0} 項目中 {1} 項目を選択"
+
+msgid "逻辑文件系统"
+msgstr "論理ファイル"
+
+msgid "原始封包"
+msgstr "アーカイブ"
+
+msgid "根目录"
+msgstr "ルート"
+
+msgid "正在读取资源目录…"
+msgstr "ファイルを読み込み中…"
+
+msgid "目录不存在"
+msgstr "フォルダーが見つかりません"
+
+msgid "无法打开资源"
+msgstr "リソースを開けません"
+
+msgid "导出完成"
+msgstr "出力完了"
+
+msgid "失败"
+msgstr "失敗"
+
+msgid "原格式"
+msgstr "元の形式"
+
+msgid "预览超出大小限制"
+msgstr "プレビューのサイズ上限を超えました"
+
+msgid "未找到文本"
+msgstr "テキストが見つかりません"
+
+msgid "正在导出…"
+msgstr "出力中…"
+
+msgid "正在读取…"
+msgstr "読み込み中…"
+
+msgid "网页版暂不支持文件浏览"
+msgstr "Web 版ではファイルを閲覧できません。"
+
+msgid "选择导出目录"
+msgstr "エクスポート先を選択"

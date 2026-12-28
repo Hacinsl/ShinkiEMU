@@ -120,8 +120,8 @@ flowchart TB
 | **Medium** | `usable-width < 840px \|\| usable-height < 480px` | 左侧紧凑 `CompactRail`（80px 宽） | 手机横屏、小平板 |
 | **Expanded** | `usable-width >= 840px && usable-height >= 480px` | 左侧展开式 `NavigationRail` | 桌面端、大平板 |
 
-- **5 个顶级导航页**（`nav-pages`）：`library`（游戏库）、`patch`（补丁）、`cores`（核心）、`filters`（滤镜）、`settings`（设置）。附属页面（如作品详情、游戏设置、搜索 `library-search`、商店 `store`）在导航栏中保持「游戏库」高亮。
-- **8 个设置分类**（`ui/pages/settings.slint`）：`appearance`（外观）、`system`（系统）、`library-roots`（库目录）、`network`（网络）、`translation`（实时翻译）、`input`（输入）、`updates`（更新）、`about`（关于，下挂 `about-credits` 等二级页）。
+- **4 个顶级导航页**（`nav-pages`）为 `library`、`cores`、`tools` 和 `settings`。浏览 `browser`、补丁 `patch`、翻译 `translation`、滤镜 `filters` 和装配 `assembly` 子页保持「工具」高亮。
+- **7 个设置分类**（`ui/pages/settings.slint`）：`appearance`（外观）、`system`（系统）、`library-roots`（库目录）、`network`（网络）、`input`（输入）、`updates`（更新）、`about`（关于，下挂 `about-credits` 等二级页）。
 
 #### 简体中文源语言与编译期 `.po` 校验
 
@@ -138,7 +138,7 @@ Manager 以**简体中文（`zh-CN`）作为唯一源语言**，Slint 中的 `@t
 
 ```sh
 cargo run --locked -p shinki-emu-manager -- headless-ui \
-  --page settings --settings-category translation --language zh-CN --theme dark --output .work/ui-shot
+  --page translation --language zh-CN --theme dark --output .work/ui-shot
 ```
 
 ---

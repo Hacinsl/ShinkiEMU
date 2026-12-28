@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "android")]
 pub mod android;
+#[cfg(target_os = "android")]
+pub(crate) mod android_export;
 #[cfg(any(target_os = "android", test))]
 mod android_diagnostics;
 #[cfg(any(target_os = "android", test))]

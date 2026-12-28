@@ -27,13 +27,12 @@ Running `shinki-emu-manager` on desktop without a subcommand opens the GUI; run 
 
 On first launch, Manager runs a skippable two-step setup (1. add library folders, plus optional All Files Access on Android; 2. choose theme and cover size). You can reopen it anytime under **Settings → About → Run first-time setup again**.
 
-Top-level navigation has **5 main pages** (adapting automatically between a bottom navigation bar, compact rail, and expanded sidebar depending on window width):
+Top-level navigation has **4 main pages** (adapting automatically between a bottom navigation bar, compact rail, and expanded sidebar depending on window width):
 
 1. **Library**: Browse, search, filter, and launch titles; add folders, open game discs, or launch store downloads.
-2. **Patches**: A 5-step wizard for applying reviewed online or local sandboxed Luau patches, or restoring in-place patches.
-3. **Cores**: Inspect, install, update, uninstall, and diagnose native engine cores, and edit global defaults.
-4. **Filters**: Build and tune the global GPU picture filter chain and switch presets.
-5. **Settings**: Organized into **8 categories**—**Appearance**, **System**, **Library folders**, **Network & metadata**, **Live translation**, **Input & controllers**, **Manager updates**, and **About**.
+2. **Cores**: Inspect, install, update, uninstall, and diagnose native engine cores, and edit global defaults.
+3. **Tools** includes **File browser**, **Patches**, **Live translation**, **Filters** and **Package assembly** where supported. Choose a game in **File browser**, or open it from the game’s menu to browse, preview and export resources supported by its core.
+4. **Settings**: Organized into **7 categories**—**Appearance**, **System**, **Library folders**, **Network & metadata**, **Input & controllers**, **Manager updates**, and **About**.
 
 ### Appearance & Interface Language
 
@@ -93,6 +92,12 @@ Select any title card to open its details panel (docked right on wide screens, o
   2. **Compatibility**: Shows the compatibility rating and notes matching your current platform, architecture, core, and release, along with **Manage releases…** and the one-click **Report compatibility** button.
   3. **History**: Lists local play sessions alongside a manual **Bangumi** sync card.
 - **Game settings** contains 3 sections: **Emulator & rendering** (switch core, apply metadata recommended settings in one click, internal render resolution, core-specific advanced parameters), **Keys** (per-game controller button override), and **Metadata** (link or change the VNDB work and specific release).
+
+### Browse and export game resources
+
+Choose a library game with a compatible core. Browsing works without launching the game. The logical view follows the core’s lookup rules and the archive view groups files by source. Select one view for bulk exports to avoid duplicates. Browsing is unavailable on the Web.
+
+Select a file to preview it. Long-press to select multiple files or choose a folder. Export saves the bytes read by the core. Conversion uses PNG, WAV or UTF-8 text where supported and keeps other files in their original format. Choose a destination outside the game folder. Name collisions default to automatic renaming. Cancelling keeps completed files.
 
 ---
 
@@ -176,7 +181,7 @@ Click **Download** in the Library header to open Store downloads. Sign-in creden
 
 ## Live AI Translation
 
-Playing an untranslated Japanese or English visual novel? Enable ShinkiEMU's built-in **Live translation** (**Settings → Live translation**) to translate dialogue, speaker names, and choices on the fly when running cores that support text replacement (such as `shinki.emu.musica` and other cores declaring `TextReplacement` / `AsyncTextReplacement`).
+Playing an untranslated Japanese or English visual novel? Enable ShinkiEMU's built-in **Live translation** (**Tools → Live translation**) to translate dialogue, speaker names, and choices on the fly when running cores that support text replacement (such as `shinki.emu.musica` and other cores declaring `TextReplacement` / `AsyncTextReplacement`).
 
 ### Supported Protocols & 11 Ready-to-Use Presets
 
@@ -191,7 +196,7 @@ Live translation uses a pure Large Language Model (LLM) HTTP architecture with *
 
 ### Set Up Live Translation in 3 Steps
 
-1. Open **Settings → Live translation**, click **Add provider**, and select a preset (editing is locked while a game is running—close the game first).
+1. Open **Tools → Live translation**, click **Add provider**, and select a preset (editing is locked while a game is running—close the game first).
 2. Enter your **API Key** (kept in the OS secret store, never written to plain-text config; local servers like Ollama or LM Studio still require a non-empty placeholder such as `ollama`), then click **Test connection** / **Fetch models** to select a model.
    - Security rule: remote URLs must use **HTTPS**; plaintext **HTTP** is allowed only for loopback addresses (`localhost`, `127.0.0.1`, `[::1]`).
 3. Tune options as desired and turn on **Enable live translation** at the top of the page (off by default):
@@ -213,7 +218,7 @@ Classic visual novels often render at 800×600 or 1280×720, which can look soft
 
 ### Editing the Filter Chain
 
-Open **Filters** in the navigation bar, or **Screen filter** in the in-game menu:
+Open **Tools → Filters**, or **Screen filter** in the in-game menu:
 
 - Click **Add filter** to append a stage to the chain; select any stage to tune parameters, reorder with up/down arrows, or remove it.
 - Click **Replace chain** to apply a preset in one click, or pick **Original** to clear all filters.
@@ -256,7 +261,7 @@ Under **Settings → System**, you can also tune:
 
 ## Sandboxed Luau Patches (Translations & Fixes)
 
-Open **Patches** in the navigation bar to apply community patches through a 5-step wizard:
+Open **Tools → Patches** to apply community patches through a 5-step wizard:
 
 1. **Choose game** (with full-field search and VNDB link filtering).
 2. **Choose patch**: Pick a reviewed, release-bound recipe under **Online patches**, or click **Load local patch…** to select a local `.luau` script or `.zip` bundle (uncataloged local scripts are marked **Local · not reviewed by the catalog**).

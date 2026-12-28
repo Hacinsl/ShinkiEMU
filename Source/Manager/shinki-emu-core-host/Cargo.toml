@@ -17,10 +17,10 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [target.'cfg(not(target_env = "ohos"))'.dependencies]
-shinki-emu-sdk = { workspace = true, features = ["device-audio"] }
+shinki-emu-sdk = { workspace = true, features = ["device-audio", "audio", "vfs"] }
 
 [target.'cfg(target_env = "ohos")'.dependencies]
-shinki-emu-sdk = { workspace = true, features = ["runtime"] }
+shinki-emu-sdk = { workspace = true, features = ["runtime", "audio", "vfs"] }
 
 [features]
 test-fixtures = []

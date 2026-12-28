@@ -172,7 +172,7 @@ shinki-emu-headless ui --page patches --language ja --theme dark --output artifa
 shinki-emu-headless ui --page settings --settings-category library-roots --language zh-CN --output artifacts/ui/dark
 ```
 
-页面支持 `library`、`cores`、`patches`、`settings`；语言支持 `zh-CN`（同时接受 `zh-cn`）、`en`、`ja`；主题支持 `dark` 与 `light`。宽高范围为 `360..=8192`，DPR 固定为 1。Manager 对应子命令为 `headless-ui`。
+页面支持 `library`、`cores`、`tools`、`browser`、`patches`、`translation`、`filters`、`assembly`、`settings`；语言支持 `zh-CN`（同时接受 `zh-cn`）、`en`、`ja`；主题支持 `dark` 与 `light`。宽高范围为 `360..=8192`，DPR 固定为 1。Manager 对应子命令为 `headless-ui`。
 
 该模式直接用真实 `ManagerWindow` 与 `SlintManagerAdapter` 通过 `MinimalSoftwareWindow` 软件渲染路径离屏输出，不创建系统窗口，也不启动真实库扫描、数据库、账号、商店或网络服务。默认数据是自制演示文字，不含商业游戏封面或画面。可用 `--demo-data` 传入显示用 JSON，例如：
 
@@ -182,4 +182,4 @@ shinki-emu-headless ui --page settings --settings-category library-roots --langu
 
 这些字符串仅用于界面展示，不会扫描目录或加载外部图片。输出文件为 `<page>-<language>.png`、对应 hash sidecar 与记录渲染器和数据来源的 `.source.json`；深浅主题请分别指定输出目录。
 
-`--settings-category` 支持全部 8 个设置分类：`appearance`、`system`、`library-roots`、`network`、`translation`、`input`、`updates`、`about`。
+`--settings-category` 支持以下取值（`translation` 兼容旧命令，跳转至工具）：`appearance`、`system`、`library-roots`、`network`、`translation`、`input`、`updates`、`about`。

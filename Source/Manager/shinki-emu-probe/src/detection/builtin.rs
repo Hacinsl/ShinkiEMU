@@ -12,6 +12,14 @@ pub(super) fn recognize<T: DetectionTree>(
         has_state_directory |= name.eq_ignore_ascii_case(".shinki");
         advdata.observe(name);
     })?;
+    // The PC port keeps its banks under File. Only inspect that directory
+    // for KID resources, without broadening other engines' lookahead.
+    if let Some(path) = directory.children.iter()
+        .find(|p| p.as_os_str().eq_ignore_ascii_case("File"))
+    {
+        let nested = Directory::read(scan, root, path, |_| {})?;
+        kid::recognize_bip(scan, root, &nested.files)?;
+    }
     let mut psp_boot = None;
     // Prefer the extracted title's actual engine over the console fallback.
     for parent in directory

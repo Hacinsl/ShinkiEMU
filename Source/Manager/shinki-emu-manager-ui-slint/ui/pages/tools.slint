@@ -1,0 +1,156 @@
+import { Icon, MaterialPalette, MaterialText, MaterialTypography, OutlinedCard, ScrollView, SmallAppBar } from "@material";
+import { App, Assembly } from "../globals.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { PatchPage } from "./patch.slint";
+import { FiltersPage } from "./filters.slint";
+import { TranslationSection } from "./settings/translation.slint";
+import { AssemblySection } from "./settings/assembly.slint";
+import { Browser, BrowserPage } from "./browser.slint";
+
+export global ToolsNav {
+    out property <bool> active: App.page == "tools" || App.page == "patch" || App.page == "translation"
+        || App.page == "assembly" || App.page == "filters" || App.page == "browser";
+
+    public function back() {
+        if App.page == "browser" {
+            Browser.back();
+        } else {
+            App.page = App.page == "tools" ? "library" : "tools";
+        }
+    }
+}
+
+component ToolItem inherits OutlinedCard {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <string> page;
+
+    height: max(84px, content.preferred-height + 2 * Theme.space-lg);
+    clickable: root.page != "browser" || Browser.available;
+    opacity: root.clickable ? 1 : 0.62;
+    accessible-label: root.title;
+    clicked => {
+        if root.page == "browser" {
+            if Browser.available { Browser.open(""); }
+        } else {
+            App.page = root.page;
+        }
+    }
+
+    content := HorizontalLayout {
+        padding-left: Theme.space-lg;
+        padding-right: Theme.space-lg;
+        spacing: Theme.space-lg;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 14px;
+                background: MaterialPalette.primary-container;
+                Icon {
+                    width: 24px;
+                    height: 24px;
+                    source: root.icon;
+                    colorize: MaterialPalette.on-primary-container;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs;
+            MaterialText {
+                text: root.title;
+                style: MaterialTypography.title-medium;
+                color: MaterialPalette.on-surface;
+            }
+            MaterialText {
+                text: root.description;
+                style: MaterialTypography.body-medium;
+                color: MaterialPalette.on-surface-variant;
+                wrap: word-wrap;
+                overflow: clip;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 20px;
+                height: 20px;
+                source: Icons.chevron-right;
+                colorize: MaterialPalette.on-surface-variant;
+            }
+        }
+    }
+}
+
+component ToolsHome inherits ScrollView {
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: list.preferred-height;
+    property <length> pad: self.width < 500px ? Theme.space-md : Theme.space-xl;
+
+    list := VerticalLayout {
+        width: min(800px, root.visible-width - 2 * root.pad);
+        x: (root.visible-width - self.width) / 2;
+        y: 0px;
+        height: self.preferred-height;
+        padding-top: Theme.space-md;
+        padding-bottom: Theme.space-xl;
+        spacing: Theme.space-md;
+        if Browser.available || App.web : ToolItem {
+            icon: Icons.folder-open;
+            title: @tr("文件浏览");
+            description: Browser.available ? @tr("查看游戏封包，预览和导出资源") : @tr("网页版暂不支持文件浏览");
+            page: "browser";
+        }
+        ToolItem {
+            icon: Icons.build;
+            title: @tr("补丁");
+            description: @tr("选择游戏并应用文件补丁");
+            page: "patch";
+        }
+        ToolItem {
+            icon: Icons.translate;
+            title: @tr("实时翻译");
+            description: @tr("管理翻译服务和语言设置");
+            page: "translation";
+        }
+        ToolItem {
+            icon: Icons.filter-vintage;
+            title: @tr("滤镜");
+            description: @tr("调整画面效果和滤镜顺序");
+            page: "filters";
+        }
+        if Assembly.available && !App.web : ToolItem {
+            icon: Icons.download;
+            title: @tr("安装包装配");
+            description: @tr("为 iOS 和 OpenHarmony 装配安装包");
+            page: "assembly";
+        }
+    }
+}
+
+export component ToolsPage inherits Rectangle {
+    in property <bool> compact;
+    background: MaterialPalette.surface;
+    if App.page == "browser" : BrowserPage { width: 100%; height: 100%; }
+    if App.page == "patch" : PatchPage { width: 100%; height: 100%; compact: root.compact; }
+    if App.page == "filters" : FiltersPage { width: 100%; height: 100%; }
+
+    if App.page == "tools" || App.page == "translation" || App.page == "assembly" : VerticalLayout {
+        SmallAppBar {
+            height: 64px;
+            title: App.page == "translation" ? @tr("实时翻译") : App.page == "assembly" ? @tr("安装包装配") : @tr("工具");
+            leading-button: App.page != "tools" || root.compact
+                ? { icon: Icons.arrow-back, tooltip: App.page == "tools" ? @tr("返回游戏库") : @tr("返回工具"), enabled: true } : { };
+            leading-button-clicked => { ToolsNav.back(); }
+        }
+        if App.page == "tools" : ToolsHome { vertical-stretch: 1; }
+        if App.page == "translation" : TranslationSection { vertical-stretch: 1; show-title: false; }
+        if App.page == "assembly" && Assembly.available && !App.web : AssemblySection { vertical-stretch: 1; show-title: false; }
+    }
+}
