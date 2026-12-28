@@ -522,13 +522,21 @@ export component BrowserWide inherits ManagerWindow {
         Mock.base(false);
         Browser.available = true;
         Browser.title = "The Paper Observatory";
+        Browser.tree-depth = 3;
+        Browser.selected-path = "logical/script/opening.txt";
         Browser.tree = [
-            { name: "场景", path: "scene", folder: true },
-            { name: "音乐", path: "music", folder: true },
-            { name: "脚本", path: "script", folder: true },
+            { name: "根目录", path: "", folder: true, expanded: true },
+            { name: "原始封包", path: "archive", depth: 1, folder: true },
+            { name: "逻辑文件系统", path: "logical", depth: 1, folder: true, expanded: true },
+            { name: "场景", path: "logical/scene", depth: 2, folder: true },
+            { name: "音乐", path: "logical/music", depth: 2, folder: true },
+            { name: "脚本", path: "logical/script", depth: 2, folder: true, expanded: true },
+            { name: "opening.txt", path: "logical/script/opening.txt", depth: 3 },
+            { name: "observatory.txt", path: "logical/script/observatory.txt", depth: 3 },
+            { name: "credits.txt", path: "logical/script/credits.txt", depth: 3 },
         ];
-        Browser.path = "script";
-        Browser.crumbs = [{ name: "脚本", path: "script" }];
+        Browser.path = "logical/script";
+        Browser.crumbs = [{ name: "逻辑文件系统", path: "logical" }, { name: "脚本", path: "logical/script" }];
         Browser.rows = [
             { name: "opening.txt", kind: "TXT", size: "1.2 KiB", selected: true },
             { name: "observatory.txt", kind: "TXT", size: "8.4 KiB" },
@@ -537,6 +545,7 @@ export component BrowserWide inherits ManagerWindow {
         Browser.filename = "opening.txt";
         Browser.current = 0;
         Browser.selected = 1;
+        Browser.text-preview = true;
         Browser.content = "望远镜对准了北方的天空。";
         Browser.metadata = "TXT · 1.2 KiB";
         App.page = "browser";

@@ -2,6 +2,7 @@
 use super::*;
 use crate::browser::{BrowserSession, BrowserSource};
 use crate::browser_export::Exporter;
+use encoding_rs::{CoderResult, Decoder, Encoding};
 use std::{
     collections::BTreeSet,
     io::{self, Cursor},
@@ -15,7 +16,7 @@ const MAX_PREVIEW: usize = 64 * 1024 * 1024;
 
 pub(super) enum Job {
     List(Listing, Arc<AtomicBool>),
-    Preview(Entry, usize, Arc<AtomicBool>),
+    Preview(Entry, usize, Option<&'static Encoding>, Arc<AtomicBool>),
     Thumbnail(Entry, Arc<AtomicBool>),
     Export {
         output: PathBuf,
@@ -64,6 +65,7 @@ pub(super) fn run(
         if out.send(Event::Index(index.clone())).is_err() {
             return Ok(());
         }
+        let mut manual = None;
         while let Ok(job) = jobs.recv() {
             if stop.load(Ordering::Relaxed) {
                 break;
@@ -76,12 +78,24 @@ pub(super) fn run(
                     let rows = list.paths(&index);
                     Event::Rows(cancel, rows, list.recursive && !list.search.is_empty())
                 }
-                Job::Preview(entry, page, cancel) => {
+                Job::Preview(entry, page, encoding, cancel) => {
                     if cancel.load(Ordering::Relaxed) {
                         continue;
                     }
-                    let result =
-                        preview(&session, &entry, page, &cancel, false).map_err(|e| e.to_string());
+                    let result = if let Some(encoding) = encoding.filter(|_| is_text(&entry)) {
+                        read_text_page(
+                            &mut manual,
+                            &entry,
+                            encoding,
+                            page,
+                            &cancel,
+                            |offset, buf| session.read(entry.id, Format::Raw, offset, buf),
+                        )
+                    } else {
+                        manual = None;
+                        preview(&session, &entry, page, &cancel, false)
+                    }
+                    .map_err(|e| e.to_string());
                     Event::Preview(cancel, result)
                 }
                 Job::Thumbnail(entry, cancel) => {
@@ -215,6 +229,104 @@ fn output_name(relative: &str, format: Format) -> String {
         .into_owned()
 }
 
+pub(super) fn is_text(entry: &Entry) -> bool {
+    match best(entry) {
+        Format::Utf8 => true,
+        Format::Raw => entry.path.rsplit_once('.').is_some_and(|(_, ext)| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "txt"
+                    | "json"
+                    | "ini"
+                    | "csv"
+                    | "xml"
+                    | "lua"
+                    | "ks"
+                    | "tjs"
+                    | "cfg"
+                    | "tsv"
+                    | "log"
+                    | "srt"
+                    | "ass"
+                    | "md"
+            )
+        }),
+        _ => false,
+    }
+}
+
+// Stateful decoding keeps a split lead byte or surrogate for the following
+// page. Forward reads retain only the decoder, backward reads replay the prefix.
+struct TextCursor {
+    id: u64,
+    encoding: &'static Encoding,
+    next: usize,
+    decoder: Decoder,
+}
+
+fn read_text_page(
+    cursor: &mut Option<TextCursor>,
+    entry: &Entry,
+    encoding: &'static Encoding,
+    page: usize,
+    cancel: &AtomicBool,
+    mut read: impl FnMut(u64, &mut [u8]) -> io::Result<usize>,
+) -> io::Result<Content> {
+    let mut state = cursor
+        .take()
+        .filter(|c| c.id == entry.id && c.encoding == encoding && c.next <= page)
+        .unwrap_or_else(|| TextCursor {
+            id: entry.id,
+            encoding,
+            next: 0,
+            decoder: encoding.new_decoder_with_bom_removal(),
+        });
+    let mut bytes = [0; PAGE];
+    let mut text = String::with_capacity(4 * PAGE + 16);
+    loop {
+        let mut offset = state
+            .next
+            .checked_mul(PAGE)
+            .ok_or(io::ErrorKind::InvalidInput)? as u64;
+        let remaining = entry
+            .size
+            .checked_sub(offset)
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        let len = remaining.min(PAGE as u64) as usize;
+        let mut used = 0;
+        while used < len {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let n = read(offset, &mut bytes[used..len])?;
+            if n == 0 || n > len - used {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            used += n;
+            offset += n as u64;
+        }
+        let last = offset == entry.size;
+        text.clear();
+        let (status, consumed, _) = state
+            .decoder
+            .decode_to_string(&bytes[..len], &mut text, last);
+        if !matches!(status, CoderResult::InputEmpty) || consumed != len {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        if state.next == page {
+            if !last {
+                state.next += 1;
+                *cursor = Some(state);
+            }
+            return Ok(Content::Text(text, !last));
+        }
+        if last {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        state.next += 1;
+    }
+}
+
 fn preview(
     session: &BrowserSession,
     entry: &Entry,
@@ -232,9 +344,7 @@ fn preview(
         || (format == Format::Raw
             && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp"));
     let audio = format == Format::Wav || (format == Format::Raw && ext == "wav");
-    let text = format == Format::Utf8
-        || (format == Format::Raw
-            && matches!(ext.as_str(), "txt" | "json" | "ini" | "csv" | "xml" | "lua"));
+    let text = is_text(entry);
     let max = if bitmap || audio { MAX_PREVIEW } else { PAGE };
     let start = page.checked_mul(PAGE).ok_or(io::ErrorKind::InvalidInput)?;
     // Read ahead so a multibyte character belongs to the page where it starts.
@@ -348,7 +458,8 @@ mod tests {
             .iter()
             .find(|f| f.path.starts_with("logical/") && f.formats.contains(&Format::Png))
             .unwrap();
-        tx.send(Job::Preview(image.clone(), 0, active())).unwrap();
+        tx.send(Job::Preview(image.clone(), 0, None, active()))
+            .unwrap();
         let Event::Preview(_, Ok(Content::Bitmap(pixels))) = receive() else {
             panic!("preview failed")
         };
@@ -383,6 +494,88 @@ mod tests {
         assert!(check_raw_length(12, 10, 2).is_ok());
         assert!(check_raw_length(12, 12, 0).is_ok());
     }
+    #[test]
+    fn preview_encoding_survives_short_reads_and_page_boundaries() {
+        for (label, sample) in [
+            ("gb18030", "简体中文"),
+            ("big5", "繁體中文"),
+            ("shift_jis", "日本語"),
+            ("euc-kr", "한국어"),
+            ("utf-8", "空色"),
+            ("windows-1252", "café"),
+            ("utf-16le", "🎵中文"),
+            ("utf-16be", "🎵中文"),
+        ] {
+            let encoding = Encoding::for_label(label.as_bytes()).unwrap();
+            let utf16 = label.starts_with("utf-16");
+            let expected = "x".repeat(if utf16 { PAGE / 2 - 2 } else { PAGE - 1 }) + sample;
+            let bytes = if utf16 {
+                std::iter::once(0xfeffu16)
+                    .chain(expected.encode_utf16())
+                    .flat_map(|v| {
+                        if label == "utf-16le" {
+                            v.to_le_bytes()
+                        } else {
+                            v.to_be_bytes()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                let (bytes, _, errors) = encoding.encode(&expected);
+                assert!(!errors);
+                bytes.into_owned()
+            };
+            let entry = Entry {
+                id: 1,
+                path: "text.txt".into(),
+                size: bytes.len() as u64,
+                formats: vec![Format::Utf8],
+            };
+            let mut state = None;
+            let mut page = |n| {
+                let Content::Text(text, more) = read_text_page(
+                    &mut state,
+                    &entry,
+                    encoding,
+                    n,
+                    &AtomicBool::new(false),
+                    |offset, dst| {
+                        let src = &bytes[offset as usize..];
+                        let len = dst.len().min(src.len()).min(17);
+                        dst[..len].copy_from_slice(&src[..len]);
+                        Ok(len)
+                    },
+                )
+                .unwrap() else {
+                    panic!()
+                };
+                assert_eq!(more, n == 0);
+                text
+            };
+            let first = page(0);
+            assert_eq!(first.clone() + &page(1), expected, "{label}");
+            assert_eq!(page(0), first);
+            assert_eq!(best(&entry), Format::Utf8);
+        }
+    }
+
+    #[test]
+    fn encoding_control_only_for_text() {
+        let mut e = Entry {
+            id: 7,
+            path: "config.INI".into(),
+            size: 1,
+            formats: vec![],
+        };
+        assert!(is_text(&e));
+        e.path = "unknown.bin".into();
+        assert!(!is_text(&e));
+        e.formats.push(Format::Utf8);
+        assert!(is_text(&e));
+        e.formats.push(Format::Png);
+        assert!(!is_text(&e));
+    }
+
     #[test]
     fn text_does_not_split_or_duplicate_a_character_between_pages() {
         let content = "x".repeat(PAGE - 1) + "空色";

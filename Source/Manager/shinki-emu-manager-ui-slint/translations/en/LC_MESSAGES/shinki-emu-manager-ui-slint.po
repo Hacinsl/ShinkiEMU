@@ -4147,3 +4147,18 @@ msgstr "File browsing is not available on the web yet."
 
 msgid "选择导出目录"
 msgstr "Select export folder"
+
+msgid "展开"
+msgstr "Expand"
+
+msgid "隐藏目录树"
+msgstr "Hide file tree"
+
+msgid "显示目录树"
+msgstr "Show file tree"
+
+msgid "隐藏预览"
+msgstr "Hide preview"
+
+msgid "显示预览"
+msgstr "Show preview"

@@ -95,6 +95,10 @@ Select any title card to open its details panel (docked right on wide screens, o
 
 ### Browse and export game resources
 
+Use the panel buttons to hide or restore the file tree and preview independently. Each pane keeps its width. Click a folder arrow to expand or collapse a branch, or a file name to open its folder and select the file. On narrow screens, open the tree from the folder menu.
+
+Drag the dividers to resize the folder tree, file list and preview. Double-click a divider to restore the default width. If text looks garbled, choose a text encoding in the preview to decode the original bytes again. Selecting another file restores automatic decoding. The setting affects neither the original file nor converted exports.
+
 Choose a library game with a compatible core. Browsing works without launching the game. The logical view follows the core’s lookup rules and the archive view groups files by source. Select one view for bulk exports to avoid duplicates. Browsing is unavailable on the Web.
 
 Select a file to preview it. Long-press to select multiple files or choose a folder. Export saves the bytes read by the core. Conversion uses PNG, WAV or UTF-8 text where supported and keeps other files in their original format. Choose a destination outside the game folder. Name collisions default to automatic renaming. Cancelling keeps completed files.

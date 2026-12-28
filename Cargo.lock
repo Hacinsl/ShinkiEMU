@@ -8267,6 +8267,7 @@ dependencies = [
  "ctrlc",
  "directories",
  "dunce",
+ "encoding_rs",
  "file-rotate",
  "fontique",
  "futures-util",

@@ -1,14 +1,25 @@
 import { MaterialPalette, Icon, IconButton, TextButton, FilledButton, TonalButton,
-    TextField, Slider, ListView, ScrollView, HorizontalDivider, VerticalDivider } from "@material";
+    TextField, Slider, ListView, ScrollView, HorizontalDivider } from "@material";
+import { ChoiceSelect } from "../components/select.slint";
 import { App } from "../globals.slint";
 import { Icons } from "../icons.slint";
 
 export struct BrowserRow {
     name: string, path: string, size: string, kind: string,
-    folder: bool, selected: bool, thumb: image, depth: int,
+    folder: bool, selected: bool, thumb: image, depth: int, expanded: bool,
 }
 
 export global Browser {
+    // Keep proportions across navigation, with zero meaning automatic sizing.
+    in-out property <bool> folders-hidden;
+    in-out property <bool> preview-hidden;
+    in-out property <string> selected-path;
+    in-out property <int> tree-current: -1;
+    in-out property <int> tree-depth;
+    callback toggle-folder(string);
+    callback tree-file(string);
+    in-out property <float> folder-share;
+    in-out property <float> preview-share;
     in-out property <bool> available;
     in-out property <string> origin: "tools";
     in-out property <string> game-id;
@@ -35,6 +46,8 @@ export global Browser {
     in-out property <string> metadata;
     in-out property <image> picture;
     in-out property <string> content;
+    in-out property <bool> text-preview;
+    in-out property <string> preview-encoding;
     in-out property <bool> audio;
     in-out property <bool> paused;
     in-out property <float> position;
@@ -195,6 +208,25 @@ component Preview inherits Rectangle {
                     value-changed(v) => { Browser.sound("volume", v); } }
             }
         }
+        if Browser.text-preview : ChoiceSelect {
+            label: @tr("文本编码");
+            empty-label: @tr("自动");
+            value: Browser.preview-encoding;
+            choices: [
+                { id: "utf-8", label: "UTF-8" },
+                { id: "shift_jis", label: "Shift_JIS" },
+                { id: "gb18030", label: "GB18030 / GBK" },
+                { id: "big5", label: "Big5" },
+                { id: "euc-kr", label: "EUC-KR" },
+                { id: "utf-16le", label: "UTF-16 LE" },
+                { id: "utf-16be", label: "UTF-16 BE" },
+                { id: "windows-1252", label: "Windows-1252" },
+            ];
+            selected(id) => {
+                Browser.preview-encoding = id;
+                Browser.action("encoding");
+            }
+        }
         if Browser.content != "" : VerticalLayout {
             spacing: 8px;
             TextField {
@@ -224,7 +256,7 @@ component Preview inherits Rectangle {
         }
         if Browser.content == "" && Browser.picture.width == 0 && !Browser.audio : Rectangle {
             Label {
-                text: @tr("选择文件以预览");
+                text: Browser.text-preview ? Browser.status : @tr("选择文件以预览");
                 horizontal-alignment: center;
                 color: MaterialPalette.on-surface-variant;
             }
@@ -236,11 +268,61 @@ component Preview inherits Rectangle {
 
 component Folders inherits Rectangle {
     background: MaterialPalette.surface-container-low;
-    ListView {
-        for folder in Browser.tree : Row {
-            data: folder;
-            selected: folder.path == Browser.path;
-            activate(_,_) => { Browser.go(folder.path); Browser.pane = ""; }
+    clip: true;
+    in property <bool> compact;
+    property <int> current: Browser.tree-current;
+    function reveal() {
+        if root.current >= 0 && root.current < Browser.tree.length {
+            let left = Browser.tree[root.current].depth * 16px;
+            view.viewport-x = min(-left, max(view.viewport-x, min(0px, view.visible-width - left - 144px)));
+            view.viewport-y = min(0px, max(-root.current * 40px, min(view.viewport-y, view.visible-height - (root.current + 1) * 40px)));
+        }
+    }
+    changed current => { root.reveal(); }
+    init => { root.reveal(); }
+    view := ListView {
+        viewport-width: max(self.visible-width, Browser.tree-depth * 16px + 144px);
+        for node in Browser.tree : Rectangle {
+            height: 40px;
+            width: view.viewport-width;
+            property <bool> active: node.folder ? node.path == Browser.path && Browser.selected-path == ""
+                : node.path == Browser.selected-path;
+            background: active ? MaterialPalette.secondary-container
+                : hit.has-hover ? MaterialPalette.surface-container-high : transparent;
+            HorizontalLayout {
+                padding-left: node.depth * 16px;
+                padding-right: 8px;
+                spacing: 4px;
+                Rectangle {
+                    width: 32px;
+                    if node.folder : IconButton {
+                        icon: node.expanded ? Icons.expand-more : Icons.chevron-right;
+                        tooltip: node.expanded ? @tr("收起") : @tr("展开");
+                        clicked => { Browser.toggle-folder(node.path); }
+                    }
+                }
+                Rectangle {
+                    width: 20px;
+                    Icon { width: 20px; source: node.folder ? Icons.folder-open : Icons.upload-file;
+                        colorize: node.folder ? MaterialPalette.primary : MaterialPalette.on-surface-variant; }
+                }
+                Label { text: node.name; horizontal-stretch: 1; }
+            }
+            hit := TouchArea {
+                x: node.depth * 16px + 36px;
+                width: parent.width - self.x;
+                accessible-role: button;
+                accessible-label: node.name;
+                clicked => {
+                    if node.folder {
+                        Browser.go(node.path);
+                        Browser.pane = "";
+                    } else {
+                        Browser.tree-file(node.path);
+                        Browser.pane = root.compact ? "preview" : "";
+                    }
+                }
+            }
         }
     }
 }
@@ -269,10 +351,65 @@ component ToolActions inherits Rectangle {
     }
 }
 
+component PaneDivider inherits Rectangle {
+    in property <length> pane-width;
+    in property <bool> trailing;
+    callback resize(length);
+    callback reset();
+    width: 12px;
+    vertical-stretch: 1;
+    Rectangle {
+        width: drag.pressed || drag.has-hover ? 3px : 1px;
+        height: parent.height;
+        background: drag.pressed || drag.has-hover ? MaterialPalette.primary : MaterialPalette.outline-variant;
+    }
+    Rectangle {
+        width: 4px;
+        height: 32px;
+        border-radius: 2px;
+        background: drag.pressed || drag.has-hover ? MaterialPalette.primary : MaterialPalette.outline;
+    }
+    drag := TouchArea {
+        mouse-cursor: ew-resize;
+        property <length> start-x;
+        property <length> start-width;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.start-x = self.absolute-position.x + self.mouse-x;
+                self.start-width = root.pane-width;
+            }
+        }
+        moved => {
+            if self.pressed {
+                // The handle itself moves as the layout changes.
+                root.resize(self.start-width + (self.absolute-position.x + self.mouse-x - self.start-x)
+                    * (root.trailing ? -1 : 1));
+            }
+        }
+        double-clicked => { root.reset(); }
+    }
+}
+
 export component BrowserPage inherits Rectangle {
     background: MaterialPalette.surface;
     property <bool> compact: self.width < 760px;
     property <bool> wide: self.width >= 960px;
+    property <bool> show-tree: self.wide && !Browser.folders-hidden;
+    property <bool> show-preview: !self.compact && !Browser.preview-hidden;
+    property <length> side-space: self.width - 360px - (self.show-tree ? 12px : 0px) - (self.show-preview ? 12px : 0px);
+    property <length> folder-width: !self.show-tree ? 0px : clamp(
+        Browser.folder-share > 0 ? self.width * Browser.folder-share : min(260px, self.width * 0.20),
+        148px, self.side-space - (self.show-preview ? 260px : 0px));
+    property <length> preview-width: !self.show-preview ? 0px : clamp(
+        Browser.preview-share > 0 ? self.width * Browser.preview-share : min(520px, self.width * 0.32),
+        260px, self.side-space - self.folder-width);
+    property <length> list-width: self.compact ? self.width : self.side-space + 360px - self.folder-width - self.preview-width;
+    property <int> selected-row: Browser.current;
+    changed selected-row => {
+        if self.selected-row >= 0 {
+            files.viewport-y = max(-self.selected-row * 48px, min(files.viewport-y, files.height - (self.selected-row + 1) * 48px));
+        }
+    }
     property <bool> editing;
     property <bool> searching;
     min-width: 0px;
@@ -308,12 +445,22 @@ export component BrowserPage inherits Rectangle {
                 }
                 TouchArea { enabled: !Browser.exporting; clicked => { Browser.pane = "games"; } }
             }
+            if !root.compact : IconButton {
+                icon: Icons.right-panel;
+                tooltip: root.show-preview ? @tr("隐藏预览") : @tr("显示预览");
+                clicked => { Browser.preview-hidden = !Browser.preview-hidden; }
+            }
             IconButton { icon: Icons.more-vert; tooltip: @tr("更多操作"); clicked => { Browser.pane = "actions"; } }
         }
         HorizontalDivider {}
         HorizontalLayout {
             height: 56px;
             padding-left: 4px; padding-right: 4px;
+            if root.wide : IconButton {
+                icon: Icons.left-panel;
+                tooltip: root.show-tree ? @tr("隐藏目录树") : @tr("显示目录树");
+                clicked => { Browser.folders-hidden = !Browser.folders-hidden; }
+            }
             if !root.wide : IconButton { icon: Icons.menu; tooltip: @tr("目录"); clicked => { Browser.pane = "tree"; } }
             if !root.compact : IconButton { icon: Icons.arrow-back; tooltip: @tr("后退"); enabled: Browser.previous;
                 clicked => { Browser.action("back"); } }
@@ -359,8 +506,12 @@ export component BrowserPage inherits Rectangle {
         HorizontalDivider {}
         HorizontalLayout {
             vertical-stretch: 1;
-            if root.wide : Folders { width: min(260px,root.width * 0.20); }
-            if root.wide : VerticalDivider {}
+            if root.show-tree : Folders { width: root.folder-width; }
+            if root.show-tree : PaneDivider {
+                pane-width: root.folder-width;
+                resize(w) => { Browser.folder-share = clamp(w, 148px, root.side-space - root.preview-width) / root.width; }
+                reset => { Browser.folder-share = 0; }
+            }
             VerticalLayout {
                 horizontal-stretch: 1;
                 HorizontalLayout {
@@ -369,7 +520,7 @@ export component BrowserPage inherits Rectangle {
                     IconButton { icon: Icons.check; tooltip: @tr("全选"); clicked => { Browser.action("all"); } }
                     TextButton { text: @tr("名称"); clicked => { Browser.action("name"); } }
                     Rectangle { horizontal-stretch: 1; }
-                    if !root.compact : TextButton { width: 86px; text: @tr("类型"); clicked => { Browser.action("kind"); } }
+                    if root.list-width > 440px : TextButton { width: 86px; text: @tr("类型"); clicked => { Browser.action("kind"); } }
                     TextButton { width: 86px; text: @tr("大小"); clicked => { Browser.action("size"); } }
                     Rectangle { width: 34px; }
                 }
@@ -396,8 +547,13 @@ export component BrowserPage inherits Rectangle {
                     }
                 }
             }
-            if !root.compact : VerticalDivider {}
-            if !root.compact : Preview { width: min(root.width * 0.32,520px); }
+            if root.show-preview : PaneDivider {
+                trailing: true;
+                pane-width: root.preview-width;
+                resize(w) => { Browser.preview-share = clamp(w, 260px, root.side-space - root.folder-width) / root.width; }
+                reset => { Browser.preview-share = 0; }
+            }
+            if root.show-preview : Preview { width: root.preview-width; }
         }
         HorizontalDivider {}
         HorizontalLayout {
@@ -463,7 +619,7 @@ export component BrowserPage inherits Rectangle {
             background: MaterialPalette.surface-container;
             ScrollView { VerticalLayout { ToolActions {} } }
         }
-        if Browser.pane == "tree" : Folders { x: 0; width: min(292px,root.width * 0.84); }
+        if Browser.pane == "tree" : Folders { compact: root.compact; x: 0; width: min(292px,root.width * 0.84); }
         if Browser.pane == "preview" : Preview { width: min(780px,parent.width); }
     }
 }

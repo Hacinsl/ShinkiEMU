@@ -11,7 +11,7 @@ use slint::{
 };
 use std::{
     cell::RefCell,
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -25,24 +25,111 @@ use std::{
 mod worker;
 use worker::{Content, Event, Job, best};
 
+#[derive(Clone)]
+enum Node {
+    Folder(Arc<str>),
+    File(usize),
+}
+
+impl Node {
+    fn path<'a>(&'a self, index: &'a Index) -> &'a str {
+        match self {
+            Node::Folder(path) => path,
+            Node::File(id) => &index.files[*id].path,
+        }
+    }
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
 #[derive(Default)]
 struct Index {
     files: Vec<Entry>,
-    folders: BTreeSet<String>,
+    children: BTreeMap<Arc<str>, Vec<Node>>,
 }
 impl Index {
+    // Built on the browser worker. Store each file once and share directory
+    // strings between the directory lookup and its parent's child list.
     fn new(files: Vec<Entry>) -> Self {
-        let mut folders = BTreeSet::new();
-        for f in &files {
-            let mut path = f.path.as_str();
-            while let Some((dir, _)) = path.rsplit_once('/') {
-                if !folders.insert(dir.to_owned()) {
+        let mut children = BTreeMap::<Arc<str>, Vec<Node>>::new();
+        children.insert(Arc::from(""), vec![]);
+        for (id, file) in files.iter().enumerate() {
+            let mut dir = parent(&file.path);
+            let mut child = Node::File(id);
+            loop {
+                if let Some(list) = children.get_mut(dir) {
+                    list.push(child);
                     break;
                 }
-                path = dir;
+                let path = Arc::<str>::from(dir);
+                children.insert(path.clone(), vec![child]);
+                child = Node::Folder(path);
+                dir = parent(dir);
             }
         }
-        Self { files, folders }
+        for list in children.values_mut() {
+            list.sort_unstable_by(|a, b| match (a, b) {
+                (Node::Folder(a), Node::Folder(b)) => a.cmp(b),
+                (Node::File(a), Node::File(b)) => files[*a].path.cmp(&files[*b].path),
+                (Node::Folder(_), _) => std::cmp::Ordering::Less,
+                _ => std::cmp::Ordering::Greater,
+            });
+        }
+        Self { files, children }
+    }
+}
+
+// Only visible nodes enter the list. Slint requests labels lazily, including
+// when an archive has tens of thousands of files under one directory.
+struct Tree {
+    index: Arc<Index>,
+    visible: Vec<(Node, i32, bool)>,
+    notify: ModelNotify,
+}
+impl Tree {
+    fn new(index: Arc<Index>, expanded: &BTreeSet<String>) -> Self {
+        let mut visible = Vec::new();
+        let mut stack = vec![(Node::Folder(Arc::from("")), 0)];
+        while let Some((node, depth)) = stack.pop() {
+            let open = matches!(&node, Node::Folder(path) if expanded.contains(path.as_ref()));
+            if open && let Some(children) = index.children.get(node.path(&index)) {
+                stack.extend(
+                    children
+                        .iter()
+                        .rev()
+                        .map(|child| (child.clone(), depth + 1)),
+                );
+            }
+            visible.push((node, depth, open));
+        }
+        Self {
+            index,
+            visible,
+            notify: ModelNotify::default(),
+        }
+    }
+}
+impl Model for Tree {
+    type Data = BrowserRow;
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
+    }
+    fn row_count(&self) -> usize {
+        self.visible.len()
+    }
+    fn row_data(&self, i: usize) -> Option<BrowserRow> {
+        let (node, depth, expanded) = self.visible.get(i)?;
+        let path = node.path(&self.index);
+        Some(BrowserRow {
+            name: display(path).into(),
+            path: path.into(),
+            depth: *depth,
+            expanded: *expanded,
+            folder: matches!(node, Node::Folder(_)),
+            ..Default::default()
+        })
     }
 }
 
@@ -122,26 +209,36 @@ impl Listing {
         let prefix = prefix(&self.directory);
         let query = self.search.to_lowercase();
         let recursive = self.recursive && !query.is_empty();
-        let matches = |path: &str| {
-            path.strip_prefix(&prefix).is_some_and(|p| {
-                (recursive || !p.contains('/'))
-                    && (query.is_empty() || display(p).to_lowercase().contains(&query))
-            })
+        let mut paths = Vec::new();
+        // Ordinary navigation visits just one child list. Only a recursive
+        // search needs to inspect other directories.
+        let mut append = |nodes: &[Node]| {
+            for node in nodes {
+                let path = node.path(index);
+                if query.is_empty() || display(path).to_lowercase().contains(&query) {
+                    let id = match node {
+                        Node::Folder(_) => None,
+                        Node::File(i) => Some(*i),
+                    };
+                    paths.push((path.to_owned(), id));
+                }
+            }
         };
-        let mut paths: Vec<_> = index
-            .folders
-            .iter()
-            .filter(|path| matches(path))
-            .map(|path| (path.clone(), None))
-            .collect();
-        paths.extend(
-            index
-                .files
-                .iter()
-                .enumerate()
-                .filter(|(_, file)| matches(&file.path))
-                .map(|(i, file)| (file.path.clone(), Some(i))),
-        );
+        if let Some(nodes) = index.children.get(self.directory.as_str()) {
+            append(nodes);
+        }
+        if recursive {
+            for (key, nodes) in index.children.range(Arc::<str>::from(prefix.as_str())..) {
+                if !key.starts_with(&prefix) {
+                    break;
+                }
+                if !key.is_empty() {
+                    append(nodes);
+                }
+            }
+        } else if !self.reverse && !matches!(self.sort.as_str(), "size" | "kind") {
+            return paths;
+        }
         paths.sort_unstable_by(|(a, x), (b, y)| {
             x.is_some().cmp(&y.is_some()).then_with(|| {
                 let order = match (*x, *y, self.sort.as_str()) {
@@ -218,6 +315,8 @@ struct Explorer {
     thumbnails: Arc<AtomicBool>,
     pending: HashMap<u64, usize>,
     rows: Rc<Rows>,
+    expanded: BTreeSet<String>,
+    pending_file: Option<String>,
     back: Vec<String>,
     forward: Vec<String>,
     anchor: usize,
@@ -250,6 +349,8 @@ impl Explorer {
         *self = Self::default();
         b.set_rows(ModelRc::default());
         b.set_tree(ModelRc::default());
+        b.set_tree_current(-1);
+        b.set_tree_depth(0);
         b.set_crumbs(ModelRc::default());
         b.set_previous(false);
         b.set_next(false);
@@ -310,6 +411,7 @@ impl Explorer {
         self.rows.notify.reset();
         b.set_selected(0);
         b.set_current(-1);
+        b.set_selected_path("".into());
         b.set_filename("".into());
         b.set_metadata("".into());
         self.clear_preview(b);
@@ -321,6 +423,8 @@ impl Explorer {
         self.wav = None;
         self.text.clear();
         b.set_content("".into());
+        b.set_text_preview(false);
+        b.set_preview_encoding("".into());
         b.set_picture(Image::default());
         b.set_audio(false);
         b.set_page(0);
@@ -330,7 +434,23 @@ impl Explorer {
             b.set_status("".into());
         }
     }
+    fn update_tree(&self, b: &Browser, reveal: Option<&str>) {
+        let tree = Tree::new(self.rows.index.clone(), &self.expanded);
+        let mut current = -1;
+        let mut depth = 0;
+        for (i, (node, level, _)) in tree.visible.iter().enumerate() {
+            depth = depth.max(*level);
+            if reveal.is_some_and(|path| path == node.path(&tree.index)) {
+                current = i as i32;
+            }
+        }
+        b.set_tree_depth(depth);
+        b.set_tree(ModelRc::from(Rc::new(tree)));
+        b.set_tree_current(current);
+    }
+
     fn refresh(&mut self, b: &Browser) {
+        self.pending_file = None;
         self.clear(b);
         self.anchor = 0;
         b.set_multi(false);
@@ -370,7 +490,7 @@ impl Explorer {
     }
     fn go(&mut self, b: &Browser, path: &str, record: bool) {
         let path = path.trim_matches('/');
-        if !path.is_empty() && !self.rows.index.folders.contains(path) {
+        if !path.is_empty() && !self.rows.index.children.contains_key(path) {
             b.set_status(tr!("目录不存在").into());
             return;
         }
@@ -380,6 +500,11 @@ impl Explorer {
         }
         b.set_query("".into());
         b.set_path(path.into());
+        self.expanded.insert(String::new());
+        self.expanded
+            .extend(path.match_indices('/').map(|(i, _)| path[..i].to_owned()));
+        self.expanded.insert(path.to_owned());
+        self.update_tree(b, Some(path));
         self.refresh(b);
     }
     fn choose(&mut self, b: &Browser, i: usize, ctrl: bool, shift: bool) {
@@ -416,6 +541,11 @@ impl Explorer {
             self.rows.notify.row_changed(i);
         }
         b.set_current(if active { i as i32 } else { -1 });
+        b.set_selected_path(if active && self.rows.file(i).is_some() {
+            path.as_str().into()
+        } else {
+            "".into()
+        });
         b.set_filename(if active {
             display(path).into()
         } else {
@@ -428,6 +558,7 @@ impl Explorer {
         });
         if active && let Some(entry) = self.rows.file(i) {
             b.set_metadata(format!("{} · {}\n{}", kind(entry), size(entry.size), path).into());
+            b.set_text_preview(worker::is_text(entry));
             self.preview(b, 0);
         }
     }
@@ -441,9 +572,12 @@ impl Explorer {
             if !b.get_exporting() {
                 b.set_status(tr!("正在读取…").into());
             }
-            let _ = worker
-                .jobs
-                .send(Job::Preview(entry.clone(), page, self.preview.clone()));
+            let _ = worker.jobs.send(Job::Preview(
+                entry.clone(),
+                page,
+                encoding_rs::Encoding::for_label(b.get_preview_encoding().as_bytes()),
+                self.preview.clone(),
+            ));
         }
     }
     fn visible(&mut self, first: usize, len: usize) {
@@ -548,24 +682,26 @@ impl Explorer {
                         ..Default::default()
                     });
                     b.set_rows(ModelRc::from(self.rows.clone()));
+                    if let Some(path) = self.pending_file.take()
+                        && let Some(row) = self
+                            .rows
+                            .paths
+                            .iter()
+                            .position(|(p, file)| file.is_some() && p == &path)
+                    {
+                        self.choose(b, row, false, false);
+                    }
                     if !b.get_exporting() {
                         b.set_status("".into());
                     }
                 }
                 Event::Index(index) => {
-                    let mut tree = vec![folder("")];
-                    tree.extend(index.folders.iter().map(|dir| {
-                        let mut row = folder(dir);
-                        row.depth = dir.matches('/').count() as i32 + 1;
-                        row
-                    }));
-                    b.set_tree(ModelRc::from(tree.as_slice()));
                     self.rows = Rc::new(Rows {
                         index,
                         ..Default::default()
                     });
                     b.set_busy(false);
-                    self.refresh(b);
+                    self.go(b, "", false);
                 }
                 Event::Error(e) => {
                     b.set_busy(false);
@@ -672,6 +808,13 @@ impl Explorer {
                         b.set_pane("preview".into());
                     }
                 }
+            }
+            "encoding" => {
+                self.text.clear();
+                b.set_content("".into());
+                b.set_find("".into());
+                b.set_more(false);
+                self.preview(b, 0);
             }
             "prev-page" => self.preview(b, b.get_page().saturating_sub(1).max(0) as usize),
             "next-page" => self.preview(b, b.get_page() as usize + 1),
@@ -784,6 +927,16 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>) {
     });
     bind!(on_close, |b, s, w| s.reset(b));
     bind!(on_poll, |b, s, w| s.poll(b));
+    bind!(on_toggle_folder, |b, s, w, path| {
+        if !s.expanded.remove(path.as_str()) {
+            s.expanded.insert(path.to_string());
+        }
+        s.update_tree(b, None);
+    });
+    bind!(on_tree_file, |b, s, w, path| {
+        s.go(b, parent(&path), true);
+        s.pending_file = Some(path.to_string());
+    });
     bind!(on_go, |b, s, w, path| s.go(b, &path, true));
     bind!(on_choose, |b, s, w, i, ctrl, shift| s
         .choose(b, i as usize, ctrl, shift));
@@ -873,6 +1026,68 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn tree_orders_siblings_and_preserves_collapsed_descendants() {
+        let index = Arc::new(Index::new(
+            [
+                "a/z.txt",
+                "a/deep/file",
+                "a/deep/b/c/d/e/f/g/h/i/end",
+                "a-2/file",
+                "a/a.txt",
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(id, path)| Entry {
+                id: id as u64,
+                path: path.into(),
+                size: 1,
+                formats: vec![],
+            })
+            .collect(),
+        ));
+        let mut expanded = BTreeSet::from([String::new(), "a".to_owned(), "a/deep".to_owned()]);
+        let rows = |expanded: &BTreeSet<String>| {
+            let tree = Tree::new(index.clone(), expanded);
+            (0..tree.row_count())
+                .map(|i| tree.row_data(i).unwrap().path.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rows(&expanded),
+            [
+                "",
+                "a",
+                "a/deep",
+                "a/deep/b",
+                "a/deep/file",
+                "a/a.txt",
+                "a/z.txt",
+                "a-2"
+            ]
+        );
+        expanded.remove("a");
+        assert_eq!(rows(&expanded), ["", "a", "a-2"]);
+        let path = "a/deep/b/c/d/e/f/g/h/i";
+        expanded.extend(path.match_indices('/').map(|(i, _)| path[..i].to_owned()));
+        expanded.insert(path.to_owned());
+        let tree = Tree::new(index.clone(), &expanded);
+        let end = (0..tree.row_count())
+            .map(|i| tree.row_data(i).unwrap())
+            .find(|n| n.name == "end")
+            .unwrap();
+        assert!(!end.folder);
+        assert_eq!(end.depth, 11);
+        assert_eq!(
+            listing(index.clone(), "a", "file", true, "name", false).row_count(),
+            1
+        );
+        assert_eq!(
+            listing(index, "", "file", true, "name", false).row_count(),
+            2
+        );
+    }
+
     #[test]
     fn direct_and_recursive_views_share_the_same_entries() {
         let index = Arc::new(Index::new(vec![

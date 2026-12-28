@@ -4143,3 +4143,18 @@ msgstr "Web 版ではファイルを閲覧できません。"
 
 msgid "选择导出目录"
 msgstr "エクスポート先を選択"
+
+msgid "展开"
+msgstr "展開"
+
+msgid "隐藏目录树"
+msgstr "ファイルツリーを隠す"
+
+msgid "显示目录树"
+msgstr "ファイルツリーを表示"
+
+msgid "隐藏预览"
+msgstr "プレビューを隠す"
+
+msgid "显示预览"
+msgstr "プレビューを表示"
