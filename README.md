@@ -133,6 +133,8 @@ ShinkiEMU supports **Windows x64**, **Linux x64**, **macOS (Apple Silicon & Inte
 | [`CrySirror`](docs/en/cores/crysirror.md) | Multi-engine (33) | Single-library multi-core covering QLIE, AVG32, RealLive, CatSystem2, NScripter, and 28 more |
 | [`whitealbum2-Android`](docs/en/cores/whitealbum2-android.md) | Leaf | Experimental native Leaf core (`KCAP` / `LAC` archives with `BNR`/`TXT` pairs) |
 
+**STCM2 (detection only).** In Manager builds that include [#83](https://github.com/Project-Shinkirou/ShinkiEMU/pull/83), select the extracted folder containing both `control.nacp` and `romfs/`. The scanner checks for STCM2L v2 scripts. No STCM2 runtime core is available in the catalog.
+
 External cores follow upstream save locations and formats. Files written by ShinkiEMU itself always stay inside `<game>/.shinki/`. Close any running game before backing up or exchanging saves.
 
 </details>

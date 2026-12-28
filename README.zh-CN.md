@@ -133,6 +133,8 @@ ShinkiEMU 支持 **Windows x64**、**Linux x64**、**macOS（Apple Silicon / Int
 | [`CrySirror`](docs/zh-cn/cores/crysirror.md) | 多引擎（33 子核） | 单库多逻辑核心，覆盖 QLIE、AVG32、RealLive、CatSystem2、NScripter 等 33 个子引擎 |
 | [`whitealbum2-Android`](docs/zh-cn/cores/whitealbum2-android.md) | Leaf | 实验性 Leaf 原生核心（`KCAP` / `LAC` 归档与 `BNR`/`TXT` 剧本） |
 
+**STCM2（仅识别）**　使用包含 [#83](https://github.com/Project-Shinkirou/ShinkiEMU/pull/83) 的 Manager 构建时，请选择同时包含 `control.nacp` 和 `romfs/` 的解包根目录。扫描器会检查 STCM2L v2 脚本。核心目录暂未提供 STCM2 运行核心。
+
 外部核心沿用上游项目的存档位置与格式；ShinkiEMU 自身写入游戏目录的文件统一存放在 `<game>/.shinki/` 下。备份或交换存档前请先关闭游戏。
 
 </details>

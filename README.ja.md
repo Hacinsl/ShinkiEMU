@@ -133,6 +133,8 @@ ShinkiEMU は **Windows x64**、**Linux x64**、**macOS（Apple Silicon / Intel�
 | [`CrySirror`](docs/ja/cores/crysirror.md) | 複数エンジン（33） | 単一ライブラリ多エンジンコア（QLIE、AVG32、RealLive、CatSystem2、NScripter 等 33 論理コア） |
 | [`whitealbum2-Android`](docs/ja/cores/whitealbum2-android.md) | Leaf | 実験的 Leaf ネイティブコア（`KCAP` / `LAC` アーカイブと `BNR`/`TXT` シナリオ） |
 
+**STCM2（認識のみ）**　[#83](https://github.com/Project-Shinkirou/ShinkiEMU/pull/83) を含む Manager では、展開先の `control.nacp` と `romfs/` が両方あるフォルダーを選択してください。スキャナーは STCM2L v2 スクリプトを確認します。カタログにはまだ STCM2 用の実行コアがありません。
+
 外部コアはアップストリームのセーブ場所・形式を維持します。ShinkiEMU 自身がゲームフォルダ内に生成するファイルはすべて `<game>/.shinki/` 以下に格納されます。セーブのバックアップや移行を行う前にゲームを終了してください。
 
 </details>
