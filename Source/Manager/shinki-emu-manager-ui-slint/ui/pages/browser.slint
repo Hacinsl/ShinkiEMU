@@ -4,6 +4,8 @@ import { ChoiceSelect } from "../components/select.slint";
 import { App } from "../globals.slint";
 import { Icons } from "../icons.slint";
 
+export struct HexByte { offset: string, hex: string, ascii: string }
+
 export struct BrowserRow {
     name: string, path: string, size: string, kind: string,
     folder: bool, selected: bool, thumb: image, depth: int, expanded: bool,
@@ -45,6 +47,8 @@ export global Browser {
     in-out property <string> filename;
     in-out property <string> metadata;
     in-out property <image> picture;
+    in-out property <[HexByte]> hex-data;
+    in-out property <bool> hex-wide;
     in-out property <string> content;
     in-out property <bool> text-preview;
     in-out property <string> preview-encoding;
@@ -158,23 +162,141 @@ component Row inherits Rectangle {
     }
 }
 
+component HexLine inherits Rectangle {
+    in property <int> columns;
+    in property <int> base;
+    in property <length> gutter;
+    in property <bool> header;
+    property <length> cell: (self.width - self.gutter - 14px) / (self.columns * 1.41);
+    property <[string]> labels: ["00","01","02","03","04","05","06","07","08","09","0A","0B","0C","0D","0E","0F","10","11","12","13","14","15","16","17","18","19","1A","1B","1C","1D","1E","1F"];
+    height: 24px;
+    background: header ? MaterialPalette.surface-container-high
+        : hover.has-hover ? MaterialPalette.secondary-container
+        : mod(base / columns, 2) == 0 ? MaterialPalette.surface : MaterialPalette.surface-container-low;
+    Text {
+        x: 4px; width: root.gutter - 10px; height: 100%;
+        text: root.header ? "OFFSET" : Browser.hex-data[root.base].offset;
+        font-family: "monospace"; font-size: 12px;
+        color: MaterialPalette.primary; vertical-alignment: center; horizontal-alignment: right;
+    }
+    Rectangle { x: root.gutter; width: 1px; background: MaterialPalette.outline-variant; }
+    for col in root.columns : Rectangle {
+        x: root.gutter + 4px + col * root.cell;
+        width: root.cell;
+        property <int> pos: root.base + col;
+        property <bool> valid: self.pos < Browser.hex-data.length;
+        if col > 0 && mod(col, 4) == 0 : Rectangle {
+            x: 0px; width: 1px; background: MaterialPalette.outline-variant;
+        }
+        Text {
+            width: parent.width; height: parent.height;
+            text: root.header ? root.labels[col] : parent.valid ? Browser.hex-data[parent.pos].hex : "";
+            font-family: "monospace"; font-size: 12px;
+            vertical-alignment: center; horizontal-alignment: center;
+            color: root.header ? MaterialPalette.primary
+                : self.text == "00" ? MaterialPalette.on-surface-variant : MaterialPalette.on-surface;
+        }
+        if !root.header && self.valid : Text {
+            x: (root.columns - col) * root.cell + 8px + col * root.cell * 0.41;
+            width: root.cell * 0.41; height: parent.height;
+            text: Browser.hex-data[parent.pos].ascii;
+            font-family: "monospace"; font-size: 12px;
+            vertical-alignment: center; horizontal-alignment: center;
+            color: self.text == "·" ? MaterialPalette.on-surface-variant : MaterialPalette.on-surface;
+        }
+    }
+    Rectangle { x: root.gutter + root.columns * root.cell + 8px; width: 1px; background: MaterialPalette.outline-variant; }
+    if root.header : Text {
+        x: root.gutter + root.columns * root.cell + 9px;
+        width: parent.width - self.x; height: 100%;
+        text: "ASCII"; color: MaterialPalette.primary; font-family: "monospace"; font-size: 11px;
+        vertical-alignment: center; horizontal-alignment: center;
+    }
+    hover := TouchArea {}
+}
+
+component HexPreview inherits Rectangle {
+    vertical-stretch: 1;
+    min-height: 60px;
+    clip: true;
+    property <length> gutter: Browser.hex-wide ? 112px : 72px;
+    property <int> columns: self.width - self.gutter >= 1010px ? 32 : self.width - self.gutter >= 514px ? 16 : self.width - self.gutter >= 260px ? 8 : 4;
+    property <int> previous-columns;
+    changed columns => {
+        if root.previous-columns > 0 {
+            grid.viewport-y = min(0px, max(grid.visible-height - ceil(Browser.hex-data.length / root.columns) * 24px,
+                -floor(-grid.viewport-y / 24px * root.previous-columns / root.columns) * 24px));
+        }
+        root.previous-columns = root.columns;
+    }
+    init => { root.previous-columns = root.columns; }
+    property <int> page: Browser.page;
+    changed page => { grid.viewport-y = 0px; }
+    VerticalLayout {
+        HexLine { width: root.width - 6px; columns: root.columns; gutter: root.gutter; header: true; }
+        grid := ListView {
+            horizontal-scrollbar-policy: always-off;
+            for row in ceil(Browser.hex-data.length / root.columns) : HexLine {
+                base: row * root.columns; columns: root.columns; gutter: root.gutter;
+            }
+        }
+    }
+}
+
+
 component Preview inherits Rectangle {
+    min-height: 0px; vertical-stretch: 1;
     background: MaterialPalette.surface;
     clip: true;
     property <float> zoom: 1;
     property <string> file: Browser.filename;
-    changed file => { root.zoom = 1; }
+    property <bool> details;
+    property <bool> searching;
+    property <bool> encoding;
+    property <bool> enlarged: Browser.pane == "preview";
+    property <bool> paged: Browser.page > 0 || Browser.more;
+    changed file => { root.zoom = 1; root.searching = false; root.encoding = false; root.details = false; }
+    function clock(value: float) -> string {
+        return floor(value / 60) + ":" + (mod(floor(value),60) < 10 ? "0" : "") + mod(floor(value),60);
+    }
     VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
+        spacing: 4px;
         HorizontalLayout {
-            height: 44px;
+            height: 40px; padding-left: 10px; padding-right: 2px;
             Label { text: root.file == "" ? @tr("预览") : root.file; font-weight: 600; horizontal-stretch: 1; }
-            if Browser.pane == "preview" : IconButton {
+            if Browser.text-preview : IconButton {
+                icon: Icons.tune; tooltip: @tr("文本编码");
+                clicked => { root.encoding = !root.encoding; root.searching = false; root.details = false; }
+            }
+            if Browser.text-preview : IconButton {
+                icon: Icons.search; tooltip: @tr("查找文本");
+                clicked => {
+                    root.searching = !root.searching; root.encoding = false; root.details = false;
+                    if !root.searching { Browser.find = ""; Browser.action("find"); }
+                }
+            }
+            if Browser.metadata != "" : IconButton {
+                icon: Icons.info; tooltip: @tr("文件信息");
+                clicked => { root.details = !root.details; root.searching = false; root.encoding = false; }
+            }
+            if !root.enlarged && root.file != "" : IconButton {
+                icon: Icons.fullscreen; tooltip: @tr("全屏"); clicked => { Browser.pane = "preview"; }
+            }
+            if root.enlarged : IconButton {
                 icon: Icons.close; tooltip: @tr("关闭"); clicked => { Browser.pane = ""; }
             }
         }
+        if root.details : ScrollView {
+            height: min(96px, info.preferred-height + 12px);
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: info.preferred-height + 12px;
+            info := Label { x: 10px; y: 6px; width: parent.visible-width - 20px; height: self.preferred-height;
+                text: Browser.metadata; wrap: char-wrap; color: MaterialPalette.on-surface-variant; }
+        }
+        if Browser.hex-data.length > 0 : HexPreview {}
         if Browser.picture.width > 0 : Flickable {
+            vertical-stretch: 1;
             content-width: self.width * root.zoom;
             content-height: self.height * root.zoom;
             Rectangle {
@@ -185,30 +307,40 @@ component Preview inherits Rectangle {
             }
         }
         if Browser.picture.width > 0 : HorizontalLayout {
+            height: 40px;
             alignment: center;
             TextButton { text: "−"; clicked => { root.zoom = max(1, root.zoom / 1.5); } }
             TextButton { text: round(root.zoom * 100) + "%"; clicked => { root.zoom = 1; } }
             TextButton { text: "+"; clicked => { root.zoom = min(12, root.zoom * 1.5); } }
         }
-        if Browser.audio : VerticalLayout {
-            alignment: center;
-            spacing: 12px;
-            Icon { source: Icons.album; width: 64px; colorize: MaterialPalette.primary; }
-            Slider { enabled: true; maximum: max(1, Browser.duration); value: Browser.position;
-                released(v) => { Browser.sound("seek", v); } }
-            Label { text: round(Browser.position) + " / " + round(Browser.duration) + " s"; horizontal-alignment: center; }
-            TonalButton {
-                text: Browser.paused ? @tr("播放") : @tr("暂停");
-                clicked => { Browser.sound("toggle", 0); }
-            }
-            HorizontalLayout {
-                spacing: 10px;
-                Label { text: @tr("音量"); }
-                Slider { enabled: true; maximum: 1; value: Browser.gain;
-                    value-changed(v) => { Browser.sound("volume", v); } }
+        if Browser.audio : Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            VerticalLayout {
+                width: min(540px,parent.width); height: parent.height;
+                alignment: center;
+                padding-left: 16px; padding-right: 16px;
+                spacing: 6px;
+                Rectangle {
+                    min-height: 0px; preferred-height: 92px; max-height: 92px; clip: true;
+                    Icon { visible: parent.height >= 92px; source: Icons.album; width: 92px; height: 92px; colorize: MaterialPalette.primary; }
+                }
+                Slider { enabled: true; maximum: max(1, Browser.duration); value: Browser.position;
+                    released(v) => { Browser.sound("seek", v); } }
+                Label { text: root.clock(Browser.position) + " / " + root.clock(Browser.duration); horizontal-alignment: center; }
+                TonalButton {
+                    text: Browser.paused ? @tr("播放") : @tr("暂停");
+                    clicked => { Browser.sound("toggle", 0); }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Label { text: @tr("音量"); }
+                    Slider { enabled: true; maximum: 1; value: Browser.gain;
+                        value-changed(v) => { Browser.sound("volume", v); } }
+                }
             }
         }
-        if Browser.text-preview : ChoiceSelect {
+        if Browser.text-preview && root.encoding : ChoiceSelect {
             label: @tr("文本编码");
             empty-label: @tr("自动");
             value: Browser.preview-encoding;
@@ -228,41 +360,44 @@ component Preview inherits Rectangle {
             }
         }
         if Browser.content != "" : VerticalLayout {
-            spacing: 8px;
-            TextField {
+            vertical-stretch: 1;
+            padding-left: 10px; padding-right: 4px; spacing: 4px;
+            if root.searching : TextField {
                 label: @tr("查找文本"); text <=> Browser.find; trailing-icon: Icons.search;
                 accepted(_) => { Browser.action("find"); }
                 trailing-icon-clicked => { Browser.action("find"); }
             }
             ScrollView {
+                vertical-stretch: 1;
+                property <string> displayed: Browser.content;
+                changed displayed => { self.viewport-y = 0px; }
                 horizontal-scrollbar-policy: always-off;
                 content-width: self.visible-width;
                 content-height: body.preferred-height;
                 body := Label {
                     y: 0; width: parent.visible-width;
                     height: self.preferred-height;
-                    text: Browser.content; wrap: char-wrap; font-size: 13px; overflow: clip;
+                    text: Browser.content; wrap: char-wrap; font-size: 15px; overflow: clip;
                     vertical-alignment: top;
                 }
             }
-            HorizontalLayout {
+        }
+        if root.paged : HorizontalLayout {
+                height: 40px;
                 alignment: center;
                 IconButton { icon: Icons.arrow-back; enabled: Browser.page > 0; tooltip: @tr("上一页");
                     clicked => { Browser.action("prev-page"); } }
                 Label { text: Browser.page + 1; }
                 IconButton { icon: Icons.chevron-right; enabled: Browser.more; tooltip: @tr("下一页");
                     clicked => { Browser.action("next-page"); } }
-            }
         }
-        if Browser.content == "" && Browser.picture.width == 0 && !Browser.audio : Rectangle {
+        if Browser.hex-data.length == 0 && Browser.content == "" && Browser.picture.width == 0 && !Browser.audio : Rectangle {
             Label {
                 text: Browser.text-preview ? Browser.status : @tr("选择文件以预览");
                 horizontal-alignment: center;
                 color: MaterialPalette.on-surface-variant;
             }
         }
-        HorizontalDivider {}
-        Label { vertical-stretch: 0; text: Browser.metadata; wrap: char-wrap; color: MaterialPalette.on-surface-variant; }
     }
 }
 
@@ -620,6 +755,6 @@ export component BrowserPage inherits Rectangle {
             ScrollView { VerticalLayout { ToolActions {} } }
         }
         if Browser.pane == "tree" : Folders { compact: root.compact; x: 0; width: min(292px,root.width * 0.84); }
-        if Browser.pane == "preview" : Preview { width: min(780px,parent.width); }
+        if Browser.pane == "preview" : Preview { width: parent.width; height: parent.height; }
     }
 }

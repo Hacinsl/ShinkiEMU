@@ -4162,3 +4162,6 @@ msgstr "Hide preview"
 
 msgid "显示预览"
 msgstr "Show preview"
+
+msgid "文件信息"
+msgstr "File information"

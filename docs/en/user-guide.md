@@ -97,6 +97,8 @@ Select any title card to open its details panel (docked right on wide screens, o
 
 Use the panel buttons to hide or restore the file tree and preview independently. Each pane keeps its width. Click a folder arrow to expand or collapse a branch, or a file name to open its folder and select the file. On narrow screens, open the tree from the folder menu.
 
+Use the expand button to fill the file browser with the preview. The info button shows the path and size. Binary previews adjust the number of bytes per row to the panel width. Each row shows a hexadecimal offset, byte values and matching ASCII characters. A middle dot marks nonprinting bytes. In text previews, use the sliders icon to choose the encoding and the magnifying glass to search the current page.
+
 Drag the dividers to resize the folder tree, file list and preview. Double-click a divider to restore the default width. If text looks garbled, choose a text encoding in the preview to decode the original bytes again. Selecting another file restores automatic decoding. The setting affects neither the original file nor converted exports.
 
 Choose a library game with a compatible core. Browsing works without launching the game. The logical view follows the core’s lookup rules and the archive view groups files by source. Select one view for bulk exports to avoid duplicates. Browsing is unavailable on the Web.

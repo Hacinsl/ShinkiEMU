@@ -4158,3 +4158,6 @@ msgstr "プレビューを隠す"
 
 msgid "显示预览"
 msgstr "プレビューを表示"
+
+msgid "文件信息"
+msgstr "ファイル情報"

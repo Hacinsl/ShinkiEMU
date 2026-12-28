@@ -109,10 +109,28 @@ fn resize_browser_panes_and_reset() {
     assert!(toggled.get() && !picked.get());
     click(180., 174.);
     assert!(picked.get());
+    browser.set_filename("sample.bin".into());
+    browser.set_metadata("BIN".into());
+    let bytes: Vec<_> = (0..37)
+        .map(|i| shinki_emu_manager_ui_slint::HexByte {
+            offset: format!("{i:08X}").into(),
+            hex: format!("{i:02X}").into(),
+            ascii: "·".into(),
+        })
+        .collect();
+    browser.set_hex_data(slint::ModelRc::from(bytes.as_slice()));
+    draw();
+    click(1258., 134.);
+    assert_eq!(browser.get_pane().as_str(), "preview");
+    click(1258., 20.);
+    assert_eq!(browser.get_pane().as_str(), "");
+    browser.set_hex_data(slint::ModelRc::default());
+    browser.set_filename("sample.txt".into());
     browser.set_text_preview(true);
     browser.set_content("sample".into());
     draw();
-    common::click_pos(&surface, LogicalPosition::new(1100., 206.), false);
+    click(1138., 134.);
+    common::click_pos(&surface, LogicalPosition::new(1100., 186.), false);
     draw();
     common::click_label(&surface, "GB18030 / GBK");
     draw();

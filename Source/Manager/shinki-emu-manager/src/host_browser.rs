@@ -4,7 +4,7 @@ use crate::{
     browser::{Entry, Format},
     browser_export::{AudioPreview, Conflict, pick_output},
 };
-use shinki_emu_manager_ui_slint::{Browser, BrowserRow, tr};
+use shinki_emu_manager_ui_slint::{Browser, BrowserRow, HexByte, tr};
 use slint::{
     ComponentHandle, Image, Model, ModelNotify, ModelRc, ModelTracker, Rgba8Pixel,
     SharedPixelBuffer,
@@ -296,6 +296,37 @@ fn prefix(path: &str) -> String {
     }
 }
 
+// Keep a single page of raw bytes. Column count belongs to each view, so
+// resizing or expanding a preview never has to reread the archive.
+struct HexPage {
+    offset: usize,
+    bytes: Vec<u8>,
+    notify: ModelNotify,
+}
+
+impl Model for HexPage {
+    type Data = HexByte;
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
+    }
+    fn row_count(&self) -> usize {
+        self.bytes.len()
+    }
+    fn row_data(&self, i: usize) -> Option<HexByte> {
+        let value = *self.bytes.get(i)?;
+        let offset = self.offset.checked_add(i)?;
+        Some(HexByte {
+            offset: format!("{offset:08X}").into(),
+            hex: format!("{value:02X}").into(),
+            ascii: if value.is_ascii_graphic() || value == b' ' {
+                char::from(value).to_string().into()
+            } else {
+                "·".into()
+            },
+        })
+    }
+}
+
 struct Worker {
     jobs: mpsc::Sender<Job>,
     events: mpsc::Receiver<Event>,
@@ -423,6 +454,7 @@ impl Explorer {
         self.wav = None;
         self.text.clear();
         b.set_content("".into());
+        b.set_hex_data(ModelRc::default());
         b.set_text_preview(false);
         b.set_preview_encoding("".into());
         b.set_picture(Image::default());
@@ -751,6 +783,22 @@ impl Explorer {
                             b.set_position(0.);
                             b.set_duration(0.);
                         }
+                        Ok(Content::Binary {
+                            offset,
+                            bytes,
+                            more,
+                        }) => {
+                            b.set_hex_wide(
+                                offset.saturating_add(bytes.len().saturating_sub(1))
+                                    > u32::MAX as usize,
+                            );
+                            b.set_hex_data(ModelRc::new(HexPage {
+                                offset,
+                                bytes,
+                                notify: ModelNotify::default(),
+                            }));
+                            b.set_more(more);
+                        }
                         Ok(Content::Text(text, more)) => {
                             self.text = text;
                             b.set_content(self.text.as_str().into());
@@ -1004,6 +1052,34 @@ mod tests {
         ));
         assert!(tx.send(Event::Done(String::new())).is_err());
     }
+    #[test]
+    fn hex_page_preserves_offsets_ascii_and_partial_rows() {
+        let data = HexPage {
+            offset: 4096,
+            bytes: vec![0, 32, b'A', 126, 127, 255],
+            notify: ModelNotify::default(),
+        };
+        assert_eq!(data.row_count(), 6);
+        for (i, expected) in ["·", " ", "A", "~", "·", "·"].iter().enumerate() {
+            assert_eq!(data.row_data(i).unwrap().ascii.as_str(), *expected);
+        }
+        assert_eq!(data.row_data(5).unwrap().offset.as_str(), "00001005");
+        assert_eq!(data.row_data(5).unwrap().hex.as_str(), "FF");
+        assert!(data.row_data(6).is_none());
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(
+            HexPage {
+                offset: 1usize << 32,
+                ..data
+            }
+            .row_data(0)
+            .unwrap()
+            .offset
+            .as_str(),
+            "100000000"
+        );
+    }
+
     fn listing(
         index: Arc<Index>,
         directory: &str,

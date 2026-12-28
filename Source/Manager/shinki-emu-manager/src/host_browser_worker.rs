@@ -41,6 +41,11 @@ pub(super) enum Content {
     Bitmap(image::RgbaImage),
     Audio(Vec<u8>),
     Text(String, bool),
+    Binary {
+        offset: usize,
+        bytes: Vec<u8>,
+        more: bool,
+    },
 }
 
 pub(super) fn run(
@@ -392,19 +397,11 @@ fn preview(
     if audio {
         return Ok(Content::Audio(bytes));
     }
-    let content = {
-        use std::fmt::Write;
-        let mut hex = String::new();
-        for (i, row) in bytes.chunks(8).enumerate() {
-            let _ = write!(hex, "{:08X}  ", start + i * 8);
-            for b in row {
-                let _ = write!(hex, "{b:02X} ");
-            }
-            hex.push('\n');
-        }
-        hex
-    };
-    Ok(Content::Text(content, more))
+    Ok(Content::Binary {
+        offset: start,
+        bytes,
+        more,
+    })
 }
 
 fn text_page(bytes: &[u8], continuation: bool) -> Content {
