@@ -33,6 +33,7 @@ pub struct Fixture {
     pub routed_input: bool,
     pub pointer_cancel: bool,
     pub patch_transform: bool,
+    pub vfs: Option<&'static abi::VfsV1>,
     pub audio_output: bool,
     pub presentation_extensions: bool,
     pub calls: Arc<Mutex<Vec<Call>>>,
@@ -75,6 +76,7 @@ impl Fixture {
             routed_input: false,
             pointer_cancel: false,
             patch_transform: false,
+            vfs: None,
             audio_output: false,
             presentation_extensions: false,
             calls: Arc::new(Mutex::new(Vec::new())),
@@ -794,6 +796,12 @@ unsafe extern "C" fn resolve_v1<const N: usize>(
     };
     if let Some(table)=Table::<N>::STANDARD.resolve(name, version) {
         unsafe {out.write(table)};
+        return abi::OK;
+    }
+    if name == abi::VFS_EXTENSION && version == abi::VFS_VERSION
+        && let Some(table) = fixture::<N, _>(|v| v.vfs)
+    {
+        unsafe { *out = std::ptr::from_ref(table).cast() };
         return abi::OK;
     }
     if name == abi::AUDIO_OUTPUT_EXTENSION

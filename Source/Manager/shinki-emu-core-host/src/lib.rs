@@ -2,9 +2,11 @@
 
 use shinki_emu_probe::family;
 mod audio;
+pub use audio::AudioPreview;
 pub mod callbacks;
 mod family_diagnostics;
 mod family_loader;
+pub use family_loader::{BrowserSession, Entry, Format};
 mod file_tree;
 pub use file_tree::{NativeFileTree, TreeEntry, TreeProvider};
 mod family_registry;

@@ -1,0 +1,469 @@
+import { MaterialPalette, Icon, IconButton, TextButton, FilledButton, TonalButton,
+    TextField, Slider, ListView, ScrollView, HorizontalDivider, VerticalDivider } from "@material";
+import { App } from "../globals.slint";
+import { Icons } from "../icons.slint";
+
+export struct BrowserRow {
+    name: string, path: string, size: string, kind: string,
+    folder: bool, selected: bool, thumb: image, depth: int,
+}
+
+export global Browser {
+    in-out property <bool> available;
+    in-out property <string> origin: "tools";
+    in-out property <string> game-id;
+    in-out property <string> title;
+    in-out property <string> path;
+    in-out property <[BrowserRow]> games;
+    in-out property <[BrowserRow]> rows;
+    in-out property <[BrowserRow]> tree;
+    in-out property <[BrowserRow]> crumbs;
+    in-out property <int> selected;
+    in-out property <int> current: -1;
+    in-out property <bool> previous;
+    in-out property <bool> next;
+    in-out property <bool> busy;
+    in-out property <bool> exporting;
+    in-out property <bool> recursive: true;
+    in-out property <bool> thumbnails;
+    in-out property <bool> multi;
+    in-out property <string> query;
+    in-out property <string> status;
+    in-out property <string> pane;
+    in-out property <int> conflict;
+    in-out property <string> filename;
+    in-out property <string> metadata;
+    in-out property <image> picture;
+    in-out property <string> content;
+    in-out property <bool> audio;
+    in-out property <bool> paused;
+    in-out property <float> position;
+    in-out property <float> duration;
+    in-out property <float> gain: 0.7;
+    in-out property <int> page;
+    in-out property <bool> more;
+    in-out property <string> find;
+    callback start();
+    callback close();
+    callback poll();
+    callback go(string);
+    callback action(string);
+    callback choose(int, bool, bool);
+    callback export-files(bool);
+    callback sound(string, float);
+    callback visible-rows(int,int);
+
+    public function open(game-id: string) {
+        self.origin = App.page;
+        self.game-id = game-id;
+        App.page = "browser";
+    }
+    public function back() {
+        if self.pane != "" && (self.pane != "games" || self.game-id != "") {
+            self.pane = "";
+        } else if self.multi {
+            self.multi = false;
+            self.action("clear");
+        } else if self.previous {
+            self.action("back");
+        } else {
+            App.page = self.origin;
+        }
+    }
+}
+
+component Label inherits Text {
+    color: MaterialPalette.on-surface;
+    font-size: 14px;
+    overflow: elide;
+    vertical-alignment: center;
+    min-width: 0px;
+}
+
+component Row inherits Rectangle {
+    in property <BrowserRow> data;
+    in property <bool> detail;
+    in property <bool> selected: root.data.selected;
+    callback activate(bool, bool);
+    callback context();
+    callback launch();
+    height: 48px;
+    background: root.selected ? MaterialPalette.secondary-container
+        : touch.has-hover ? MaterialPalette.surface-container-high : transparent;
+    accessible-role: list-item;
+    accessible-label: root.data.name;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.activate(false, false); }
+    HorizontalLayout {
+        padding-left: 12px + min(6,root.data.depth) * 14px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: stretch;
+        Rectangle {
+            width: 28px;
+            if Browser.thumbnails && root.data.thumb.width > 0 : Image {
+                width: 100%; height: 100%; source: root.data.thumb; image-fit: contain;
+            }
+            if !Browser.thumbnails || root.data.thumb.width == 0 : Icon {
+                width: 22px;
+                source: root.data.folder ? Icons.folder-open : Icons.upload-file;
+                colorize: root.data.folder ? MaterialPalette.primary : MaterialPalette.on-surface-variant;
+            }
+        }
+        Label { text: root.data.name; horizontal-stretch: 1; }
+        if root.detail && root.width > 440px : Label {
+            width: 76px; text: root.data.kind; horizontal-alignment: center; color: MaterialPalette.on-surface-variant;
+        }
+        if root.detail : Label {
+            width: 76px; text: root.data.size; horizontal-alignment: right; color: MaterialPalette.on-surface-variant;
+        }
+        Rectangle {
+            width: 18px;
+            if root.selected : Icon { source: Icons.check; colorize: MaterialPalette.primary; }
+        }
+    }
+    touch := TouchArea {
+        property <bool> held;
+        property <bool> ctrl;
+        property <bool> shift;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.held = false;
+                self.ctrl = e.modifiers.control || e.modifiers.meta;
+                self.shift = e.modifiers.shift;
+                if e.button == PointerEventButton.right { root.context(); }
+            }
+        }
+        clicked => { if !self.held { root.activate(self.ctrl, self.shift); } }
+        double-clicked => { root.launch(); }
+    }
+    Timer {
+        interval: 500ms;
+        running: touch.pressed && !touch.held && root.detail;
+        triggered => { touch.held = true; Browser.multi = true; root.activate(true, false); }
+    }
+}
+
+component Preview inherits Rectangle {
+    background: MaterialPalette.surface;
+    clip: true;
+    property <float> zoom: 1;
+    property <string> file: Browser.filename;
+    changed file => { root.zoom = 1; }
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 44px;
+            Label { text: root.file == "" ? @tr("预览") : root.file; font-weight: 600; horizontal-stretch: 1; }
+            if Browser.pane == "preview" : IconButton {
+                icon: Icons.close; tooltip: @tr("关闭"); clicked => { Browser.pane = ""; }
+            }
+        }
+        if Browser.picture.width > 0 : Flickable {
+            content-width: self.width * root.zoom;
+            content-height: self.height * root.zoom;
+            Rectangle {
+                width: parent.content-width;
+                height: parent.content-height;
+                background: MaterialPalette.surface-container-highest;
+                Image { width: 100%; height: 100%; source: Browser.picture; image-fit: contain; }
+            }
+        }
+        if Browser.picture.width > 0 : HorizontalLayout {
+            alignment: center;
+            TextButton { text: "−"; clicked => { root.zoom = max(1, root.zoom / 1.5); } }
+            TextButton { text: round(root.zoom * 100) + "%"; clicked => { root.zoom = 1; } }
+            TextButton { text: "+"; clicked => { root.zoom = min(12, root.zoom * 1.5); } }
+        }
+        if Browser.audio : VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Icon { source: Icons.album; width: 64px; colorize: MaterialPalette.primary; }
+            Slider { enabled: true; maximum: max(1, Browser.duration); value: Browser.position;
+                released(v) => { Browser.sound("seek", v); } }
+            Label { text: round(Browser.position) + " / " + round(Browser.duration) + " s"; horizontal-alignment: center; }
+            TonalButton {
+                text: Browser.paused ? @tr("播放") : @tr("暂停");
+                clicked => { Browser.sound("toggle", 0); }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Label { text: @tr("音量"); }
+                Slider { enabled: true; maximum: 1; value: Browser.gain;
+                    value-changed(v) => { Browser.sound("volume", v); } }
+            }
+        }
+        if Browser.content != "" : VerticalLayout {
+            spacing: 8px;
+            TextField {
+                label: @tr("查找文本"); text <=> Browser.find; trailing-icon: Icons.search;
+                accepted(_) => { Browser.action("find"); }
+                trailing-icon-clicked => { Browser.action("find"); }
+            }
+            ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: body.preferred-height;
+                body := Label {
+                    y: 0; width: parent.visible-width;
+                    height: self.preferred-height;
+                    text: Browser.content; wrap: char-wrap; font-size: 13px; overflow: clip;
+                    vertical-alignment: top;
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                IconButton { icon: Icons.arrow-back; enabled: Browser.page > 0; tooltip: @tr("上一页");
+                    clicked => { Browser.action("prev-page"); } }
+                Label { text: Browser.page + 1; }
+                IconButton { icon: Icons.chevron-right; enabled: Browser.more; tooltip: @tr("下一页");
+                    clicked => { Browser.action("next-page"); } }
+            }
+        }
+        if Browser.content == "" && Browser.picture.width == 0 && !Browser.audio : Rectangle {
+            Label {
+                text: @tr("选择文件以预览");
+                horizontal-alignment: center;
+                color: MaterialPalette.on-surface-variant;
+            }
+        }
+        HorizontalDivider {}
+        Label { vertical-stretch: 0; text: Browser.metadata; wrap: char-wrap; color: MaterialPalette.on-surface-variant; }
+    }
+}
+
+component Folders inherits Rectangle {
+    background: MaterialPalette.surface-container-low;
+    ListView {
+        for folder in Browser.tree : Row {
+            data: folder;
+            selected: folder.path == Browser.path;
+            activate(_,_) => { Browser.go(folder.path); Browser.pane = ""; }
+        }
+    }
+}
+
+component ToolActions inherits Rectangle {
+    background: MaterialPalette.surface-container;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        TextButton { text: @tr("预览"); enabled: Browser.current >= 0;
+            clicked => { Browser.pane = "preview"; } }
+        TextButton { text: @tr("全选"); clicked => { Browser.action("all"); Browser.pane = ""; } }
+        TextButton { text: @tr("取消选择"); clicked => { Browser.action("clear"); Browser.pane = ""; } }
+        TextButton { text: Browser.thumbnails ? @tr("隐藏缩略图") : @tr("显示缩略图");
+            clicked => { Browser.thumbnails = !Browser.thumbnails; Browser.pane = ""; } }
+        TextButton { text: Browser.recursive ? @tr("搜索范围：含子目录") : @tr("搜索范围：当前目录");
+            clicked => { Browser.recursive = !Browser.recursive; Browser.action("search"); Browser.pane = ""; } }
+        TextButton { text: Browser.conflict == 0 ? @tr("重名时自动重命名") : Browser.conflict == 1
+                  ? @tr("重名时跳过") : @tr("重名时覆盖");
+            clicked => { Browser.conflict = mod(Browser.conflict + 1, 3); } }
+        HorizontalDivider {}
+        TonalButton { text: @tr("导出原文件"); enabled: Browser.selected > 0 && !Browser.exporting;
+            clicked => { Browser.pane = ""; Browser.export-files(false); } }
+        FilledButton { text: @tr("转换导出"); enabled: Browser.selected > 0 && !Browser.exporting;
+            clicked => { Browser.pane = ""; Browser.export-files(true); } }
+    }
+}
+
+export component BrowserPage inherits Rectangle {
+    background: MaterialPalette.surface;
+    property <bool> compact: self.width < 760px;
+    property <bool> wide: self.width >= 960px;
+    property <bool> editing;
+    property <bool> searching;
+    min-width: 0px;
+    min-height: 0px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    max-width: 32000px;
+    max-height: 32000px;
+    preferred-width: 960px;
+    preferred-height: 640px;
+    init => { Browser.start(); }
+    Timer {
+        running: true; interval: 80ms;
+        triggered => {
+            Browser.poll();
+            if Browser.thumbnails { Browser.visible-rows(max(0,floor(-files.viewport-y / 48px)), ceil(files.height / 48px) + 1); }
+        }
+    }
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        HorizontalLayout {
+            height: 56px;
+            padding-left: 4px; padding-right: 4px;
+            IconButton { icon: Icons.arrow-back; tooltip: @tr("返回"); clicked => { App.page = Browser.origin; } }
+            Label { text: @tr("文件浏览"); font-weight: 600; font-size: 18px; }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: min(360px, root.width * 0.44);
+                HorizontalLayout {
+                    Label { text: Browser.title == "" ? @tr("选择游戏") : Browser.title; horizontal-alignment: right; horizontal-stretch: 1; }
+                    Rectangle { width: 28px; Icon { source: Icons.arrow-drop-down; } }
+                }
+                TouchArea { enabled: !Browser.exporting; clicked => { Browser.pane = "games"; } }
+            }
+            IconButton { icon: Icons.more-vert; tooltip: @tr("更多操作"); clicked => { Browser.pane = "actions"; } }
+        }
+        HorizontalDivider {}
+        HorizontalLayout {
+            height: 56px;
+            padding-left: 4px; padding-right: 4px;
+            if !root.wide : IconButton { icon: Icons.menu; tooltip: @tr("目录"); clicked => { Browser.pane = "tree"; } }
+            if !root.compact : IconButton { icon: Icons.arrow-back; tooltip: @tr("后退"); enabled: Browser.previous;
+                clicked => { Browser.action("back"); } }
+            if !root.compact : IconButton { icon: Icons.chevron-right; tooltip: @tr("前进"); enabled: Browser.next;
+                clicked => { Browser.action("forward"); } }
+            IconButton { icon: Icons.expand-less; tooltip: @tr("上一级"); enabled: Browser.path != "";
+                clicked => { Browser.action("up"); } }
+            if !root.compact : IconButton { icon: Icons.refresh; tooltip: @tr("刷新"); enabled: !Browser.exporting;
+                clicked => { Browser.action("refresh"); } }
+            if root.editing : TextField {
+                horizontal-stretch: 1;
+                label: @tr("路径"); text: Browser.path;
+                trailing-icon: Icons.close;
+                trailing-icon-clicked => { root.editing = false; }
+                accepted(p) => { Browser.go(p); root.editing = false; }
+            }
+            if !root.editing : Rectangle {
+                clip: true;
+                horizontal-stretch: 1;
+                TouchArea { clicked => { root.editing = true; } }
+                HorizontalLayout {
+                    alignment: end;
+                    for crumb in Browser.crumbs : TextButton {
+                        text: crumb.name + "  /"; clicked => { Browser.go(crumb.path); }
+                    }
+                }
+            }
+            IconButton { icon: Icons.build; tooltip: @tr("编辑路径"); clicked => { root.editing = !root.editing; } }
+            if root.compact : IconButton { icon: Icons.search; tooltip: @tr("搜索"); clicked => { root.searching = !root.searching; } }
+            if !root.compact : TextField {
+                width: min(268px, root.width * 0.26);
+                label: @tr("搜索文件"); text <=> Browser.query;
+                trailing-icon: Browser.query == "" ? Icons.search : Icons.close;
+                trailing-icon-clicked => { Browser.query = ""; Browser.action("search"); }
+                accepted(_) => { Browser.action("search"); }
+            }
+        }
+        if root.compact && root.searching : TextField {
+            label: @tr("搜索文件"); text <=> Browser.query; trailing-icon: Icons.search;
+            accepted(_) => { Browser.action("search"); }
+            trailing-icon-clicked => { Browser.action("search"); }
+        }
+        HorizontalDivider {}
+        HorizontalLayout {
+            vertical-stretch: 1;
+            if root.wide : Folders { width: min(260px,root.width * 0.20); }
+            if root.wide : VerticalDivider {}
+            VerticalLayout {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    height: 40px;
+                    padding-left: 8px; padding-right: 8px;
+                    IconButton { icon: Icons.check; tooltip: @tr("全选"); clicked => { Browser.action("all"); } }
+                    TextButton { text: @tr("名称"); clicked => { Browser.action("name"); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if !root.compact : TextButton { width: 86px; text: @tr("类型"); clicked => { Browser.action("kind"); } }
+                    TextButton { width: 86px; text: @tr("大小"); clicked => { Browser.action("size"); } }
+                    Rectangle { width: 34px; }
+                }
+                HorizontalDivider {}
+                files := ListView {
+                    vertical-stretch: 1;
+                    for row[i] in Browser.rows : Row {
+                        data: row;
+                        detail: true;
+                        activate(ctrl, shift) => {
+                            keys.focus();
+                            if root.compact && row.folder && !ctrl && !shift && !Browser.multi {
+                                Browser.go(row.path);
+                            } else {
+                                Browser.choose(i, ctrl || Browser.multi, shift);
+                                if root.compact && !ctrl && !Browser.multi && !row.folder { Browser.pane = "preview"; }
+                            }
+                        }
+                        launch => { if row.folder { Browser.go(row.path); } else { Browser.pane = "preview"; } }
+                        context => {
+                            if !row.selected { Browser.choose(i,false,false); }
+                            Browser.pane = "actions";
+                        }
+                    }
+                }
+            }
+            if !root.compact : VerticalDivider {}
+            if !root.compact : Preview { width: min(root.width * 0.32,520px); }
+        }
+        HorizontalDivider {}
+        HorizontalLayout {
+            height: 56px;
+            padding-top: 6px; padding-bottom: 6px;
+            padding-left: 12px; padding-right: 8px;
+            spacing: 6px;
+            Label {
+                text: Browser.status != "" ? Browser.status : @tr("{0} 项，已选 {1} 项", Browser.rows.length, Browser.selected);
+                horizontal-stretch: 1;
+            }
+            if Browser.exporting || Browser.busy : TextButton { text: @tr("取消"); clicked => { Browser.action("cancel"); } }
+            if !Browser.exporting && !Browser.busy : TonalButton {
+                text: @tr("导出"); enabled: Browser.selected > 0;
+                clicked => { Browser.export-files(false); }
+            }
+            if !Browser.exporting && !Browser.busy && !root.compact : FilledButton {
+                text: @tr("转换导出"); enabled: Browser.selected > 0;
+                clicked => { Browser.export-files(true); }
+            }
+        }
+    }
+    keys := FocusScope {
+        width: 0px; height: 0px;
+        key-pressed(e) => {
+            if Browser.pane != "" { return reject; }
+            if e.text == Key.DownArrow || e.text == Key.UpArrow {
+                Browser.choose(max(0,min(Browser.rows.length - 1,Browser.current + (e.text == Key.DownArrow ? 1 : -1))), false,e.modifiers.shift);
+                files.viewport-y = min(-Browser.current * 48px + files.height - 48px,max(-Browser.current * 48px,files.viewport-y));
+                return accept;
+            }
+            if e.text == "\n" { Browser.action("enter"); return accept; }
+            if e.text == Key.Backspace { Browser.action("up"); return accept; }
+            if (e.modifiers.control || e.modifiers.meta) && e.text == "a" { Browser.action("all"); return accept; }
+            reject
+        }
+    }
+    if Browser.pane != "" : Rectangle {
+        background: MaterialPalette.scrim.with-alpha(0.32);
+        TouchArea { clicked => { Browser.back(); } }
+        if Browser.pane == "games" : Rectangle {
+            width: min(parent.width - 20px,520px); height: min(parent.height - 20px,620px);
+            border-radius: 16px; background: MaterialPalette.surface;
+            VerticalLayout {
+                padding: 12px; spacing: 8px;
+                HorizontalLayout {
+                    Label { text: @tr("选择游戏"); font-size: 18px; horizontal-stretch: 1; }
+                    IconButton { icon: Icons.close; tooltip: @tr("关闭"); clicked => { Browser.back(); } }
+                }
+                if Browser.games.length == 0 : Label { text: @tr("游戏库为空"); }
+                ListView {
+                    for game in Browser.games : Row {
+                        data: game;
+                        selected: game.path == Browser.game-id;
+                        activate(_,_) => { Browser.game-id = game.path; Browser.action("open"); Browser.pane = ""; }
+                    }
+                }
+            }
+        }
+        if Browser.pane == "actions" : Rectangle {
+            width: min(parent.width, 292px); height: min(parent.height,430px);
+            x: parent.width - self.width; y: 0;
+            background: MaterialPalette.surface-container;
+            ScrollView { VerticalLayout { ToolActions {} } }
+        }
+        if Browser.pane == "tree" : Folders { x: 0; width: min(292px,root.width * 0.84); }
+        if Browser.pane == "preview" : Preview { width: min(780px,parent.width); }
+    }
+}

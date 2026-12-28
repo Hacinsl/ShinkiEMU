@@ -120,8 +120,8 @@ UI は Slint 1.18.1 とローカルにラップした `material-1.1.0` コンポ
 | **Medium** | `usable-width < 840px \|\| usable-height < 480px` | 左側コンパクト `CompactRail`（幅 80px） | スマートフォン横画面、小型タブレット |
 | **Expanded** | `usable-width >= 840px && usable-height >= 480px` | 左側展開式 `NavigationRail` | デスクトップ、大型タブレット |
 
-- **5 つのトップレベルナビゲーション画面**（`nav-pages`）：`library`（ライブラリ）、`patch`（パッチ）、`cores`（コア）、`filters`（フィルター）、`settings`（設定）。付随画面（作品詳細、ゲーム設定、検索 `library-search`、ストア `store`）を表示している間も、ナビゲーションバーでは「ライブラリ」がハイライトされます。
-- **8 つの設定カテゴリ**（`ui/pages/settings.slint`）：`appearance`（外観）、`system`（システム）、`library-roots`（ライブラリフォルダー）、`network`（ネットワーク）、`translation`（リアルタイム翻訳）、`input`（入力）、`updates`（マネージャーの更新）、`about`（情報。配下に `about-credits` などのサブ画面を配置）。
+- **4 つのトップレベル画面**（`nav-pages`）は `library`、`cores`、`tools`、`settings` です。`browser`、`patch`、`translation`、`filters`、`assembly` では「ツール」が選択されたままになります。
+- **7 つの設定カテゴリ**（`ui/pages/settings.slint`）：`appearance`（外観）、`system`（システム）、`library-roots`（ライブラリフォルダー）、`network`（ネットワーク）、`input`（入力）、`updates`（マネージャーの更新）、`about`（情報。配下に `about-credits` などのサブ画面を配置）。
 
 #### 簡体字中国語ソース言語とビルド時 `.po` 検証
 
@@ -138,7 +138,7 @@ Manager は**簡体字中国語（`zh-CN`）を唯一のソース言語**とし�
 
 ```sh
 cargo run --locked -p shinki-emu-manager -- headless-ui \
-  --page settings --settings-category translation --language zh-CN --theme dark --output .work/ui-shot
+  --page translation --language zh-CN --theme dark --output .work/ui-shot
 ```
 
 ---

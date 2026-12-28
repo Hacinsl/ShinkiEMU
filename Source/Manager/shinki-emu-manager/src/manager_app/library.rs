@@ -281,7 +281,7 @@ impl ShinkiEmuManagerController {
         Ok(())
     }
 
-    pub(super) fn first_visible_game(&self) -> Result<Option<String>, String> {
+    pub(super) fn visible_library_games(&self) -> Result<impl Iterator<Item = GameRecord> + '_, String> {
         let excluded: BTreeSet<String> = self
             .library
             .excluded_games()
@@ -289,13 +289,16 @@ impl ShinkiEmuManagerController {
             .into_iter()
             .map(|game| game.game_id)
             .collect();
-        Ok(self
-            .library
-            .list_games()
-            .map_err(|error| error.to_string())?
+        Ok(self.library.list_games().map_err(|error| error.to_string())?
             .into_iter()
-            .map(|game| game.game_id)
-            .find(|id| !excluded.contains(id) && !self.missing_local_games.contains(id)))
+            .filter(move |game| {
+                !excluded.contains(&game.game_id)
+                    && !self.missing_local_games.contains(&game.game_id)
+            }))
+    }
+
+    pub(super) fn first_visible_game(&self) -> Result<Option<String>, String> {
+        Ok(self.visible_library_games()?.next().map(|game| game.game_id))
     }
 
     pub(super) fn open(mailbox: FrameMailbox) -> Result<Self, String> {

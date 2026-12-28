@@ -196,6 +196,71 @@ fn core_selection_and_session_exit_require_explicit_actions() {
     }
     assert!(launched.get());
 
+    let browser = window.global::<shinki_emu_manager_ui_slint::Browser>();
+    let assembly = window.global::<shinki_emu_manager_ui_slint::Assembly>();
+    let closed = Rc::new(Cell::new(0));
+    let observed = closed.clone();
+    browser.on_close(move || observed.set(observed.get() + 1));
+    app.set_page("library".into());
+    draw();
+    common::click_item(
+        &surface,
+        &common::visible_labeled_item(&surface, "工具").unwrap(),
+    );
+    draw();
+    assert_eq!(app.get_page().as_str(), "tools");
+    assert!(!common::has_label(&surface, "安装包装配"));
+    assert!(!common::has_label(&surface, "文件浏览"));
+    assembly.set_available(true);
+    browser.set_available(true);
+    draw();
+    for (label, page) in [
+        ("文件浏览", "browser"),
+        ("补丁", "patch"),
+        ("实时翻译", "translation"),
+        ("滤镜", "filters"),
+        ("安装包装配", "assembly"),
+    ] {
+        common::click_label(&surface, label);
+        draw();
+        assert_eq!(app.get_page().as_str(), page);
+        common::press_key(&surface, Key::Escape);
+        draw();
+        assert_eq!(app.get_page().as_str(), "tools");
+    }
+    assert_eq!(closed.get(), 1);
+    app.set_page("settings".into());
+    draw();
+    assert!(!common::has_label(&surface, "安装包装配"));
+    assert!(!common::has_label(&surface, "实时翻译"));
+    app.set_page("library-search".into());
+    draw();
+    browser.invoke_open("first".into());
+    draw();
+    assert_eq!(app.get_page().as_str(), "browser");
+    assert_eq!(browser.get_game_id().as_str(), "first");
+    common::press_key(&surface, Key::Back);
+    draw();
+    assert_eq!(app.get_page().as_str(), "library-search");
+    assert_eq!(closed.get(), 2);
+    common::resize(&surface, 390, 844, false);
+    draw_phone();
+    common::click_item(
+        &surface,
+        &common::visible_labeled_item(&surface, "工具").unwrap(),
+    );
+    draw_phone();
+    common::click_label(&surface, "实时翻译");
+    draw_phone();
+    assert_eq!(app.get_page().as_str(), "translation");
+    for page in ["tools", "library"] {
+        common::press_key(&surface, Key::Back);
+        draw_phone();
+        assert_eq!(app.get_page().as_str(), page);
+    }
+    common::resize(&surface, 1280, 800, false);
+    draw();
+
     let restored = Rc::new(Cell::new(false));
     let observed = restored.clone();
     window

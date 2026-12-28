@@ -33,6 +33,7 @@ class MainActivity : NativeActivity() {
         private const val PICK_TREE = 0
         private const val PICK_FILE = 1
         private const val PICK_LIBRARY_TREE = 2
+        private const val PICK_EXPORT_TREE = 3
         private const val FIRST_REQUEST_CODE = 0xA500
     }
 
@@ -118,6 +119,10 @@ class MainActivity : NativeActivity() {
     fun libraryTreeChildren(uri: String, limit: Int, directoriesOnly: Boolean): String =
         ShinkiLibraryTree.children(this, uri, limit, directoriesOnly)
     fun openLibraryTreeFile(uri: String): Int = ShinkiLibraryTree.openFile(this, uri)
+    fun beginResourceExport(root: String, game: String, path: String, policy: Int): String =
+        ResourceExport.begin(contentResolver, root, game, path, policy)
+    fun finishResourceExport(ticket: String, commit: Boolean) =
+        ResourceExport.finish(contentResolver, ticket, commit)
     fun localLibraryTreePath(uri: String): String? = ShinkiLibraryTree.localPath(this, uri)
     fun ensureLibraryTreeNomedia(uri: String): Boolean = ShinkiLibraryTree.ensureNomedia(this, uri)
 
@@ -154,7 +159,7 @@ class MainActivity : NativeActivity() {
                 return@runOnUiThread
             }
             val intent = when (kind) {
-                PICK_TREE, PICK_LIBRARY_TREE -> Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                PICK_TREE, PICK_LIBRARY_TREE, PICK_EXPORT_TREE -> Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 PICK_FILE -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
@@ -164,6 +169,7 @@ class MainActivity : NativeActivity() {
                     return@runOnUiThread
                 }
             }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (kind == PICK_EXPORT_TREE) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             if (kind == PICK_LIBRARY_TREE) {
                 intent.addFlags(
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
@@ -172,7 +178,7 @@ class MainActivity : NativeActivity() {
             }
             val requestCode = nextRequestCode
             nextRequestCode = if (requestCode == 0xFFFF) FIRST_REQUEST_CODE else requestCode + 1
-            pendingPicks[requestCode] = PendingPick(requestId, kind, if (kind == PICK_LIBRARY_TREE) null else File(destDir))
+            pendingPicks[requestCode] = PendingPick(requestId, kind, if (kind == PICK_LIBRARY_TREE || kind == PICK_EXPORT_TREE) null else File(destDir))
             try {
                 // Launch implicitly in this activity's user context. Package visibility can
                 // hide the system picker from a PackageManager lookup even when it can launch.
@@ -191,6 +197,8 @@ class MainActivity : NativeActivity() {
         handleDocumentPickerResult(resultCode, { data?.data }) { uri, error ->
             when {
                 error != null -> failPick(pick.requestId, error)
+                uri != null && pick.kind == PICK_EXPORT_TREE ->
+                    nativeOnPickResult(pick.requestId, uri.toString(), null)
                 uri != null && pick.kind == PICK_LIBRARY_TREE -> {
                     try {
                         val tree = ShinkiLibraryTree.remember(this, uri)

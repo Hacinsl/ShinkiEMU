@@ -63,14 +63,14 @@ shinki-emu-manager headless-ui --page <PAGE> --output <DIR> [OPTIONS]
 
 | Flag | Values / Range | Default | Description |
 |---|---|---|---|
-| `--page` | `library` \| `cores` \| `patches` \| `settings` | Required | UI page to render. |
+| `--page` | `library` \| `cores` \| `tools` \| `browser` \| `patches` \| `translation` \| `filters` \| `assembly` \| `settings` | Required | UI page to render. |
 | `--language` | `zh-CN` \| `zh-cn` \| `en` \| `ja` | `zh-CN` | UI language. |
 | `--theme` | `dark` \| `light` | `dark` | Dark or light theme. |
 | `--width` | `360..=8192` | `1600` | Output pixel width (DPR fixed at 1). |
 | `--height` | `360..=8192` | `1000` | Output pixel height (DPR fixed at 1). |
 | `--output <DIR>` | Directory path | Required | Writes `<page>-<language>.png`, `.json`, and `.source.json`. |
 | `--demo-data <FILE>` | JSON file | None | Optional display-only synthetic demo dataset. |
-| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | Selects one of the 8 settings categories when `--page settings`. |
+| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | Selects a settings category. The legacy `translation` value opens Tools → Live translation. |
 
 ### `patch`
 

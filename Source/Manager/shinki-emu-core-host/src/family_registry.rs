@@ -416,6 +416,23 @@ impl FamilyProviderRegistry {
         )
     }
 
+    /// Open a separate resource reader without constructing a game session.
+    pub fn browse(&self, plugin_id: &str, path: &Path) -> std::io::Result<crate::BrowserSession> {
+        self.providers.get(plugin_id)
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?
+            .browse(path)
+    }
+
+    pub fn browse_tree(
+        &self,
+        plugin_id: &str,
+        tree: Box<crate::NativeFileTree>,
+    ) -> std::io::Result<crate::BrowserSession> {
+        self.providers.get(plugin_id)
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?
+            .browse_tree(tree)
+    }
+
     pub fn supports_file_tree(&self, plugin_id: &str) -> Result<bool, FamilyLoadError> {
         self.providers
             .get(plugin_id)

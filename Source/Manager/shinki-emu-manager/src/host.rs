@@ -29,6 +29,8 @@ mod filters;
 mod game_callbacks;
 #[path = "host_library_callbacks.rs"]
 mod library_callbacks;
+#[path = "host_browser.rs"]
+mod browser;
 #[path = "host_modals.rs"]
 mod modals;
 // Desktop drives the native window through winit; Android's NativeActivity
@@ -64,6 +66,13 @@ use shinki_emu_render::{
 };
 
 pub trait ManagerController: 'static {
+    fn browser_games(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    fn browser_source(&self, _id: &str) -> Result<crate::browser::BrowserSource, String> {
+        Err("SHINKI_EMU_VFS_UNSUPPORTED".into())
+    }
+
     fn graphics_library(&mut self) -> Option<&mut shinki_emu_manager_core::Library> {
         None
     }
@@ -892,6 +901,7 @@ pub fn run_manager_with_initial_state<C: ManagerController, R: ShinkiUnderlayRen
         });
     }
     library_callbacks::install(&wiring);
+    browser::install(&wiring);
     store_callbacks::install(&wiring);
     {
         let close_controller = controller.clone();

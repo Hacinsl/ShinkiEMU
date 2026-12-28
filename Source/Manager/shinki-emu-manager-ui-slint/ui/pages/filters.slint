@@ -4,7 +4,6 @@ import { Icons } from "../icons.slint";
 import { FilterChainScroll } from "../components/filter-chain.slint";
 
 export component FiltersPage {
-    in property <bool> compact;
     property <length> bar-height: 64px;
 
     Rectangle {
@@ -17,8 +16,8 @@ export component FiltersPage {
         width: root.width;
         height: root.bar-height;
         title: @tr("滤镜");
-        leading-button: root.compact ? { icon: Icons.arrow-back, tooltip: @tr("返回游戏库"), enabled: true } : { };
-        leading-button-clicked => { App.page = "library"; }
+        leading-button: { icon: Icons.arrow-back, tooltip: @tr("返回工具"), enabled: true };
+        leading-button-clicked => { App.page = "tools"; }
     }
 
     FilterChainScroll {

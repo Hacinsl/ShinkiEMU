@@ -47,6 +47,11 @@ macro_rules! delegate_ref_methods {
 }
 
 impl ManagerController for ShinkiEmuManagerController {
+    delegate_ref_methods! {
+        fn browser_games(&self) -> Vec<(String, String)>;
+        fn browser_source(&self, id: &str) -> Result<shinki_emu_manager::browser::BrowserSource, String>;
+    }
+
     fn graphics_library(&mut self) -> Option<&mut Library> {
         Some(&mut self.library)
     }

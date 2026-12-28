@@ -733,8 +733,8 @@ export component PatchPage {
         height: root.bar-height;
         // Step captions elide on phones and are hidden on short windows; the bar always names the active step there.
         title: root.short || root.narrow ? @tr("补丁 · {}", root.step-labels[root.step - 1]) : @tr("补丁");
-        leading-button: root.compact ? { icon: Icons.arrow-back, tooltip: @tr("返回游戏库"), enabled: true } : { };
-        leading-button-clicked => { App.page = "library"; }
+        leading-button: { icon: Icons.arrow-back, tooltip: @tr("返回工具"), enabled: true };
+        leading-button-clicked => { App.page = "tools"; }
     }
 
     if root.inline-steps : StepRow {

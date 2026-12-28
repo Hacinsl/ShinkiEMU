@@ -71,7 +71,7 @@ This is by design: while playing on desktop, all standard keys (`Esc`, `F1–F12
 
 1. **Enabled, but no translations appear in game**:
    - Check on the **Cores** page that the game's active core supports text replacement or non-blocking translation (not every core implements the text-hook ABI yet).
-   - Confirm the top **Enable live translation** toggle in **Settings → Live translation** is on, at least one provider is marked **In use**, and **Test connection** succeeds.
+   - Confirm the top **Enable live translation** toggle in **Tools → Live translation** is on, at least one provider is marked **In use**, and **Test connection** succeeds.
 2. **Connection test reports a protocol or URL error**:
    - Remote endpoints must start with **`https://`**; plaintext `http://` is permitted only for `localhost`, `127.0.0.1`, and `[::1]`.
    - When using **Ollama** or **LM Studio**, the form still requires a non-empty API Key—enter any placeholder such as `local` or `ollama`, and confirm the local server is listening (Ollama defaults to port `11434`, LM Studio to `1234`).

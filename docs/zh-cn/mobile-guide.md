@@ -69,7 +69,7 @@ Android 版 Manager 采用**按需动态安装核心**（APK 本身不内置庞�
 
 ## 在桌面 Manager 中装配 iOS 和 OpenHarmony 安装包
 
-在 Windows、Linux 或 macOS 的桌面 Manager 中打开 **设置 → 安装包装配**，选择 **iOS** 或 **OpenHarmony**，点击 **获取发布列表**。选好 Manager 基础包版本并勾选核心后，点击 **装配并导出**。Manager 会自动下载并校验所选资源，生成待签名的 IPA 或 HAP。请用外部工具签名并安装。
+在 Windows、Linux 或 macOS 的桌面 Manager 中打开 **工具 → 安装包装配**，选择 **iOS** 或 **OpenHarmony**，点击 **获取发布列表**。选好 Manager 基础包版本并勾选核心后，点击 **装配并导出**。Manager 会自动下载并校验所选资源，生成待签名的 IPA 或 HAP。请用外部工具签名并安装。
 
 如需保留原始文件，点击 **下载所选资源**，选择保存目录。Manager 会将所选在线基础包和核心 ZIP 放进新建的子目录。
 

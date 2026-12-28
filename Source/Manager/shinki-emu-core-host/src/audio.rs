@@ -1,4 +1,6 @@
 //! One host output per negotiated session. The ABI borrows only the input slice.
+mod preview;
+pub use preview::AudioPreview;
 use crate::model::{FamilyError, FamilyResult};
 use parking_lot::Mutex;
 use shinki_emu_abi as abi;

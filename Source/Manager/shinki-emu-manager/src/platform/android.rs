@@ -45,6 +45,7 @@ const MAX_SECRET_BYTES: usize = 16 * 1024;
 const PICK_TREE: i32 = 0;
 const PICK_FILE: i32 = 1;
 const PICK_LIBRARY_TREE: i32 = 2;
+const PICK_EXPORT_TREE: i32 = 3;
 
 struct AndroidContext {
     app: AndroidApp,
@@ -285,6 +286,10 @@ pub(super) fn pick_folder(_title: &str, done: PickDone) {
     start_pick(PICK_TREE, None, done);
 }
 
+pub(crate) fn pick_export_folder(done: PickDone) {
+    start_pick(PICK_EXPORT_TREE, None, done);
+}
+
 pub(super) fn pick_library_folder(done: PickDone) {
     if !PENDING_PICKS.with(|picks| {
         picks
@@ -437,7 +442,7 @@ fn start_pick(kind: i32, extensions: Option<Vec<String>>, done: PickDone) {
         next.set(id + 1);
         id
     });
-    let destination = if kind == PICK_LIBRARY_TREE {
+    let destination = if matches!(kind, PICK_LIBRARY_TREE | PICK_EXPORT_TREE) {
         String::new()
     } else {
         let path = match default_data_dir() {

@@ -63,14 +63,14 @@ shinki-emu-manager headless-ui --page <PAGE> --output <DIR> [选项]
 
 | 参数 | 可选值 / 范围 | 默认值 | 说明 |
 |---|---|---|---|
-| `--page` | `library` \| `cores` \| `patches` \| `settings` | 必填 | 要截取的界面页面。 |
+| `--page` | `library` \| `cores` \| `tools` \| `browser` \| `patches` \| `translation` \| `filters` \| `assembly` \| `settings` | 必填 | 要截取的界面页面。 |
 | `--language` | `zh-CN` \| `zh-cn` \| `en` \| `ja` | `zh-CN` | 界面语言。 |
 | `--theme` | `dark` \| `light` | `dark` | 深色或浅色主题。 |
 | `--width` | `360..=8192` | `1600` | 输出像素宽度（DPR 固定为 1）。 |
 | `--height` | `360..=8192` | `1000` | 输出像素高度（DPR 固定为 1）。 |
 | `--output <DIR>` | 目录路径 | 必填 | 输出 `<page>-<language>.png`、`.json` 与 `.source.json`。 |
 | `--demo-data <FILE>` | JSON 文件 | 无 | 自定义仅用于展示的合成演示数据集。 |
-| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | 当 `--page settings` 时打开的 8 个设置分类之一。 |
+| `--settings-category` | `appearance` \| `system` \| `library-roots` \| `network` \| `translation` \| `input` \| `updates` \| `about` | `appearance` | 选择设置分类。旧值 `translation` 打开工具中的实时翻译。 |
 
 ### `patch`
 

@@ -69,7 +69,7 @@ Android Manager installs cores **dynamically on demand** so the base APK stays l
 
 ## Assemble an iOS or OpenHarmony package on desktop
 
-In desktop Manager on Windows, Linux or macOS, open **Settings → Package assembly**, choose **iOS** or **OpenHarmony** and click **Fetch releases**. Select a Manager base version and cores, then click **Assemble and export**. Manager downloads and verifies the selected files automatically. Use an external tool to sign and install the exported IPA or HAP.
+In desktop Manager on Windows, Linux or macOS, open **Tools → Package assembly**, choose **iOS** or **OpenHarmony** and click **Fetch releases**. Select a Manager base version and cores, then click **Assemble and export**. Manager downloads and verifies the selected files automatically. Use an external tool to sign and install the exported IPA or HAP.
 
 To keep the original files, click **Download selected resources** and choose a folder. Manager saves the selected online base package and core ZIPs in a new subfolder.
 
