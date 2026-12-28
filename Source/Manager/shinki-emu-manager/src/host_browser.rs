@@ -199,6 +199,12 @@ struct Rows {
     recursive: bool,
 }
 impl Rows {
+    fn file_row(&self, path: &str) -> Option<usize> {
+        self.paths
+            .iter()
+            .position(|(p, file)| file.is_some() && p == path)
+    }
+
     fn file(&self, i: usize) -> Option<&Entry> {
         self.index.files.get(self.paths.get(i)?.1?)
     }
@@ -347,6 +353,7 @@ struct Explorer {
     pending: HashMap<u64, usize>,
     rows: Rc<Rows>,
     expanded: BTreeSet<String>,
+    tree: Option<Rc<Tree>>,
     pending_file: Option<String>,
     back: Vec<String>,
     forward: Vec<String>,
@@ -466,19 +473,18 @@ impl Explorer {
             b.set_status("".into());
         }
     }
-    fn update_tree(&self, b: &Browser, reveal: Option<&str>) {
-        let tree = Tree::new(self.rows.index.clone(), &self.expanded);
-        let mut current = -1;
-        let mut depth = 0;
-        for (i, (node, level, _)) in tree.visible.iter().enumerate() {
-            depth = depth.max(*level);
-            if reveal.is_some_and(|path| path == node.path(&tree.index)) {
-                current = i as i32;
-            }
-        }
-        b.set_tree_depth(depth);
-        b.set_tree(ModelRc::from(Rc::new(tree)));
-        b.set_tree_current(current);
+    fn rebuild_tree(&mut self, b: &Browser) {
+        let tree = Rc::new(Tree::new(self.rows.index.clone(), &self.expanded));
+        b.set_tree_depth(
+            tree.visible
+                .iter()
+                .map(|(_, depth, _)| *depth)
+                .max()
+                .unwrap_or(0),
+        );
+        b.set_tree_current(-1);
+        b.set_tree(ModelRc::from(tree.clone()));
+        self.tree = Some(tree);
     }
 
     fn refresh(&mut self, b: &Browser) {
@@ -526,19 +532,50 @@ impl Explorer {
             b.set_status(tr!("目录不存在").into());
             return;
         }
+        let before = self.expanded.len();
+        self.expanded.insert(String::new());
+        self.expanded
+            .extend(path.match_indices('/').map(|(i, _)| path[..i].to_owned()));
+        self.expanded.insert(path.to_owned());
+        if self.expanded.len() != before || self.tree.is_none() {
+            self.rebuild_tree(b);
+        }
+        if let Some(tree) = &self.tree
+            && let Some(row) = tree
+                .visible
+                .iter()
+                .position(|(node, _, _)| matches!(node, Node::Folder(dir) if dir.as_ref() == path))
+        {
+            b.set_tree_current(row as i32);
+        }
+        self.show_directory(b, path, record);
+    }
+
+    fn show_directory(&mut self, b: &Browser, path: &str, record: bool) {
         if record && path != b.get_path().as_str() {
             self.back.push(b.get_path().to_string());
             self.forward.clear();
         }
         b.set_query("".into());
         b.set_path(path.into());
-        self.expanded.insert(String::new());
-        self.expanded
-            .extend(path.match_indices('/').map(|(i, _)| path[..i].to_owned()));
-        self.expanded.insert(path.to_owned());
-        self.update_tree(b, Some(path));
         self.refresh(b);
     }
+
+    fn select_tree_file(&mut self, b: &Browser, path: &str) {
+        // The clicked node is already visible. Rebuilding the tree or revealing
+        // its parent would move the viewport away from the user's selection.
+        let directory = parent(path);
+        if b.get_path().as_str() == directory
+            && b.get_query().is_empty()
+            && let Some(row) = self.rows.file_row(path)
+        {
+            self.choose(b, row, false, false);
+            return;
+        }
+        self.show_directory(b, directory, true);
+        self.pending_file = Some(path.to_owned());
+    }
+
     fn choose(&mut self, b: &Browser, i: usize, ctrl: bool, shift: bool) {
         self.clear_preview(b);
         let Some((path, _)) = self.rows.paths.get(i) else {
@@ -715,11 +752,7 @@ impl Explorer {
                     });
                     b.set_rows(ModelRc::from(self.rows.clone()));
                     if let Some(path) = self.pending_file.take()
-                        && let Some(row) = self
-                            .rows
-                            .paths
-                            .iter()
-                            .position(|(p, file)| file.is_some() && p == &path)
+                        && let Some(row) = self.rows.file_row(&path)
                     {
                         self.choose(b, row, false, false);
                     }
@@ -979,12 +1012,9 @@ pub(super) fn install<C: ManagerController>(wiring: &Wiring<C>) {
         if !s.expanded.remove(path.as_str()) {
             s.expanded.insert(path.to_string());
         }
-        s.update_tree(b, None);
+        s.rebuild_tree(b);
     });
-    bind!(on_tree_file, |b, s, w, path| {
-        s.go(b, parent(&path), true);
-        s.pending_file = Some(path.to_string());
-    });
+    bind!(on_tree_file, |b, s, w, path| s.select_tree_file(b, &path));
     bind!(on_go, |b, s, w, path| s.go(b, &path, true));
     bind!(on_choose, |b, s, w, i, ctrl, shift| s
         .choose(b, i as usize, ctrl, shift));
@@ -1102,6 +1132,60 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn tree_file_keeps_scroll_model_and_does_not_reveal_parent() {
+        use slint::platform::{
+            Platform, WindowAdapter,
+            software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+        };
+        struct PlatformStub;
+        impl Platform for PlatformStub {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+        slint::platform::set_platform(Box::new(PlatformStub)).unwrap();
+        let adapter = shinki_emu_manager_ui_slint::SlintManagerAdapter::new().unwrap();
+        let b = adapter.window().global::<Browser>();
+        let mut state = Explorer::default();
+        let index = Arc::new(Index::new(
+            (0..500)
+                .map(|id| Entry {
+                    id,
+                    path: format!("logical/bg/{id:03}.png"),
+                    size: 1,
+                    formats: vec![Format::Png],
+                })
+                .collect(),
+        ));
+        state.rows = Rc::new(listing(index.clone(), "", "", false, "name", false));
+        state.expanded = BTreeSet::from(["".into(), "logical".into(), "logical/bg".into()]);
+        state.rebuild_tree(&b);
+        let tree = b.get_tree();
+        state.select_tree_file(&b, "logical/bg/480.png");
+        assert!(
+            b.get_tree() == tree,
+            "selecting an already visible file replaced the tree"
+        );
+        assert_eq!(b.get_tree_current(), -1);
+        assert_eq!(state.pending_file.as_deref(), Some("logical/bg/480.png"));
+        assert_eq!(b.get_path().as_str(), "logical/bg");
+        state.pending_file = None;
+        state.rows = Rc::new(listing(index, "logical/bg", "", false, "name", false));
+        let rows = state.rows.clone();
+        state.select_tree_file(&b, "logical/bg/481.png");
+        assert!(b.get_tree() == tree && Rc::ptr_eq(&state.rows, &rows));
+        assert_eq!(b.get_current(), 481);
+        assert_eq!(b.get_selected_path().as_str(), "logical/bg/481.png");
+        assert_eq!(state.back.len(), 1);
+        state.go(&b, "logical", true);
+        assert!(b.get_tree() == tree);
+        assert_eq!(b.get_tree_current(), 1);
+        state.go(&b, "logical/bg", true);
+        assert!(b.get_tree() == tree);
+        assert_eq!(b.get_tree_current(), 2);
+    }
+
     #[test]
     fn tree_orders_siblings_and_preserves_collapsed_descendants() {
         let index = Arc::new(Index::new(
