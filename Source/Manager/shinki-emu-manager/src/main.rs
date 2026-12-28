@@ -35,6 +35,9 @@ enum Command {
     /// Play installed games over MCP stdio, using normal player settings.
     #[cfg(not(target_os = "ios"))]
     Mcp,
+    /// List or read resources from a core's read-only VFS.
+    #[cfg(not(target_os = "ios"))]
+    Vfs(shinki_emu_headless::vfs::Arguments),
     /// Render the Manager UI with synthetic data and no OS window.
     HeadlessUi(shinki_emu_headless::ui::Arguments),
     /// Apply trusted offline file patches without starting the GUI or a game session.
@@ -96,6 +99,8 @@ fn main() -> ExitCode {
             #[cfg(not(target_os = "ios"))]
             Command::Headless(arguments) => shinki_emu_headless::run_manager_cli(arguments),
             Command::HeadlessUi(arguments) => shinki_emu_headless::ui::run_cli(arguments),
+            #[cfg(not(target_os = "ios"))]
+            Command::Vfs(arguments) => shinki_emu_headless::vfs::run_cli(arguments),
             Command::Extension(command) => match manager_app::run_extension_command(command) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {

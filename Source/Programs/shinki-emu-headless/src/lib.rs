@@ -6,6 +6,7 @@ pub mod mcp;
 mod script;
 #[cfg(feature = "manager-ui")]
 pub mod ui;
+pub mod vfs;
 
 use clap::Args;
 use roukaku_headless_protocol::TICK_DURATION_NS;
